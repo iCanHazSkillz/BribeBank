@@ -1,0 +1,6 @@
+{
+  "hasPasskey": false,
+  "hasDeviceTokenMethod": false,
+  "setupPromptSeen": false,
+  "needsInitialSetupPrompt": true
+}

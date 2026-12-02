@@ -1,0 +1,42 @@
+[
+  {
+    "id": "cmx5jyj9p002f93836zk2iwb1",
+    "familyId": "cmx5jyisr001r93833fj9mv8i",
+    "title": "Pick dinner",
+    "emoji": "🍕",
+    "description": "Choose tonight's dinner",
+    "type": "FOOD",
+    "themeColor": "bg-amber-100 text-amber-800 border-amber-200",
+    "createdAt": "2026-12-02T03:14:42.061Z"
+  },
+  {
+    "id": "cmx5jyisx001u93830vvamgjl",
+    "familyId": "cmx5jyisr001r93833fj9mv8i",
+    "title": "Choose Family Movie",
+    "emoji": "🎬",
+    "description": "You pick tonight's movie for everyone.",
+    "type": "ACTIVITY",
+    "themeColor": "bg-blue-100 text-blue-800 border-blue-200",
+    "createdAt": "2026-12-02T03:14:41.457Z"
+  },
+  {
+    "id": "cmx5jyisx001v9383rck15dry",
+    "familyId": "cmx5jyisr001r93833fj9mv8i",
+    "title": "Dessert Pass",
+    "emoji": "🍨",
+    "description": "Pick a dessert for after dinner.",
+    "type": "FOOD",
+    "themeColor": "bg-pink-100 text-pink-800 border-pink-200",
+    "createdAt": "2026-12-02T03:14:41.457Z"
+  },
+  {
+    "id": "cmx5jyisx001w93835h2vxx1a",
+    "familyId": "cmx5jyisr001r93833fj9mv8i",
+    "title": "30 Minutes Extra Screen Time",
+    "emoji": "📱",
+    "description": "Redeem for an extra 30 minutes of screen time.",
+    "type": "PRIVILEGE",
+    "themeColor": "bg-purple-100 text-purple-800 border-purple-200",
+    "createdAt": "2026-12-02T03:14:41.457Z"
+  }
+]

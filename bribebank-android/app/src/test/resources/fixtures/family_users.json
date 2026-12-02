@@ -1,0 +1,24 @@
+[
+  {
+    "id": "cmx5jyisu001t9383al69o6vm",
+    "familyId": "cmx5jyisr001r93833fj9mv8i",
+    "username": "fixparent181281",
+    "displayName": "Pat Parent",
+    "role": "PARENT",
+    "createdAt": "2026-12-02T03:14:41.454Z",
+    "avatarColor": "bg-purple-500",
+    "avatarUrl": null,
+    "ticketBalance": 0
+  },
+  {
+    "id": "cmx5jyj41002d9383sww2jc2o",
+    "familyId": "cmx5jyisr001r93833fj9mv8i",
+    "username": "fixchild181281",
+    "displayName": "Casey Child",
+    "role": "CHILD",
+    "createdAt": "2026-12-02T03:14:41.857Z",
+    "avatarColor": "bg-teal-400",
+    "avatarUrl": null,
+    "ticketBalance": 0
+  }
+]

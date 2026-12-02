@@ -1,0 +1,6 @@
+{
+  "status": 400,
+  "body": {
+    "error": "RECURRING_NOT_ALLOWED_WITH_DEADLINE"
+  }
+}

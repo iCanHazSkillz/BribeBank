@@ -1,25 +1,36 @@
 package com.homeflixlab.bribebank.di
 
 import com.homeflixlab.bribebank.BuildConfig
+import com.homeflixlab.bribebank.core.data.auth.InMemoryAuthTokenStore
+import com.homeflixlab.bribebank.core.network.AuthInterceptor
+import com.homeflixlab.bribebank.core.network.AuthTokenProvider
 import com.homeflixlab.bribebank.core.network.BaseUrlInterceptor
+import com.homeflixlab.bribebank.core.network.NetworkFactory
 import com.homeflixlab.bribebank.core.network.ServerConfig
 import com.homeflixlab.bribebank.core.network.ServerProbe
+import com.homeflixlab.bribebank.core.network.SessionEventBus
+import com.homeflixlab.bribebank.core.network.api.ActivityApi
+import com.homeflixlab.bribebank.core.network.api.AuthApi
+import com.homeflixlab.bribebank.core.network.api.BountyApi
+import com.homeflixlab.bribebank.core.network.api.EconomyApi
+import com.homeflixlab.bribebank.core.network.api.RewardApi
+import com.homeflixlab.bribebank.core.network.api.UserApi
+import dagger.Binds
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
 import dagger.hilt.components.SingletonComponent
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.serialization.json.Json
-import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.logging.HttpLoggingInterceptor
 import retrofit2.Retrofit
-import retrofit2.converter.kotlinx.serialization.asConverterFactory
+import retrofit2.create
 import java.util.concurrent.TimeUnit
 import javax.inject.Qualifier
 import javax.inject.Singleton
 
-/** OkHttp client wired to the configured BribeBank server (base-URL rewriting, logging). */
+/** OkHttp client wired to the configured BribeBank server (base URL, auth, logging). */
 @Qualifier
 @Retention(AnnotationRetention.BINARY)
 annotation class ApiClient
@@ -30,11 +41,7 @@ object NetworkModule {
 
     @Provides
     @Singleton
-    fun provideJson(): Json = Json {
-        ignoreUnknownKeys = true
-        explicitNulls = false
-        coerceInputValues = true
-    }
+    fun provideJson(): Json = NetworkFactory.createJson()
 
     /** Shared base client; derive specialised clients from it with `newBuilder()` to share pools. */
     @Provides
@@ -42,6 +49,8 @@ object NetworkModule {
     fun provideBaseOkHttpClient(): OkHttpClient = OkHttpClient.Builder()
         .connectTimeout(15, TimeUnit.SECONDS)
         .readTimeout(30, TimeUnit.SECONDS)
+        // Photo-proof uploads are base64 JSON bodies of several MB.
+        .writeTimeout(60, TimeUnit.SECONDS)
         .build()
 
     @Provides
@@ -50,8 +59,11 @@ object NetworkModule {
     fun provideApiOkHttpClient(
         base: OkHttpClient,
         serverConfig: ServerConfig,
+        tokenProvider: AuthTokenProvider,
+        sessionEvents: SessionEventBus,
     ): OkHttpClient = base.newBuilder()
         .addInterceptor(BaseUrlInterceptor { serverConfig.baseUrl.value })
+        .addInterceptor(AuthInterceptor(tokenProvider, sessionEvents))
         .apply {
             if (BuildConfig.DEBUG) {
                 addInterceptor(
@@ -66,14 +78,15 @@ object NetworkModule {
 
     @Provides
     @Singleton
-    fun provideRetrofit(
-        @ApiClient client: OkHttpClient,
-        json: Json,
-    ): Retrofit = Retrofit.Builder()
-        .baseUrl(BaseUrlInterceptor.placeholder)
-        .client(client)
-        .addConverterFactory(json.asConverterFactory("application/json".toMediaType()))
-        .build()
+    fun provideRetrofit(@ApiClient client: OkHttpClient, json: Json): Retrofit =
+        NetworkFactory.createRetrofit(client, json)
+
+    @Provides @Singleton fun provideAuthApi(retrofit: Retrofit): AuthApi = retrofit.create()
+    @Provides @Singleton fun provideUserApi(retrofit: Retrofit): UserApi = retrofit.create()
+    @Provides @Singleton fun provideRewardApi(retrofit: Retrofit): RewardApi = retrofit.create()
+    @Provides @Singleton fun provideBountyApi(retrofit: Retrofit): BountyApi = retrofit.create()
+    @Provides @Singleton fun provideEconomyApi(retrofit: Retrofit): EconomyApi = retrofit.create()
+    @Provides @Singleton fun provideActivityApi(retrofit: Retrofit): ActivityApi = retrofit.create()
 
     @Provides
     @Singleton
@@ -82,4 +95,12 @@ object NetworkModule {
         json: Json,
         @IoDispatcher ioDispatcher: CoroutineDispatcher,
     ): ServerProbe = ServerProbe(base, json, ioDispatcher)
+}
+
+@Module
+@InstallIn(SingletonComponent::class)
+abstract class AuthBindingsModule {
+    /** M2 replaces this with encrypted, persistent session storage. */
+    @Binds
+    abstract fun bindAuthTokenProvider(impl: InMemoryAuthTokenStore): AuthTokenProvider
 }

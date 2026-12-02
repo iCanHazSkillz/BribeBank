@@ -1,0 +1,24 @@
+{
+  "assignment": {
+    "id": "cmx5jyjjf0033938335m2o5iz",
+    "familyId": "cmx5jyisr001r93833fj9mv8i",
+    "bountyId": "cmx5jyjhg00309383a3hooff3",
+    "userId": "cmx5jyj41002d9383sww2jc2o",
+    "assignedBy": "cmx5jyisu001t9383al69o6vm",
+    "status": "DENIED",
+    "assignedAt": "2026-12-02T03:14:42.411Z",
+    "completedAt": "2026-12-02T03:14:42.551Z",
+    "denialReason": "LOW_EFFORT",
+    "denialNotes": "Bag still in the kitchen",
+    "deniedAt": "2026-12-02T03:14:42.618Z",
+    "recurrenceSeriesId": null,
+    "occurrenceStartAt": null,
+    "streakCountAtClose": null,
+    "streakGenerationAtClose": null,
+    "deadlineStartedAt": null,
+    "deadlineExpiresAt": null,
+    "deadlineWarningNotified": false,
+    "photoUrl": null
+  },
+  "denialReason": "Not enough effort / rushed: Bag still in the kitchen"
+}
