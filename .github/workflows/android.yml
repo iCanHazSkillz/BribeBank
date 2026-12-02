@@ -1,7 +1,9 @@
 name: Android CI
 
 on:
+  # Branch pushes build only on the long-lived branches; feature branches build through their PR.
   push:
+    branches: [dev, master]
     paths:
       - "bribebank-android/**"
       - ".github/workflows/android.yml"
