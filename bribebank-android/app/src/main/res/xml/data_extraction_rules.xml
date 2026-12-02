@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    Backup / device-transfer rules (minSdk 35, so only this file applies).
+    App settings (server address, theme) are safe to restore.
+    M2 will exclude session/token storage here: tokens are Keystore-bound and must not be restored.
+-->
+<data-extraction-rules>
+    <cloud-backup>
+        <include domain="file" path="datastore/app_settings.preferences_pb" />
+    </cloud-backup>
+    <device-transfer>
+        <include domain="file" path="datastore/app_settings.preferences_pb" />
+    </device-transfer>
+</data-extraction-rules>

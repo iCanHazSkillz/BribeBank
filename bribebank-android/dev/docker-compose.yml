@@ -1,0 +1,44 @@
+# Local BribeBank API for testing the Android app.
+#
+#   docker compose -f bribebank-android/dev/docker-compose.yml up -d --build
+#   adb reverse tcp:3040 tcp:3040      # phone over USB -> use http://localhost:3040 in the app
+#   (emulator: http://10.0.2.2:3040, phone on Wi-Fi: http://<PC LAN IP>:3040)
+#
+# Dev-only credentials below; never reuse them for a real deployment.
+name: bribebank-dev
+
+services:
+  db:
+    image: postgres:15
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: bribebank
+      POSTGRES_PASSWORD: bribebank-dev
+      POSTGRES_DB: bribebank
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U bribebank"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  api:
+    build:
+      context: ../../bribebank-api
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: postgresql://bribebank:bribebank-dev@db:5432/bribebank?schema=public
+      JWT_SECRET: dev-only-jwt-secret-change-me
+      PORT: 3001
+      TZ: America/Edmonton
+      WEBAUTHN_RP_ID: localhost
+      WEBAUTHN_ORIGIN: http://localhost:5173
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - "3040:3001"
+
+volumes:
+  pgdata:

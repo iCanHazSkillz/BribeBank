@@ -58,14 +58,33 @@ The app supports real-time updates through SSE and web push notifications.
 - `storageService.ts` (primary API client)
 - `apiService.ts` (auth-focused API client)
 
+### Android app (`bribebank-android`) — 2.0, in development
+- Native Kotlin + Jetpack Compose (Material 3), Navigation 3, Hilt
+- Retrofit / OkHttp against the same `bribebank-api` as the web app
+- Milestone plan: [`bribebank-android/ROADMAP.md`](bribebank-android/ROADMAP.md)
+
 ### Deployment
 - `docker-compose.yml` with API, frontend, and Postgres services
 - Designed for reverse proxy deployment
+
+## Android App (2.0, in development)
+
+The native Android client is developed on the `dev` branch and will ship as BribeBank 2.0. The web app stays supported alongside it.
+
+- **Open:** in Android Studio, open the `bribebank-android/` folder (not the repo root).
+- **Build & test:** `cd bribebank-android && ./gradlew assembleDebug testDebugUnitTest`
+- **Local API for testing:**
+  ```bash
+  docker compose -f bribebank-android/dev/docker-compose.yml up -d --build
+  adb reverse tcp:3040 tcp:3040   # phone over USB → server address http://localhost:3040
+  ```
+  Emulator: use `http://10.0.2.2:3040`. Debug builds allow plain HTTP; release builds require HTTPS.
 
 ## Project Structure
 
 ```text
 BribeBank/
+├── bribebank-android/          (native Android app, 2.0)
 ├── bribebank-api/
 │   ├── prisma/schema.prisma
 │   ├── src/controllers/

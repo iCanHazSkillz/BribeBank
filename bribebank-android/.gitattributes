@@ -1,0 +1,7 @@
+# Keep the Gradle wrapper runnable on Linux CI regardless of core.autocrlf.
+gradlew text eol=lf
+*.bat text eol=crlf
+*.jar binary
+*.png binary
+*.webp binary
+*.ttf binary

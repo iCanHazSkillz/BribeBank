@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Splash / window background (gray-900, matches the web app's dark default). -->
+    <color name="window_background_dark">#FF111827</color>
+    <color name="window_background_light">#FFF3F4F6</color>
+</resources>

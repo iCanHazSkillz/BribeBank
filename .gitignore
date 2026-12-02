@@ -22,3 +22,8 @@ ai-context.txt
 mnt/
 volumes/
 tmp/
+
+# IDE / Gradle state at the repo root (Android project lives in bribebank-android/)
+/.idea/
+/.gradle/
+/.kotlin/
