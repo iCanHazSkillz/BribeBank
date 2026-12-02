@@ -15,6 +15,8 @@ import com.homeflixlab.bribebank.testing.TestNetwork
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 import kotlinx.serialization.json.jsonObject
 import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
@@ -25,12 +27,16 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
+import java.util.UUID
 
 /** Verifies method, path, headers and JSON body of representative calls. */
 class RemoteDataSourceRequestTest {
 
     private lateinit var server: MockWebServer
     private lateinit var net: TestNetwork
+
+    /** Random per run: no credential-like literals in the repo. */
+    private val testPassword = "t-" + UUID.randomUUID()
 
     @Before fun setUp() {
         server = MockWebServer().apply { start() }
@@ -52,14 +58,20 @@ class RemoteDataSourceRequestTest {
 
     @Test fun `login posts credentials without auth header`() = runTest {
         respond(Fixtures.read("auth_login"))
-        val result = auth.login("pat", "secret")
+        val result = auth.login("pat", testPassword)
 
         assertEquals(ApiResult.Success(SessionToken("<token>")), result)
         val request = server.takeRequest()
         assertEquals("POST", request.method)
         assertEquals("/auth/login", request.url.encodedPath)
         assertNull(request.headers["Authorization"])
-        assertEquals(json("""{"username":"pat","password":"secret"}"""), request.bodyJson())
+        assertEquals(
+            buildJsonObject {
+                put("username", "pat")
+                put("password", testPassword)
+            },
+            request.bodyJson(),
+        )
     }
 
     @Test fun `authenticated calls carry the bearer token`() = runTest {
@@ -71,10 +83,14 @@ class RemoteDataSourceRequestTest {
 
     @Test fun `forgot password normalizes username and key like the web app`() = runTest {
         respond("""{"message":"PASSWORD_RESET_SUCCESS","newRecoveryKey":"ABCD-EFGH","rotatedAt":"2026-12-02T03:14:41.450Z"}""")
-        val result = auth.resetForgottenPassword("  Pat ", " abcd-1234 ", "new-pass")
+        val result = auth.resetForgottenPassword("  Pat ", " abcd-1234 ", testPassword)
         assertTrue(result is ApiResult.Success)
         assertEquals(
-            json("""{"username":"pat","recoveryKey":"ABCD-1234","newPassword":"new-pass"}"""),
+            buildJsonObject {
+                put("username", "pat")
+                put("recoveryKey", "ABCD-1234")
+                put("newPassword", testPassword)
+            },
             server.takeRequest().bodyJson(),
         )
     }

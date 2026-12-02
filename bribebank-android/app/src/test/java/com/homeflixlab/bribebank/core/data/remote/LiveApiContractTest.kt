@@ -20,6 +20,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
 import org.junit.Test
+import java.util.UUID
 import kotlin.time.Duration.Companion.seconds
 
 /**
@@ -50,16 +51,20 @@ class LiveApiContractTest {
         val economy = EconomyRemoteDataSource(net.api(), net.caller)
         val activity = ActivityRemoteDataSource(net.api(), net.caller)
         val suffix = System.currentTimeMillis().toString().takeLast(7)
+        // Throwaway, random per run.
+        val parentPass = "p-" + UUID.randomUUID()
+        val newParentPass = "p-" + UUID.randomUUID()
+        val childPass = "c-" + UUID.randomUUID()
 
         // Parent signs up.
-        val parentToken = auth.registerParent("Live Test", "Lee Parent", "liveparent$suffix", "parent-pass-1", "UTC").ok("register")
+        val parentToken = auth.registerParent("Live Test", "Lee Parent", "liveparent$suffix", parentPass, "UTC").ok("register")
         net.tokens.token = parentToken.value
         val me = auth.me().ok("me")
         assertEquals(Role.PARENT, me.user.role)
         val familyId = me.user.familyId
 
         // Parent adds a child, rewards and a recurring task.
-        val childId = users.createUser(familyId, "livechild$suffix", "child-pass-1", "Kit Child", Role.CHILD).ok("createUser")
+        val childId = users.createUser(familyId, "livechild$suffix", childPass, "Kit Child", Role.CHILD).ok("createUser")
         val reward = rewards.createTemplate(familyId, RewardTemplateDraft("Movie night", "🎬", "Pick the movie", PrizeType.ACTIVITY, null)).ok("createReward")
         val prize = rewards.assign(familyId, reward.id, childId).ok("assignPrize")
         val task = bounties.createTemplate(
@@ -75,7 +80,7 @@ class LiveApiContractTest {
         val item = economy.createStoreItem(familyId, StoreItemDraft("Stickers", 5, null, null, "Sticker pack"), listOf(childId)).ok("createStoreItem")
 
         // Child signs in and plays.
-        net.tokens.token = auth.login("livechild$suffix", "child-pass-1").ok("child login").value
+        net.tokens.token = auth.login("livechild$suffix", childPass).ok("child login").value
         rewards.claim(prize.id).ok("claim")
         val assignment = bounties.assignments(familyId).ok("assignments").single { it.userId == childId }
         assertTrue(assignment.isRecurring && assignment.series?.isCurrentOccurrence == true)
@@ -100,12 +105,12 @@ class LiveApiContractTest {
 
         // Recovery key reset bumps sessionVersion: the old parent token must become stale.
         val key = auth.regenerateRecoveryKey().ok("regenerateRecoveryKey")
-        auth.resetForgottenPassword("liveparent$suffix", key.key, "parent-pass-2").ok("reset password")
+        auth.resetForgottenPassword("liveparent$suffix", key.key, newParentPass).ok("reset password")
         val stale = auth.me()
         assertTrue("expected SESSION_STALE, got $stale", (stale as ApiResult.Failure).error.let { it is ApiError.Unauthorized && it.isSessionStale })
 
         // Clean up.
-        net.tokens.token = auth.login("liveparent$suffix", "parent-pass-2").ok("login with new password").value
+        net.tokens.token = auth.login("liveparent$suffix", newParentPass).ok("login with new password").value
         auth.deleteFamily().ok("deleteFamily")
     }
 }

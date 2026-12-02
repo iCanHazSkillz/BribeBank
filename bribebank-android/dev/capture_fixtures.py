@@ -22,6 +22,7 @@ import sys
 import time
 import urllib.error
 import urllib.request
+import uuid
 
 OUT_DIR = os.path.join(os.path.dirname(__file__), "..", "app", "src", "test", "resources", "fixtures")
 JWT_RE = re.compile(r"^eyJ[\w-]+\.[\w-]+\.[\w-]+$")
@@ -79,18 +80,20 @@ def main():
     api = Api(args.base)
     suffix = str(int(time.time()))[-6:]
     parent_user, child_user = f"fixparent{suffix}", f"fixchild{suffix}"
+    # Throwaway passwords, random per run (never written to fixtures).
+    parent_pw, child_pw = f"p-{uuid.uuid4()}", f"c-{uuid.uuid4()}"
 
     print(f"Capturing fixtures from {api.base} (suffix {suffix})")
 
     # --- Auth -----------------------------------------------------------------
     _, reg = api.call("POST", "/auth/register-parent", {
         "familyName": "Fixture Family", "displayName": "Pat Parent",
-        "username": parent_user, "password": "parent-pass-123", "timezone": "America/Edmonton",
+        "username": parent_user, "password": parent_pw, "timezone": "America/Edmonton",
     }, expect=200)
     save("auth_register_parent", reg)
     ptoken = reg["token"]
 
-    _, login = api.call("POST", "/auth/login", {"username": parent_user, "password": "parent-pass-123"}, expect=200)
+    _, login = api.call("POST", "/auth/login", {"username": parent_user, "password": parent_pw}, expect=200)
     save("auth_login", login)
     ptoken = login["token"]
 
@@ -112,7 +115,7 @@ def main():
 
     # --- Users ------------------------------------------------------------------
     _, created = api.call("POST", f"/families/{family_id}/users", {
-        "username": child_user, "password": "child-pass-123", "displayName": "Casey Child", "role": "CHILD",
+        "username": child_user, "password": child_pw, "displayName": "Casey Child", "role": "CHILD",
     }, token=ptoken, expect=201)
     save("user_created", created)
     child_id = created["id"]
@@ -124,7 +127,7 @@ def main():
     _, avatar = api.call("GET", f"/users/{child_id}/avatar-info", token=ptoken, expect=200)
     save("user_avatar_info", avatar)
 
-    _, child_login = api.call("POST", "/auth/login", {"username": child_user, "password": "child-pass-123"}, expect=200)
+    _, child_login = api.call("POST", "/auth/login", {"username": child_user, "password": child_pw}, expect=200)
     ctoken = child_login["token"]
     _, child_me = api.call("GET", "/auth/me", token=ctoken, expect=200)
     save("auth_me_child", child_me)

@@ -4,7 +4,8 @@
 #   adb reverse tcp:3040 tcp:3040      # phone over USB -> use http://localhost:3040 in the app
 #   (emulator: http://10.0.2.2:3040, phone on Wi-Fi: http://<PC LAN IP>:3040)
 #
-# Dev-only credentials below; never reuse them for a real deployment.
+# Local testing only: the database uses trust auth and is not published outside the compose
+# network. Never use this file for a real deployment.
 name: bribebank-dev
 
 services:
@@ -13,8 +14,8 @@ services:
     restart: unless-stopped
     environment:
       POSTGRES_USER: bribebank
-      POSTGRES_PASSWORD: bribebank-dev
       POSTGRES_DB: bribebank
+      POSTGRES_HOST_AUTH_METHOD: trust
     volumes:
       - pgdata:/var/lib/postgresql/data
     healthcheck:
@@ -28,8 +29,8 @@ services:
       context: ../../bribebank-api
     restart: unless-stopped
     environment:
-      DATABASE_URL: postgresql://bribebank:bribebank-dev@db:5432/bribebank?schema=public
-      JWT_SECRET: dev-only-jwt-secret-change-me
+      DATABASE_URL: postgresql://bribebank@db:5432/bribebank?schema=public
+      JWT_SECRET: ${BRIBEBANK_DEV_JWT_SECRET:-local-dev-only}
       PORT: 3001
       TZ: America/Edmonton
       WEBAUTHN_RP_ID: localhost
