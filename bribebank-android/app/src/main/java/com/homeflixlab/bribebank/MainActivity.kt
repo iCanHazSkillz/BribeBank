@@ -27,7 +27,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         val splash = installSplashScreen()
         super.onCreate(savedInstanceState)
-        // Keep the splash up until persisted settings (server URL, theme) are loaded.
+        // Keep the splash up until settings and the saved session are loaded (no network wait).
         splash.setKeepOnScreenCondition { viewModel.uiState.value is MainUiState.Loading }
 
         setContent {
@@ -53,7 +53,7 @@ class MainActivity : ComponentActivity() {
                     themeMode = ready.settings.themeMode,
                     dynamicColor = ready.settings.dynamicColor,
                 ) {
-                    BribeBankApp(hasServer = ready.settings.serverUrl != null)
+                    BribeBankApp(flow = ready.flow)
                 }
             }
         }

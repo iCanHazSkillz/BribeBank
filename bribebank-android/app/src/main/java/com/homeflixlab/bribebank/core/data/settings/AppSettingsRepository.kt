@@ -17,6 +17,8 @@ data class AppSettings(
     val serverUrl: String? = null,
     val themeMode: ThemeMode = ThemeMode.DARK,
     val dynamicColor: Boolean = false,
+    /** Last username that signed in on this device, to prefill the sign-in form. */
+    val lastUsername: String? = null,
 )
 
 interface AppSettingsRepository {
@@ -24,6 +26,7 @@ interface AppSettingsRepository {
     suspend fun setServerUrl(url: String?)
     suspend fun setThemeMode(mode: ThemeMode)
     suspend fun setDynamicColor(enabled: Boolean)
+    suspend fun setLastUsername(username: String?)
 }
 
 @Singleton
@@ -35,6 +38,7 @@ class DataStoreAppSettingsRepository @Inject constructor(
         val SERVER_URL = stringPreferencesKey("server_url")
         val THEME_MODE = stringPreferencesKey("theme_mode")
         val DYNAMIC_COLOR = booleanPreferencesKey("dynamic_color")
+        val LAST_USERNAME = stringPreferencesKey("last_username")
     }
 
     override val settings: Flow<AppSettings> = dataStore.data.map { prefs ->
@@ -44,6 +48,7 @@ class DataStoreAppSettingsRepository @Inject constructor(
                 ?.let { runCatching { ThemeMode.valueOf(it) }.getOrNull() }
                 ?: ThemeMode.DARK,
             dynamicColor = prefs[Keys.DYNAMIC_COLOR] ?: false,
+            lastUsername = prefs[Keys.LAST_USERNAME],
         )
     }
 
@@ -59,5 +64,11 @@ class DataStoreAppSettingsRepository @Inject constructor(
 
     override suspend fun setDynamicColor(enabled: Boolean) {
         dataStore.edit { it[Keys.DYNAMIC_COLOR] = enabled }
+    }
+
+    override suspend fun setLastUsername(username: String?) {
+        dataStore.edit { prefs ->
+            if (username == null) prefs.remove(Keys.LAST_USERNAME) else prefs[Keys.LAST_USERNAME] = username
+        }
     }
 }

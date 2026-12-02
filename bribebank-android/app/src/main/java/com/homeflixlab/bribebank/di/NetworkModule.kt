@@ -1,7 +1,6 @@
 package com.homeflixlab.bribebank.di
 
 import com.homeflixlab.bribebank.BuildConfig
-import com.homeflixlab.bribebank.core.data.auth.InMemoryAuthTokenStore
 import com.homeflixlab.bribebank.core.network.AuthInterceptor
 import com.homeflixlab.bribebank.core.network.AuthTokenProvider
 import com.homeflixlab.bribebank.core.network.BaseUrlInterceptor
@@ -15,7 +14,6 @@ import com.homeflixlab.bribebank.core.network.api.BountyApi
 import com.homeflixlab.bribebank.core.network.api.EconomyApi
 import com.homeflixlab.bribebank.core.network.api.RewardApi
 import com.homeflixlab.bribebank.core.network.api.UserApi
-import dagger.Binds
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -95,12 +93,4 @@ object NetworkModule {
         json: Json,
         @IoDispatcher ioDispatcher: CoroutineDispatcher,
     ): ServerProbe = ServerProbe(base, json, ioDispatcher)
-}
-
-@Module
-@InstallIn(SingletonComponent::class)
-abstract class AuthBindingsModule {
-    /** M2 replaces this with encrypted, persistent session storage. */
-    @Binds
-    abstract fun bindAuthTokenProvider(impl: InMemoryAuthTokenStore): AuthTokenProvider
 }

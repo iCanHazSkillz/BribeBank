@@ -76,7 +76,16 @@ Original M1 scope:
 - Unified error model.
 - Record JSON fixtures from the live API and test the mapping with MockWebServer.
 
-**M2 — Auth & onboarding**
+**M2 — Auth & onboarding** ✅ *(done 2026-12-02)*
+- *Done:* sign in, create family (parent sign-up), join with a code (child sign-up), and parent password recovery with the family recovery key. The rotated key is shown once, with screenshots blocked and a sensitive-flagged copy.
+- *Done:* `SessionRepository` (single source of truth); `SessionStore` encrypts the session with an AES-GCM Android Keystore key in its own DataStore file, which is excluded from backups.
+- *Done:* restoring a session never waits on the network. If the server is unreachable, the saved profile is shown with an "Offline" banner. Only a 401 signs out, with a reason (password changed / expired / server changed).
+- *Done:* role routing into parent (Assign/Manage/Create/Store/Family) and child (Rewards/Tasks/Store/History) shells, matching the web tabs; sign-out; Settings account section; changing servers signs out.
+- *Done:* last username prefilled; autofill hints for password managers; keyboard Next/Go flow through every form.
+- *Fixed during device testing:* IME "Next" was swallowed and the password eye toggle stole focus; sign-in completion could be cancelled by the screen change (username not saved). All covered by regression tests.
+- *Differences from web:* new parent passwords need 8+ characters (the API only enforces this on reset); an offline start no longer signs the user out.
+
+Original M2 scope:
 - Screens: login, register parent, join family by code, forgot password via recovery key (port from `LoginView.tsx`).
 - Secure token storage, `/auth/me` bootstrap, and routing by role (parent → Admin shell, child → Wallet shell).
 - Logout and stale-session handling.

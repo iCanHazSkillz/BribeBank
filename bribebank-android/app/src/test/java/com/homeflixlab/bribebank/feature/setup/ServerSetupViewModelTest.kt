@@ -1,15 +1,11 @@
 package com.homeflixlab.bribebank.feature.setup
 
 import app.cash.turbine.test
-import com.homeflixlab.bribebank.core.data.settings.AppSettings
-import com.homeflixlab.bribebank.core.data.settings.AppSettingsRepository
-import com.homeflixlab.bribebank.core.model.ThemeMode
 import com.homeflixlab.bribebank.core.network.ServerProbe
+import com.homeflixlab.bribebank.testing.FakeSettingsRepository
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
@@ -23,14 +19,6 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Before
 import org.junit.Test
-
-private class FakeSettingsRepository : AppSettingsRepository {
-    val state = MutableStateFlow(AppSettings())
-    override val settings = state
-    override suspend fun setServerUrl(url: String?) = state.update { it.copy(serverUrl = url) }
-    override suspend fun setThemeMode(mode: ThemeMode) = state.update { it.copy(themeMode = mode) }
-    override suspend fun setDynamicColor(enabled: Boolean) = state.update { it.copy(dynamicColor = enabled) }
-}
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class ServerSetupViewModelTest {
