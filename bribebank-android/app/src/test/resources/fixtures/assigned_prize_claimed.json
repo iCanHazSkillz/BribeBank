@@ -1,0 +1,16 @@
+{
+  "id": "cmx5jyjb2002i9383s35yaxak",
+  "familyId": "cmx5jyisr001r93833fj9mv8i",
+  "templateId": "cmx5jyj9p002f93836zk2iwb1",
+  "userId": "cmx5jyj41002d9383sww2jc2o",
+  "assignedBy": "Pat Parent",
+  "status": "PENDING_APPROVAL",
+  "assignedAt": "2026-12-02T03:14:42.110Z",
+  "claimedAt": "2026-12-02T03:14:42.150Z",
+  "redeemedAt": null,
+  "title": "Pick dinner",
+  "emoji": "🍕",
+  "description": "Choose tonight's dinner",
+  "type": "FOOD",
+  "themeColor": "bg-amber-100 text-amber-800 border-amber-200"
+}

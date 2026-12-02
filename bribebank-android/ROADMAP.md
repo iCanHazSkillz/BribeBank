@@ -63,7 +63,14 @@ Original M0 scope:
 - Server-URL settings screen.
 - GitHub Actions workflow running `assembleDebug` and unit tests.
 
-**M1 — Models + API client**
+**M1 — Models + API client** ✅ *(done 2026-12-02)*
+- *Done:* DTOs for every route (`core/network/model`), Retrofit interfaces (`core/network/api/BribeBankApis.kt`), domain models (`core/model`) and mappers that copy the web client's defaults.
+- *Done:* `ApiResult` / `ApiError` error model (`{error}` codes, Unauthorized vs stale session, network, no server); `AuthInterceptor` adds the bearer token and emits `SessionEvent.Expired` on 401 (M2 consumes it).
+- *Done:* typed remote data sources per area (`core/data/remote`); client-side copy of the server's task-template rules (`BountyTemplateDraft.validate()`).
+- *Done:* 46 recorded JSON fixtures (`dev/capture_fixtures.py`); 65 unit tests, plus an opt-in live contract test (`BRIBEBANK_LIVE_API=http://localhost:3040`).
+- *Found:* the web client's `getUser` calls `GET /users/:id`, which the API doesn't have (unused, but it would 404). Request nullability rule: a missing field = keep, `null` = clear.
+
+Original M1 scope:
 - Port `types.ts` and the API DTOs. Take the server response shapes from the controllers, not only from `types.ts`. `storageService.ts` maps them (e.g. `displayName→name`, `PARENT→ADMIN`, ISO dates→epoch millis); copy that mapping into a Kotlin mapper layer.
 - Write a Retrofit interface for every route in `docs/agent/contracts-rest.md`, plus the quick-login routes the doc omits (`/auth/quick-login/*`, `/auth/passkeys/*`, `/auth/device-token/*`, `DELETE /auth/family`).
 - Unified error model.

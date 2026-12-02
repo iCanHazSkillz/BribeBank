@@ -1,0 +1,94 @@
+{
+  "version": "1.0",
+  "exportDate": "2026-12-02T03:14:43.611Z",
+  "type": "bounties",
+  "items": [
+    {
+      "name": "After-Dinner Kitchen Reset",
+      "description": "",
+      "cost": 25,
+      "icon": "🍽️",
+      "color": "bg-amber-100 text-amber-800 border-amber-200",
+      "rewardType": "TICKETS",
+      "rewardValue": "25",
+      "isFCFS": false,
+      "recurrenceEnabled": false,
+      "streakEnabled": false,
+      "streakMilestones": []
+    },
+    {
+      "name": "Laundry Fold + Put Away",
+      "description": "",
+      "cost": 0,
+      "icon": "🧺",
+      "color": "bg-teal-100 text-teal-800 border-teal-200",
+      "rewardType": "CUSTOM",
+      "rewardValue": "Pick Friday Dessert",
+      "isFCFS": false,
+      "recurrenceEnabled": false,
+      "streakEnabled": false,
+      "streakMilestones": []
+    },
+    {
+      "name": "Take Out Recycling (Fast Grab)",
+      "description": "",
+      "cost": 15,
+      "icon": "♻️",
+      "color": "bg-green-100 text-green-800 border-green-200",
+      "rewardType": "CUSTOM",
+      "rewardValue": "15 extra minutes of gaming",
+      "isFCFS": true,
+      "recurrenceEnabled": false,
+      "streakEnabled": false,
+      "streakMilestones": []
+    },
+    {
+      "name": "Make your bed",
+      "description": "",
+      "cost": 5,
+      "icon": "🛏️",
+      "color": "bg-blue-100 text-blue-800 border-blue-200",
+      "rewardType": "TICKETS",
+      "rewardValue": "5",
+      "isFCFS": false,
+      "recurrenceEnabled": true,
+      "recurrenceCadence": "WEEKLY",
+      "recurrencePattern": "DAY_OF_WEEK",
+      "recurrenceDayOfWeek": 1,
+      "streakEnabled": true,
+      "streakMilestones": [
+        {
+          "threshold": 3,
+          "rewardType": "TICKETS",
+          "rewardValue": "10"
+        }
+      ]
+    },
+    {
+      "name": "Homework",
+      "description": "",
+      "cost": 0,
+      "icon": "📚",
+      "color": "bg-blue-500",
+      "rewardType": "CUSTOM",
+      "rewardValue": "$2",
+      "isFCFS": true,
+      "recurrenceEnabled": false,
+      "streakEnabled": false,
+      "streakMilestones": []
+    },
+    {
+      "name": "Take out trash",
+      "description": "",
+      "cost": 0,
+      "icon": "🗑️",
+      "color": "bg-blue-500",
+      "rewardType": "CUSTOM",
+      "rewardValue": "Extra screen time",
+      "isFCFS": false,
+      "recurrenceEnabled": false,
+      "streakEnabled": false,
+      "streakMilestones": []
+    }
+  ]
+}

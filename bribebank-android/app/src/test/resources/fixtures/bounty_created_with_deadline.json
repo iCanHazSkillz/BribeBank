@@ -1,0 +1,23 @@
+{
+  "id": "cmx5jyjg7002x9383aqpo927s",
+  "familyId": "cmx5jyisr001r93833fj9mv8i",
+  "title": "Homework",
+  "emoji": "📚",
+  "rewardType": "CUSTOM",
+  "rewardValue": "$2",
+  "themeColor": null,
+  "rewardTemplateId": null,
+  "isFCFS": true,
+  "deadlineHours": 4,
+  "requiresPhoto": true,
+  "recurrenceEnabled": false,
+  "recurrenceCadence": null,
+  "recurrencePattern": null,
+  "recurrenceDayOfWeek": null,
+  "recurrenceDayOfMonth": null,
+  "recurrenceWeekOfMonth": null,
+  "recurrenceMonthOfYear": null,
+  "streakEnabled": false,
+  "createdAt": "2026-12-02T03:14:42.295Z",
+  "streakMilestones": []
+}

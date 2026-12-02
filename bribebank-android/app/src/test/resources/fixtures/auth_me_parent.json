@@ -1,0 +1,16 @@
+{
+  "id": "cmx5jyisu001t9383al69o6vm",
+  "familyId": "cmx5jyisr001r93833fj9mv8i",
+  "username": "fixparent181281",
+  "displayName": "Pat Parent",
+  "role": "PARENT",
+  "avatarColor": "bg-purple-500",
+  "avatarUrl": null,
+  "ticketBalance": 0,
+  "family": {
+    "id": "cmx5jyisr001r93833fj9mv8i",
+    "name": "Fixture Family",
+    "joinCode": "3IQ352",
+    "joinCodeExpiry": "2026-12-03T03:14:41.450Z"
+  }
+}

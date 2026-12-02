@@ -1,0 +1,21 @@
+{
+  "segments": [
+    {
+      "id": "cmx5jyk5h004n93836qnub08r",
+      "familyId": "cmx5jyisr001r93833fj9mv8i",
+      "label": "Ice cream",
+      "color": "#F59E0B",
+      "prob": 0.3,
+      "createdAt": "2026-12-02T03:14:43.206Z"
+    },
+    {
+      "id": "cmx5jyk5z004p9383e4bpqnyd",
+      "familyId": "cmx5jyisr001r93833fj9mv8i",
+      "label": "Try again",
+      "color": "#6B7280",
+      "prob": 0.7,
+      "createdAt": "2026-12-02T03:14:43.223Z"
+    }
+  ],
+  "spinCost": 2
+}

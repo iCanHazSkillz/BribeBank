@@ -1,0 +1,21 @@
+{
+  "id": "cmx5jyjss003y9383a776mm9f",
+  "familyId": "cmx5jyisr001r93833fj9mv8i",
+  "bountyId": "cmx5jyjg7002x9383aqpo927s",
+  "userId": "cmx5jyj41002d9383sww2jc2o",
+  "assignedBy": "cmx5jyisu001t9383al69o6vm",
+  "status": "IN_PROGRESS",
+  "assignedAt": "2026-12-02T03:14:42.748Z",
+  "completedAt": null,
+  "denialReason": null,
+  "denialNotes": null,
+  "deniedAt": null,
+  "recurrenceSeriesId": null,
+  "occurrenceStartAt": null,
+  "streakCountAtClose": null,
+  "streakGenerationAtClose": null,
+  "deadlineStartedAt": "2026-12-02T03:14:42.795Z",
+  "deadlineExpiresAt": "2026-12-02T07:14:42.795Z",
+  "deadlineWarningNotified": false,
+  "photoUrl": null
+}

@@ -1,0 +1,50 @@
+[
+  {
+    "id": "cmx5jyit100219383tbwnnrg6",
+    "familyId": "cmx5jyisr001r93833fj9mv8i",
+    "label": "30 Min Screen Time",
+    "color": "#60A5FA",
+    "prob": 0.1666666666666667,
+    "createdAt": "2026-12-02T03:14:41.462Z"
+  },
+  {
+    "id": "cmx5jyit3002393837k9v6r6k",
+    "familyId": "cmx5jyisr001r93833fj9mv8i",
+    "label": "Try Again",
+    "color": "#9CA3AF",
+    "prob": 0.1666666666666667,
+    "createdAt": "2026-12-02T03:14:41.464Z"
+  },
+  {
+    "id": "cmx5jyit5002593838xy23x9g",
+    "familyId": "cmx5jyisr001r93833fj9mv8i",
+    "label": "Dessert Upgrade",
+    "color": "#F472B6",
+    "prob": 0.1666666666666667,
+    "createdAt": "2026-12-02T03:14:41.465Z"
+  },
+  {
+    "id": "cmx5jyit700279383vtravnax",
+    "familyId": "cmx5jyisr001r93833fj9mv8i",
+    "label": "Try Again",
+    "color": "#9CA3AF",
+    "prob": 0.1666666666666667,
+    "createdAt": "2026-12-02T03:14:41.467Z"
+  },
+  {
+    "id": "cmx5jyit800299383dk7rme8r",
+    "familyId": "cmx5jyisr001r93833fj9mv8i",
+    "label": "$5 Bonus Allowance",
+    "color": "#34D399",
+    "prob": 0.1666666666666667,
+    "createdAt": "2026-12-02T03:14:41.469Z"
+  },
+  {
+    "id": "cmx5jyita002b9383jli06laa",
+    "familyId": "cmx5jyisr001r93833fj9mv8i",
+    "label": "Try Again",
+    "color": "#9CA3AF",
+    "prob": 0.1666666666666667,
+    "createdAt": "2026-12-02T03:14:41.470Z"
+  }
+]
