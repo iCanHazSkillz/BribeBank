@@ -1,5 +1,7 @@
 package com.homeflixlab.bribebank.di
 
+import com.homeflixlab.bribebank.core.data.win.DataStoreSeenBalanceStore
+import com.homeflixlab.bribebank.core.data.win.SeenBalanceStore
 import android.content.Context
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
@@ -86,6 +88,9 @@ abstract class DataBindingsModule {
 
     @Binds
     abstract fun bindLocalNetworkPermission(impl: AndroidLocalNetworkPermission): LocalNetworkPermission
+
+    @Binds
+    abstract fun bindSeenBalanceStore(impl: DataStoreSeenBalanceStore): SeenBalanceStore
 
     /** The network layer reads the session token from the persistent session store. */
     @Binds

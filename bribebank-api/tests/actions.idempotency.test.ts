@@ -3,7 +3,8 @@ import { BountyStatus, PrizeStatus, Role } from "@prisma/client";
 
 const { prismaMock, txMock, assertFamilyMemberMock, changeTicketsMock } = vi.hoisted(() => {
   const txMock = {
-    bountyAssignment: { updateMany: vi.fn(), findUniqueOrThrow: vi.fn() },
+    $queryRaw: vi.fn(),
+    bountyAssignment: { updateMany: vi.fn(), findUniqueOrThrow: vi.fn(), findUnique: vi.fn(), findMany: vi.fn(), deleteMany: vi.fn() },
     assignedPrize: { create: vi.fn() },
   };
   return {
@@ -40,7 +41,7 @@ vi.mock("../src/services/ticketLedger.js", () => ({
   storePurchaseRefundAmount: vi.fn(async () => 0),
 }));
 
-import { denyAssignedBounty, verifyAssignedBounty } from "../src/controllers/bountyController.js";
+import { acceptAssignedBounty, denyAssignedBounty, verifyAssignedBounty } from "../src/controllers/bountyController.js";
 import { approveAssignedPrize } from "../src/controllers/rewardController.js";
 import { purchaseStoreItem } from "../src/controllers/storeController.js";
 import { spinWheel } from "../src/controllers/wheelController.js";
@@ -149,5 +150,48 @@ describe("spending someone else's tickets", () => {
     await spinWheel({ params: { familyId: "fam" }, body: { userId: "sib" }, userId: "kid" } as any, res);
     expect(res.status).toHaveBeenCalledWith(403);
     expect(changeTicketsMock).not.toHaveBeenCalled();
+  });
+});
+
+describe("grabbing a first-come task", () => {
+  function offered() {
+    const a = assignment(BountyStatus.OFFERED);
+    return { ...a, bounty: { ...a.bounty, isFCFS: true, deadlineHours: null, recurrenceEnabled: false }, recurrenceSeries: null };
+  }
+
+  it("locks the task template so simultaneous grabs queue up", async () => {
+    prismaMock.bountyAssignment.findUnique.mockResolvedValue(offered());
+    assertFamilyMemberMock.mockResolvedValue(kid);
+    txMock.bountyAssignment.updateMany.mockResolvedValue({ count: 0 });
+    txMock.bountyAssignment.findUnique.mockResolvedValue(null);
+    await acceptAssignedBounty({ params: { id: "a1" }, userId: "kid" } as any, mockRes());
+    expect(txMock.$queryRaw).toHaveBeenCalledTimes(1);
+  });
+
+  it("tells the slower kid someone else got it (409), not a server error", async () => {
+    prismaMock.bountyAssignment.findUnique.mockResolvedValue(offered());
+    assertFamilyMemberMock.mockResolvedValue(kid);
+    // The winner's transaction already removed this offer.
+    txMock.bountyAssignment.updateMany.mockResolvedValue({ count: 0 });
+    txMock.bountyAssignment.findUnique.mockResolvedValue(null);
+    const res = mockRes();
+    await acceptAssignedBounty({ params: { id: "a1" }, userId: "kid" } as any, res);
+    expect(res.status).toHaveBeenCalledWith(409);
+    expect(res.json).toHaveBeenCalledWith({ error: "TASK_TAKEN" });
+    expect(txMock.bountyAssignment.deleteMany).not.toHaveBeenCalled();
+  });
+
+  it("only removes the other kids' offers that are still on offer", async () => {
+    prismaMock.bountyAssignment.findUnique.mockResolvedValue(offered());
+    assertFamilyMemberMock.mockResolvedValue(kid);
+    txMock.bountyAssignment.updateMany.mockResolvedValue({ count: 1 });
+    txMock.bountyAssignment.findMany.mockResolvedValue([{ id: "a2", userId: "sib" }]);
+    txMock.bountyAssignment.findUniqueOrThrow.mockResolvedValue({ id: "a1", status: BountyStatus.IN_PROGRESS });
+    (prismaMock as any).user.findMany = vi.fn().mockResolvedValue([]);
+    (txMock as any).user = { findMany: vi.fn().mockResolvedValue([]) };
+    await acceptAssignedBounty({ params: { id: "a1" }, userId: "kid" } as any, mockRes());
+    expect(txMock.bountyAssignment.deleteMany).toHaveBeenCalledWith({
+      where: { id: { in: ["a2"] }, status: BountyStatus.OFFERED },
+    });
   });
 });

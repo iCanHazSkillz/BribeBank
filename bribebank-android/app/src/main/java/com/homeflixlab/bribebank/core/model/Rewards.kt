@@ -53,4 +53,14 @@ data class AssignedReward(
     val description: String?,
     val type: PrizeType,
     val themeColor: String?,
-)
+) {
+    /** The server marks store purchases with a "STORE: " title prefix. */
+    val isStorePurchase: Boolean get() = title.startsWith(STORE_PREFIX)
+
+    /** The title to show: store purchases without the marker. */
+    val displayTitle: String get() = title.removePrefix(STORE_PREFIX).trim()
+
+    private companion object {
+        const val STORE_PREFIX = "STORE:"
+    }
+}

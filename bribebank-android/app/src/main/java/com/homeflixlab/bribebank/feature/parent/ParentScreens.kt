@@ -152,7 +152,7 @@ fun ParentInboxScreen() {
                     InboxCard(
                         kid = kid,
                         members = data.members,
-                        title = "${kid?.displayName ?: "?"} wants ${claim.title}",
+                        title = "${kid?.displayName ?: "?"} wants ${claim.displayTitle}",
                         subtitle = listOfNotNull("reward", claim.claimedAt?.let { HomeFormat.timeAgo(it, now, zone) }).joinToString(" · "),
                         points = null,
                         photo = false,
@@ -375,7 +375,7 @@ fun KidScreen(userId: String) {
             }
             1 -> items(rewards, key = { it.id }) { reward ->
                 TaskRow(
-                    title = reward.title,
+                    title = reward.displayTitle,
                     subtitle = if (reward.status == PrizeStatus.PENDING_APPROVAL) "wants to use it" else "ready to use",
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
                     trailing = {

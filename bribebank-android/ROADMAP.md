@@ -180,19 +180,20 @@ Original M3 scope:
 - *Tests*: API 31 → 94 vitest tests (ledger, summaries/DST, media with real sharp, FCM with a generated key, aggregates, permissions, idempotency). App 128 unit tests. Live contract and realtime tests pass against the dev stack.
 - *Left for later milestones*: screens still render tasks and rewards from the list slices; M6–M8 move them onto `home`/`inbox` as they become interactive. Registering the FCM token on the phone is M10.
 
-**M6 — Teen: Today & tasks**
-- *Today*:
-  - "hey <name>" header
-  - hero balance with "+N today"
-  - savings-goal progress, streak strip
-  - "on your list" with points and one-tap done; redo tasks highlighted with the parent's reason
-- *Task sheet*:
-  - details, deadline countdown, streak milestones
-  - photo proof: camera first, gallery second; compressed on device, uploaded via M5
-  - submit and resubmit after a denial
-  - accept for first-come-first-served tasks; paused-series lockout
-- *Rewards*: "ready to use" and "waiting" rewards on Today: claim/use and cancel.
-- *Win moment*: shown on the next app open or live (SSE) when a task is approved or tickets are given. Big "+N" and the new balance; when the goal becomes affordable, a "goal unlocked" card with Get it / Keep saving. Haptic on show.
+**M6 — Teen: Today & tasks** ✅ *(done 2026-12-03)*
+- *Done — Today* reads the M5 `home` slice: "+N today", goal bar and streak strip, plus "on your list" in server order (redos first, then by deadline).
+- *Done — one-tap actions*, chosen from the task's state by `taskAction`:
+  - plain chores: one tap accepts and sends them
+  - first-come tasks: "grab it"
+  - deadline tasks: "start" (the timer begins)
+  - photo tasks: the camera button opens the system camera directly (no CAMERA permission)
+  - waiting and paused tasks show a tag
+  - buttons show a spinner while their request runs, and errors read in the app's voice
+- *Done — task sheet* (tap a row): details, a live deadline countdown, the parent's redo reason, streak bonuses, and the same action. Photo tasks offer "Take a photo" first and "Choose from gallery" second.
+- *Done — photo proof*: shrunk on the phone to at most 1600 px (`PhotoCompressor`), uploaded with `POST /media`, then the task is sent. Camera captures are deleted after upload.
+- *Done — rewards*: "use it" asks a parent, and a waiting request can be taken back. Cancelling a store purchase says the tickets come back. The "STORE:" marker is hidden everywhere.
+- *Done — win moment* (`TeenHost`, `WinDetector`): the app remembers the last balance the kid saw. Tickets coming in show the full-screen "+N" live or on the next open, explained by the newest event ("Dishes approved", "Dad sent you tickets"). Crossing the goal adds a "goal unlocked" card: Get it buys the item, Keep saving closes. Spending is never celebrated, and turning win animations off just moves the baseline. The win closes itself after 3.5 s (longer when Android accessibility timeouts ask for it); a goal-unlocked win waits for Get it / Keep saving.
+- *Verified on the S25*: done, grab, one-tap accept+send, gallery photo redo, use and take back a reward. A live win appeared after a parent approval, and a goal-unlocked win led to Get it (balance 0, goal cleared, purchase waiting). The camera opens and cancels cleanly.
 
 **M7 — Teen: Shop, Activity & Me**
 - *Shop*:

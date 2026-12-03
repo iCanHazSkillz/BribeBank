@@ -49,6 +49,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import com.homeflixlab.bribebank.feature.teen.TeenHost
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.navigation3.rememberViewModelStoreNavEntryDecorator
 import androidx.navigation3.runtime.NavBackStack
@@ -155,13 +156,16 @@ fun HomeRoute(onOpenSettings: () -> Unit, viewModel: HomeViewModel = hiltViewMod
         )
     }
     CompositionLocalProvider(LocalHome provides HomeState(ui, data, actions)) {
-        HomeShell(
-            tabs = tabs,
-            navigation = navigation,
-            ui = ui,
-            snackbar = snackbar,
-            onRetry = viewModel::refresh,
-        )
+        val shell = @Composable {
+            HomeShell(
+                tabs = tabs,
+                navigation = navigation,
+                ui = ui,
+                snackbar = snackbar,
+                onRetry = viewModel::refresh,
+            )
+        }
+        if (isParent) shell() else TeenHost(onMessage = actions.message, content = shell)
     }
 }
 

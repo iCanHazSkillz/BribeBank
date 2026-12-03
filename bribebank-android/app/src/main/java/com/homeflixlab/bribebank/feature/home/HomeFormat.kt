@@ -110,7 +110,8 @@ object HomeFormat {
 
     fun feedLine(event: HistoryEvent, forParent: Boolean): FeedLine {
         val who = if (forParent) "${event.userName} · " else ""
-        val t = event.title
+        // Store purchases carry a "STORE: " marker in their title.
+        val t = event.title.removePrefix("STORE:").trim()
         return when (event.action) {
             "RECEIVED_TICKETS", "EARNED_TICKETS" -> FeedLine("$who${event.actorName} sent $t", FeedKind.EARNED)
             "EARNED_STREAK_TICKETS", "STREAK_REWARD_GRANTED" -> FeedLine("${who}streak bonus: $t", FeedKind.EARNED)

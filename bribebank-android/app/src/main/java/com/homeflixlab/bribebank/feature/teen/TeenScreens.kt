@@ -1,5 +1,14 @@
 package com.homeflixlab.bribebank.feature.teen
 
+import com.homeflixlab.bribebank.core.model.AssignedReward
+import com.homeflixlab.bribebank.core.designsystem.component.TagButton
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.AlertDialog
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.foundation.layout.requiredSize
@@ -77,7 +86,6 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 
-private const val COMING_TASKS = "Marking tasks done arrives in the next update"
 private const val COMING_SHOP = "Buying and spinning arrive in the next update"
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -89,8 +97,30 @@ fun TodayScreen() {
     val colors = BribeBankTheme.colors
     val zone = remember { ZoneId.systemDefault() }
     val now = remember(data) { Instant.now() }
-    val streakTask = data.myTasks.filter { it.streakEnabled }.maxByOrNull { it.series?.currentStreak ?: 0 }
-    val upForGrabs = data.myTasks.filter { it.status != BountyStatus.COMPLETED }.sumOf { it.bounty?.ticketReward ?: 0 }
+    val teen = LocalTeen.current ?: return
+    val teenUi by teen.ui.collectAsStateWithLifecycle()
+    // API 2.0 home (server-ordered: redos first, then by deadline); the family lists until it loads.
+    val tasks = data.home?.tasks ?: data.myTasks
+    val rewards = data.home?.rewards ?: data.myRewards
+    val streakTask = tasks.filter { it.streakEnabled }.maxByOrNull { it.series?.currentStreak ?: 0 }
+    val upForGrabs = tasks.filter { it.status != BountyStatus.COMPLETED }.sumOf { it.bounty?.ticketReward ?: 0 }
+
+    // The open task sheet and the task a camera/gallery pick is for (both survive the camera app).
+    var sheetTaskId by rememberSaveable { mutableStateOf<String?>(null) }
+    var photoTaskId by rememberSaveable { mutableStateOf<String?>(null) }
+    var rewardPrompt by remember { mutableStateOf<AssignedReward?>(null) }
+    val capture = rememberPhotoCapture { uri ->
+        tasks.firstOrNull { it.id == photoTaskId }?.let { teen.done(it, uri) }
+        photoTaskId = null
+    }
+    fun takePhoto(task: BountyAssignment) {
+        photoTaskId = task.id
+        capture.takePhoto()
+    }
+    fun pickPhoto(task: BountyAssignment) {
+        photoTaskId = task.id
+        capture.chooseFromGallery()
+    }
 
     PullToRefreshBox(isRefreshing = home.ui.refreshing, onRefresh = home.actions.refresh, modifier = Modifier.fillMaxSize()) {
         LazyColumn(Modifier.fillMaxSize(), contentPadding = homeContentPadding()) {
@@ -136,38 +166,110 @@ fun TodayScreen() {
             item {
                 SectionHeader("on your list", trailing = if (upForGrabs > 0) "$upForGrabs tickets up for grabs" else null)
             }
-            if (data.myTasks.isEmpty()) {
+            if (tasks.isEmpty()) {
                 item { EmptyNote(if (data.loading) "loading your list…" else "nothing on your list. enjoy it.") }
             }
-            items(data.myTasks, key = { it.id }) { task ->
-                TodayTaskRow(task, now, zone, onAction = { home.actions.message(COMING_TASKS) })
+            items(tasks, key = { it.id }) { task ->
+                TodayTaskRow(
+                    task = task,
+                    now = now,
+                    zone = zone,
+                    busy = task.id in teenUi.busy,
+                    onOpen = { sheetTaskId = task.id },
+                    onStart = { teen.start(task) },
+                    onDone = { teen.done(task) },
+                    onPhoto = { takePhoto(task) },
+                )
             }
-            if (data.myRewards.isNotEmpty()) {
-                item { SectionHeader("your rewards", trailing = data.myRewards.size.toString()) }
-                items(data.myRewards, key = { it.id }) { reward ->
+            if (rewards.isNotEmpty()) {
+                item { SectionHeader("your rewards", trailing = rewards.size.toString()) }
+                items(rewards, key = { it.id }) { reward ->
                     val waiting = reward.status == PrizeStatus.PENDING_APPROVAL
+                    val busy = reward.id in teenUi.busy
                     TaskRow(
-                        title = reward.title,
-                        subtitle = if (waiting) "waiting for a yes" else "ready to use",
+                        title = reward.displayTitle,
+                        subtitle = when {
+                            waiting && reward.isStorePurchase -> "bought · waiting for a parent"
+                            waiting -> "waiting for a yes"
+                            else -> "ready to use"
+                        },
                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
-                        onClick = { home.actions.message("Using rewards arrives in the next update") },
+                        onClick = { rewardPrompt = reward },
                         trailing = {
-                            if (waiting) StatusTag("waiting", Accent(colors.surfaceHigh, colors.ink))
-                            else StatusTag("use it", colors.win)
+                            if (waiting) TagButton("waiting", Accent(colors.surfaceHigh, colors.ink), { rewardPrompt = reward }, loading = busy)
+                            else TagButton("use it", colors.win, { rewardPrompt = reward }, loading = busy)
                         },
                     )
                 }
             }
         }
     }
+
+    tasks.firstOrNull { it.id == sheetTaskId }?.let { task ->
+        TaskSheet(
+            task = task,
+            busy = task.id in teenUi.busy,
+            uploading = teenUi.uploadingPhotoFor == task.id,
+            // Each action closes the sheet; the row shows progress and the result.
+            onStart = { sheetTaskId = null; teen.start(task) },
+            onDone = { sheetTaskId = null; teen.done(task) },
+            capture = PhotoCapture(
+                takePhoto = { sheetTaskId = null; takePhoto(task) },
+                chooseFromGallery = { sheetTaskId = null; pickPhoto(task) },
+            ),
+            onDismiss = { sheetTaskId = null },
+        )
+    }
+
+    rewardPrompt?.let { reward ->
+        val waiting = reward.status == PrizeStatus.PENDING_APPROVAL
+        AlertDialog(
+            onDismissRequest = { rewardPrompt = null },
+            title = {
+                Text(
+                    when {
+                        waiting && reward.isStorePurchase -> "Cancel this purchase?"
+                        waiting -> "Take back your request?"
+                        else -> "Use ${reward.displayTitle}?"
+                    },
+                )
+            },
+            text = {
+                Text(
+                    when {
+                        waiting && reward.isStorePurchase -> "Your tickets for ${reward.displayTitle} come back."
+                        waiting -> "${reward.displayTitle} goes back to ready to use."
+                        else -> reward.description?.takeIf { it.isNotBlank() } ?: "A parent gets a heads-up to say yes."
+                    },
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    rewardPrompt = null
+                    if (waiting) teen.cancelReward(reward) else teen.useReward(reward)
+                }) { Text(if (waiting) "Take it back" else "Use it") }
+            },
+            dismissButton = { TextButton(onClick = { rewardPrompt = null }) { Text(if (waiting) "Keep waiting" else "Not now") } },
+            containerColor = colors.surface,
+        )
+    }
 }
 
+/** One task on Today. Tap opens the sheet; the trailing control is the one-tap action. */
 @Composable
-private fun TodayTaskRow(task: BountyAssignment, now: Instant, zone: ZoneId, onAction: () -> Unit) {
+private fun TodayTaskRow(
+    task: BountyAssignment,
+    now: Instant,
+    zone: ZoneId,
+    busy: Boolean,
+    onOpen: () -> Unit,
+    onStart: () -> Unit,
+    onDone: () -> Unit,
+    onPhoto: () -> Unit,
+) {
     val colors = BribeBankTheme.colors
     val (line, highlight) = HomeFormat.taskLine(task, now, zone)
     val title = task.bounty?.title ?: "Task"
-    val photo = task.bounty?.requiresPhoto == true
     TaskRow(
         title = title,
         subtitle = line,
@@ -175,16 +277,25 @@ private fun TodayTaskRow(task: BountyAssignment, now: Instant, zone: ZoneId, onA
         points = HomeFormat.points(task),
         outline = if (highlight) colors.attention else null,
         modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
-        onClick = onAction,
+        onClick = onOpen,
         trailing = {
-            when (task.status) {
-                BountyStatus.COMPLETED -> StatusTag("sent", Accent(colors.surfaceHigh, colors.ink))
-                BountyStatus.OFFERED -> StatusTag(if (task.bounty?.isFcfs == true) "grab it" else "start", colors.win)
-                else -> CheckButton(
-                    onClick = onAction,
-                    contentDescription = if (photo) "Add photo and send $title" else "Mark $title done",
-                    icon = if (photo) Icons.Rounded.PhotoCamera else Icons.Rounded.Check,
+            when (taskAction(task)) {
+                TaskAction.WAITING -> StatusTag("sent", Accent(colors.surfaceHigh, colors.ink))
+                TaskAction.PAUSED -> StatusTag("paused", Accent(colors.surfaceHigh, colors.muted))
+                TaskAction.GRAB -> TagButton("grab it", colors.win, onStart, loading = busy)
+                TaskAction.START -> TagButton("start", colors.win, onStart, loading = busy)
+                TaskAction.PHOTO -> CheckButton(
+                    onClick = onPhoto,
+                    contentDescription = "Take a photo and send $title",
+                    icon = Icons.Rounded.PhotoCamera,
                     accent = if (highlight) colors.attention else null,
+                    loading = busy,
+                )
+                TaskAction.DONE -> CheckButton(
+                    onClick = onDone,
+                    contentDescription = "Mark $title done",
+                    accent = if (highlight) colors.attention else null,
+                    loading = busy,
                 )
             }
         },

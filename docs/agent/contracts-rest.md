@@ -74,7 +74,7 @@ One request per screen for the Android app. All need auth.
 - `DELETE /bounties/:id` (auth)
 - `GET /families/:familyId/bounty-assignments` (auth)
 - `POST /families/:familyId/bounty-assignments` (auth)
-- `POST /bounty-assignments/:id/accept` (auth)
+- `POST /bounty-assignments/:id/accept` (auth; first-come tasks: simultaneous grabs are serialized, the slower kid gets `409 TASK_TAKEN`)
 - `POST /bounty-assignments/:id/complete` (auth)
 - `POST /bounty-assignments/:id/verify` (auth)
 - `POST /bounty-assignments/:id/deny` (auth)

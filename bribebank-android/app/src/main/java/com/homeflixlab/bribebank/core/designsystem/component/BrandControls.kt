@@ -25,6 +25,8 @@ import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
@@ -33,6 +35,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -46,7 +49,10 @@ import com.homeflixlab.bribebank.core.designsystem.theme.BribeBankTheme
 
 enum class BrandButtonStyle { Primary, Secondary, Outline }
 
-/** Pill button, 52 dp tall. Primary = the theme's action color; [accent] overrides it. */
+/**
+ * Pill button, 52 dp tall. Primary = the theme's action color; [accent] overrides it.
+ * [loading] shows a spinner instead of the icon and ignores taps (the label stays for TalkBack).
+ */
 @Composable
 fun BrandButton(
     text: String,
@@ -56,10 +62,14 @@ fun BrandButton(
     accent: Accent? = null,
     icon: ImageVector? = null,
     enabled: Boolean = true,
+    loading: Boolean = false,
 ) {
     val colors = BribeBankTheme.colors
     val content: @Composable RowScope.() -> Unit = {
-        if (icon != null) {
+        if (loading) {
+            CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = LocalContentColor.current)
+            Spacer(Modifier.width(8.dp))
+        } else if (icon != null) {
             Icon(icon, contentDescription = null, modifier = Modifier.size(18.dp))
             Spacer(Modifier.width(8.dp))
         }
@@ -69,7 +79,7 @@ fun BrandButton(
     val padding = PaddingValues(horizontal = 20.dp)
     when (style) {
         BrandButtonStyle.Outline -> OutlinedButton(
-            onClick = onClick,
+            onClick = { if (!loading) onClick() },
             modifier = buttonModifier,
             enabled = enabled,
             border = BorderStroke(2.dp, colors.line),
@@ -84,7 +94,7 @@ fun BrandButton(
                 else -> colors.action
             }
             Button(
-                onClick = onClick,
+                onClick = { if (!loading) onClick() },
                 modifier = buttonModifier,
                 enabled = enabled,
                 colors = ButtonDefaults.buttonColors(
@@ -108,10 +118,11 @@ fun CheckButton(
     modifier: Modifier = Modifier,
     icon: ImageVector = Icons.Rounded.Check,
     accent: Accent? = null,
+    loading: Boolean = false,
 ) {
     val colors = BribeBankTheme.colors
     Surface(
-        onClick = onClick,
+        onClick = { if (!loading) onClick() },
         modifier = modifier
             .size(44.dp)
             .semantics { this.contentDescription = contentDescription },
@@ -120,7 +131,10 @@ fun CheckButton(
         contentColor = accent?.content ?: colors.ink,
         border = if (accent == null) BorderStroke(2.dp, colors.outline) else null,
     ) {
-        Box(contentAlignment = Alignment.Center) { Icon(icon, contentDescription = null, modifier = Modifier.size(20.dp)) }
+        Box(contentAlignment = Alignment.Center) {
+            if (loading) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = LocalContentColor.current)
+            else Icon(icon, contentDescription = null, modifier = Modifier.size(20.dp))
+        }
     }
 }
 
@@ -244,6 +258,39 @@ fun StatusTag(text: String, accent: Accent, modifier: Modifier = Modifier) {
             .background(accent.container)
             .padding(horizontal = 10.dp, vertical = 6.dp),
     )
+}
+
+/** A tappable [StatusTag] ("grab it", "start") with a 48 dp touch target. */
+@Composable
+fun TagButton(
+    text: String,
+    accent: Accent,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    loading: Boolean = false,
+) {
+    Surface(
+        onClick = { if (!loading) onClick() },
+        modifier = modifier.heightIn(min = 48.dp),
+        shape = CircleShape,
+        color = Color.Transparent,
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            Row(
+                Modifier
+                    .clip(CircleShape)
+                    .background(accent.container)
+                    .padding(horizontal = 14.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (loading) {
+                    CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 2.dp, color = accent.content)
+                    Spacer(Modifier.width(6.dp))
+                }
+                Text(text, style = MaterialTheme.typography.labelLarge, color = accent.content)
+            }
+        }
+    }
 }
 
 /** Screen title row: big lowercase title, optional subtitle above, actions at the end. */
