@@ -1,4 +1,4 @@
-FROM node:20-alpine AS builder
+FROM node:24-alpine AS builder
 
 # Prisma requires openssl even to generate the client
 RUN apk add --no-cache openssl
@@ -21,7 +21,7 @@ RUN npm run build
 # Runtime Image
 ##############################
 
-FROM node:20-alpine
+FROM node:24-alpine
 
 RUN apk add --no-cache openssl
 

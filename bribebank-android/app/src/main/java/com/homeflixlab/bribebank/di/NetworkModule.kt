@@ -4,11 +4,13 @@ import com.homeflixlab.bribebank.BuildConfig
 import com.homeflixlab.bribebank.core.network.AuthInterceptor
 import com.homeflixlab.bribebank.core.network.AuthTokenProvider
 import com.homeflixlab.bribebank.core.network.BaseUrlInterceptor
+import com.homeflixlab.bribebank.core.network.MediaInterceptor
 import com.homeflixlab.bribebank.core.network.NetworkFactory
 import com.homeflixlab.bribebank.core.network.ServerConfig
 import com.homeflixlab.bribebank.core.network.ServerProbe
 import com.homeflixlab.bribebank.core.network.SessionEventBus
 import com.homeflixlab.bribebank.core.network.api.ActivityApi
+import com.homeflixlab.bribebank.core.network.api.AppApi
 import com.homeflixlab.bribebank.core.network.api.AuthApi
 import com.homeflixlab.bribebank.core.network.api.BountyApi
 import com.homeflixlab.bribebank.core.network.api.EconomyApi
@@ -33,6 +35,11 @@ import javax.inject.Singleton
 @Retention(AnnotationRetention.BINARY)
 annotation class ApiClient
 
+/** OkHttp client for the image loader: server media with the token, other hosts without it. */
+@Qualifier
+@Retention(AnnotationRetention.BINARY)
+annotation class MediaClient
+
 @Module
 @InstallIn(SingletonComponent::class)
 object NetworkModule {
@@ -47,7 +54,7 @@ object NetworkModule {
     fun provideBaseOkHttpClient(): OkHttpClient = OkHttpClient.Builder()
         .connectTimeout(15, TimeUnit.SECONDS)
         .readTimeout(30, TimeUnit.SECONDS)
-        // Photo-proof uploads are base64 JSON bodies of several MB.
+        // Photo uploads over a slow connection.
         .writeTimeout(60, TimeUnit.SECONDS)
         .build()
 
@@ -78,6 +85,17 @@ object NetworkModule {
 
     @Provides
     @Singleton
+    @MediaClient
+    fun provideMediaOkHttpClient(
+        base: OkHttpClient,
+        serverConfig: ServerConfig,
+        tokenProvider: AuthTokenProvider,
+    ): OkHttpClient = base.newBuilder()
+        .addInterceptor(MediaInterceptor({ serverConfig.baseUrl.value }, tokenProvider))
+        .build()
+
+    @Provides
+    @Singleton
     fun provideRetrofit(@ApiClient client: OkHttpClient, json: Json): Retrofit =
         NetworkFactory.createRetrofit(client, json)
 
@@ -87,6 +105,7 @@ object NetworkModule {
     @Provides @Singleton fun provideBountyApi(retrofit: Retrofit): BountyApi = retrofit.create()
     @Provides @Singleton fun provideEconomyApi(retrofit: Retrofit): EconomyApi = retrofit.create()
     @Provides @Singleton fun provideActivityApi(retrofit: Retrofit): ActivityApi = retrofit.create()
+    @Provides @Singleton fun provideAppApi(retrofit: Retrofit): AppApi = retrofit.create()
 
     @Provides
     @Singleton

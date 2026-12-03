@@ -3,7 +3,7 @@ import { Role } from "@prisma/client";
 import { prisma } from "../lib/prisma.js";
 import { assertFamilyMember, assertParent, getRequestUser } from "../lib/authHelpers.js";
 import bcrypt from "bcryptjs";
-import { processAvatar } from "../lib/imageProcessor.js";
+import { deleteMediaByUrl, resolveImageInput } from "../services/mediaService.js";
 import { deleteUserWithRules } from "../services/accountDeletionService.js";
 import { broadcastToFamily } from "../realtime/eventBus.js";
 import { SseEvent } from "../types/sseEvents.js";
@@ -46,6 +46,7 @@ export const getFamilyUsers = async (req: Request, res: Response) => {
         avatarColor: true,
         avatarUrl: true,
         ticketBalance: true,
+        goalStoreItemId: true,
       },
     });
 
@@ -73,13 +74,10 @@ export const createUser = async (req: Request, res: Response) => {
   }
 
   try {
-    // Process avatar image if provided
-    if (avatarUrl && avatarUrl.startsWith('data:image/')) {
-      avatarUrl = await processAvatar(avatarUrl);
-    }
-
     const requester = await assertFamilyMember(req, familyId);
     assertParent(requester);
+
+    avatarUrl = await resolveImageInput(avatarUrl, { familyId, uploaderId: requester.id, kind: "AVATAR" });
 
     const existing = await prisma.user.findUnique({
       where: { username },
@@ -134,11 +132,6 @@ export const updateUser = async (req: Request, res: Response) => {
   }
 
   try {
-    // Process avatar image if provided
-    if (avatarUrl && avatarUrl.startsWith('data:image/')) {
-      avatarUrl = await processAvatar(avatarUrl);
-    }
-
     const target = await prisma.user.findUnique({ where: { id } });
     if (!target) {
       return res.status(404).json({ error: "NOT_FOUND" });
@@ -158,8 +151,11 @@ export const updateUser = async (req: Request, res: Response) => {
       return res.status(403).json({ error: "PARENT_ONLY" });
     }
 
-    // Optional: lock down who can change avatarColor
-    // (right now: self OR parent can change it, same as other fields)
+    avatarUrl = await resolveImageInput(avatarUrl, {
+      familyId: target.familyId,
+      uploaderId: requester.id,
+      kind: "AVATAR",
+    });
 
     // Username uniqueness check
     if (username && username !== target.username) {
@@ -236,8 +232,11 @@ export const updateUser = async (req: Request, res: Response) => {
       },
     });
 
-    // Include avatar size info in response for debugging
-    const response: any = {
+    if (avatarUrl !== undefined && target.avatarUrl !== updated.avatarUrl) {
+      await deleteMediaByUrl(target.avatarUrl);
+    }
+
+    return res.json({
       id: updated.id,
       familyId: updated.familyId,
       username: updated.username,
@@ -245,18 +244,11 @@ export const updateUser = async (req: Request, res: Response) => {
       role: updated.role,
       avatarColor: updated.avatarColor,
       avatarUrl: updated.avatarUrl,
-    };
-
-    // Add size metadata if avatar exists
-    if (updated.avatarUrl) {
-      const sizeInBytes = Buffer.byteLength(updated.avatarUrl, 'utf8');
-      response.avatarSizeBytes = sizeInBytes;
-      response.avatarSizeKB = (sizeInBytes / 1024).toFixed(2);
-      response.avatarSizeMB = (sizeInBytes / (1024 * 1024)).toFixed(2);
-    }
-
-    return res.json(response);
+    });
   } catch (err: any) {
+    if (err && typeof err === "object" && "status" in err) {
+      return res.status(err.status).json({ error: err.error });
+    }
     console.error("updateUser error:", err);
     return res
       .status(500)
@@ -375,50 +367,6 @@ export const deleteUser = async (req: Request, res: Response) => {
     }
 
     console.error("deleteUser error:", err);
-    return res.status(500).json({ error: "INTERNAL_SERVER_ERROR" });
-  }
-};
-
-// ---- GET /users/:id/avatar-info ---------------------------------------
-// Debug endpoint to check avatar size
-
-export const getAvatarInfo = async (req: Request, res: Response) => {
-  const { id } = req.params;
-
-  if (!id) {
-    return res.status(400).json({ error: "MISSING_USER_ID" });
-  }
-
-  try {
-    const user = await prisma.user.findUnique({
-      where: { id },
-      select: { avatarUrl: true },
-    });
-
-    if (!user) {
-      return res.status(404).json({ error: "USER_NOT_FOUND" });
-    }
-
-    if (!user.avatarUrl) {
-      return res.json({
-        hasAvatar: false,
-        message: "No avatar uploaded",
-      });
-    }
-
-    const sizeInBytes = Buffer.byteLength(user.avatarUrl, 'utf8');
-    const sizeInKB = (sizeInBytes / 1024).toFixed(2);
-    const sizeInMB = (sizeInBytes / (1024 * 1024)).toFixed(2);
-
-    return res.json({
-      hasAvatar: true,
-      sizeInBytes,
-      sizeInKB: `${sizeInKB} KB`,
-      sizeInMB: `${sizeInMB} MB`,
-      format: user.avatarUrl.substring(0, 30) + '...',
-    });
-  } catch (err: any) {
-    console.error("getAvatarInfo error:", err);
     return res.status(500).json({ error: "INTERNAL_SERVER_ERROR" });
   }
 };

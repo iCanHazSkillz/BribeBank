@@ -1,16 +1,20 @@
 {
-  "id": "cmx5jyisu001t9383al69o6vm",
-  "familyId": "cmx5jyisr001r93833fj9mv8i",
-  "username": "fixparent181281",
+  "id": "cmx809alr000b131vshrzxwy1",
+  "familyId": "cmx809aln0009131vfo3jqkrb",
+  "username": "fixparent329590",
   "displayName": "Pat Parent",
   "role": "PARENT",
-  "avatarColor": "bg-purple-500",
+  "avatarColor": "bg-emerald-500",
   "avatarUrl": null,
   "ticketBalance": 0,
+  "createdAt": "2026-12-03T20:26:30.255Z",
+  "theme": null,
+  "celebrations": true,
+  "goalStoreItemId": null,
   "family": {
-    "id": "cmx5jyisr001r93833fj9mv8i",
+    "id": "cmx809aln0009131vfo3jqkrb",
     "name": "Fixture Family",
-    "joinCode": "3IQ352",
-    "joinCodeExpiry": "2026-12-03T03:14:41.450Z"
+    "joinCode": "PR278A",
+    "joinCodeExpiry": "2026-12-04T20:26:30.250Z"
   }
 }

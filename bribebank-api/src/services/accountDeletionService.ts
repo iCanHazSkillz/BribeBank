@@ -1,5 +1,6 @@
 import { Role, type Prisma } from "@prisma/client";
 import { prisma } from "../lib/prisma.js";
+import { deleteFamilyMediaFiles, deleteMediaByUrl } from "./mediaService.js";
 
 type PrismaClientOrTx = Prisma.TransactionClient | typeof prisma;
 
@@ -245,13 +246,15 @@ export async function deleteUserWithRules(
   targetUserId: string,
   _actor: DeletionActor
 ): Promise<DeleteUserResult> {
-  return prisma.$transaction(async (tx) => {
+  let avatarUrl: string | null = null;
+  const result = await prisma.$transaction(async (tx): Promise<DeleteUserResult> => {
     const target = await tx.user.findUnique({
       where: { id: targetUserId },
       select: {
         id: true,
         familyId: true,
         role: true,
+        avatarUrl: true,
       },
     });
 
@@ -273,6 +276,7 @@ export async function deleteUserWithRules(
       mode = "family_teardown_no_parents_remaining";
     }
 
+    avatarUrl = target.avatarUrl;
     if (mode === "single_user_delete") {
       const counts = await deleteSingleUserWithClient(tx, target.id);
       return {
@@ -290,6 +294,14 @@ export async function deleteUserWithRules(
       counts,
     };
   });
+
+  // Files on disk go once the rows are gone.
+  if (result.deletedFamilyId) {
+    await deleteFamilyMediaFiles(result.deletedFamilyId);
+  } else {
+    await deleteMediaByUrl(avatarUrl);
+  }
+  return result;
 }
 
 export async function deleteFamilyCascade(
@@ -308,6 +320,7 @@ export async function deleteFamilyCascade(
   const counts = await prisma.$transaction((tx) =>
     deleteFamilyCascadeWithClient(tx, familyId)
   );
+  await deleteFamilyMediaFiles(familyId);
 
   return {
     mode: "family_teardown_forced",

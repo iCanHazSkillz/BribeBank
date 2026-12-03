@@ -14,6 +14,21 @@ Source of truth: route modules in `bribebank-api/src/routes/*` and wiring in `br
 
 ## Endpoint inventory
 
+### App 2.0 (mobile-shaped)
+One request per screen for the Android app. All need auth.
+- `GET /me/home` — the signed-in user's home in one call:
+  - `user` (with `theme`, `celebrations`, `goalStoreItemId`), `family { id, name, timezone }`, `unreadCount`
+  - `today { date, earned, spent }` from the ticket ledger, in the family's timezone
+  - kid: `goal { storeItem { id, title, cost, imageUrl, thumbUrl }, cost, remaining, reached } | null`, `tasks[]` (open assignments, same shape as the family list; redos first, then by deadline), `rewards[]` (not redeemed), `streaks[] { seriesId, bountyId, title, emoji, cadence, currentStreak, paused }`
+  - parent: `inboxCount`, `kids[] { id, displayName, avatarUrl, ticketBalance, createdAt, today, openTasks, waitingCount }`
+- `PATCH /me/preferences` — body `{ theme?: "MIDNIGHT"|"SORBET"|"MATCHA"|"CLOUD"|null, celebrations?: boolean }`; `null` theme = role default. Returns `{ theme, celebrations }`.
+- `GET /families/:familyId/inbox` (parent-only) — `{ count, tasks[], rewards[] }`: tasks waiting for a check (oldest first, with `photoUrl` and `photoThumbUrl`) and reward claims (with `user`, `isStorePurchase`, `ticketCost` when the ledger knows it).
+- `GET /users/:userId/week?start=YYYY-MM-DD` (self or parent) — Monday–Sunday week containing `start` (default: this week): `{ start, end, timezone, earned, spent, tasksDone, days[7] { date, earned, spent, tasksDone } }`. Refunds net against spending.
+- `PUT /users/:userId/goal` (the kid or a parent) — body `{ storeItemId: string | null }`; returns `{ goalStoreItemId, goal }`. Buying the goal item clears it; reaching its cost sends `GOAL_REACHED`.
+- `POST /media?kind=TASK_PHOTO|AVATAR|STORE_ITEM` — body is the raw image (`Content-Type: image/*`, max 15 MB; `STORE_ITEM` parent-only). Re-encoded as JPEG with EXIF rotation applied and all metadata (GPS included) removed. Returns `201 { id, url: "/media/<id>", thumbUrl, width, height, bytes }`; put `url` in `photoUrl`, `avatarUrl` or `imageUrl`.
+- `GET /media/:id[?size=thumb]` — family members only; `Cache-Control: private, max-age=31536000, immutable`.
+- `POST /push/fcm/register` — body `{ token, deviceName? }`; a token moves to whoever registered it last. `POST /push/fcm/unregister` — body `{ token }`, `204`.
+
 ### Auth (`/auth`)
 - `POST /auth/register-parent` (public)
 - `POST /auth/login` (public)
@@ -80,7 +95,6 @@ Source of truth: route modules in `bribebank-api/src/routes/*` and wiring in `br
 ### Users
 - `GET /families/:familyId/users` (auth)
 - `POST /families/:familyId/users` (auth)
-- `GET /users/:id/avatar-info` (auth)
 - `PATCH /users/:id` (auth)
 - `PATCH /users/:id/password` (auth)
 - `DELETE /users/:id` (auth; supports self-delete and may trigger family teardown when deletion leaves no parents/users)
@@ -90,7 +104,7 @@ Source of truth: route modules in `bribebank-api/src/routes/*` and wiring in `br
   - Optional query: `?userId=<childId>`
 
 ### Notifications
-- `GET /users/:userId/notifications` (auth; self only)
+- `GET /users/:userId/notifications` (auth; self only; unread only, or the whole 7-day window with `?include=read`)
 - `POST /notifications/:id/read` (auth; owner only)
 - `POST /users/:userId/notifications/read-all` (auth; self only)
 
@@ -98,6 +112,8 @@ Source of truth: route modules in `bribebank-api/src/routes/*` and wiring in `br
 - `GET /push/public-key` (public)
 - `POST /push/subscribe` (auth)
 - `POST /push/unsubscribe` (auth)
+- `POST /push/fcm/register`, `POST /push/fcm/unregister` (auth; Android, see App 2.0)
+- Every push also goes to the user's FCM tokens as a data-only message `{ type, title, body, tag, familyId, targetId, actions }`; `actions` is a comma list of `APPROVE`, `SEND_BACK`, `REJECT` for `TASK_COMPLETED`, `REWARD_CLAIMED` and `STORE_PURCHASE`.
 
 ### Tickets
 - `POST /users/:userId/tickets` (auth)
@@ -130,6 +146,10 @@ Source of truth: route modules in `bribebank-api/src/routes/*` and wiring in `br
 - `GET /events?token=<jwt>` (token query auth)
 
 ## Request/response conventions
+- Images: `avatarUrl`, `photoUrl` and `imageUrl` hold a `/media/<id>` path (resolve it against the API base URL and send the bearer token). Store items may also use an external `https://` URL. Writes still accept a `data:image/...;base64` URL from 1.x clients and store it as media; 1.x inline images are converted on startup.
+- Ticket balances change only through the ledger (`TicketTransaction`), so `today` and `/week` totals cover changes from 2.0 on.
+- Idempotent actions: approving a verified task returns `200 { assignment, alreadyVerified: true }`, sending back a denied task `200 { assignment, alreadyDenied: true }`, approving a redeemed reward `200 { ...reward, alreadyApproved: true }`. A concurrent second request never pays twice.
+- Kids can only spend their own tickets (`/store-items/:id/purchase` and `/wheel-segments/spin` with another kid's `userId` return `403`).
 - Errors are `{ "error": "<CODE or message>" }` with a 4xx/5xx status (e.g. `USERNAME_TAKEN`, `RECURRING_NOT_ALLOWED_WITH_DEADLINE`, `Invalid credentials`).
 - Timestamps are ISO-8601 UTC strings (`2026-12-02T03:14:42.110Z`).
 - On update endpoints a missing field means "keep", an explicit `null` means "clear" (e.g. `deadlineHours: null` removes a deadline).

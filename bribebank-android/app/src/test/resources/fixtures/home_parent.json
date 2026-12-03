@@ -1,0 +1,48 @@
+{
+  "user": {
+    "id": "cmx809alr000b131vshrzxwy1",
+    "familyId": "cmx809aln0009131vfo3jqkrb",
+    "username": "fixparent329590",
+    "displayName": "Pat Parent",
+    "role": "PARENT",
+    "avatarColor": "bg-emerald-500",
+    "avatarUrl": null,
+    "ticketBalance": 0,
+    "createdAt": "2026-12-03T20:26:30.255Z",
+    "theme": null,
+    "celebrations": true,
+    "goalStoreItemId": null
+  },
+  "family": {
+    "id": "cmx809aln0009131vfo3jqkrb",
+    "name": "Fixture Family",
+    "timezone": "America/Edmonton"
+  },
+  "unreadCount": 6,
+  "today": {
+    "date": "2026-12-03",
+    "earned": 0,
+    "spent": 0
+  },
+  "goal": null,
+  "tasks": [],
+  "rewards": [],
+  "streaks": [],
+  "inboxCount": 3,
+  "kids": [
+    {
+      "id": "cmx809ayg000v131vljr3u3ye",
+      "displayName": "Casey Child",
+      "avatarUrl": "/media/a615fa288749e8f408fa9aaa112f9502",
+      "ticketBalance": 28,
+      "createdAt": "2026-12-03T20:26:30.712Z",
+      "today": {
+        "date": "2026-12-03",
+        "earned": 50,
+        "spent": 22
+      },
+      "openTasks": 2,
+      "waitingCount": 3
+    }
+  ]
+}

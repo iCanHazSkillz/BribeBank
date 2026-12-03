@@ -30,6 +30,7 @@ import com.homeflixlab.bribebank.core.model.WheelSegmentDraft
 import com.homeflixlab.bribebank.core.network.ApiCaller
 import com.homeflixlab.bribebank.core.network.ApiResult
 import com.homeflixlab.bribebank.core.network.api.ActivityApi
+import com.homeflixlab.bribebank.core.network.api.AppApi
 import com.homeflixlab.bribebank.core.network.api.AuthApi
 import com.homeflixlab.bribebank.core.network.api.BountyApi
 import com.homeflixlab.bribebank.core.network.api.EconomyApi
@@ -60,7 +61,23 @@ import com.homeflixlab.bribebank.core.network.model.SpinRequest
 import com.homeflixlab.bribebank.core.network.model.TimezoneRequest
 import com.homeflixlab.bribebank.core.network.model.UpdateWheelRequest
 import com.homeflixlab.bribebank.core.network.model.WheelSegmentInput
+import com.homeflixlab.bribebank.core.model.AppTheme
+import com.homeflixlab.bribebank.core.model.Home
+import com.homeflixlab.bribebank.core.model.Inbox
+import com.homeflixlab.bribebank.core.model.MediaKind
+import com.homeflixlab.bribebank.core.model.Preferences
+import com.homeflixlab.bribebank.core.model.UploadedMedia
+import com.homeflixlab.bribebank.core.model.Week
+import com.homeflixlab.bribebank.core.network.model.FcmRegisterRequest
+import com.homeflixlab.bribebank.core.network.model.FcmUnregisterRequest
+import com.homeflixlab.bribebank.core.network.model.SetGoalRequest
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.RequestBody.Companion.toRequestBody
+import java.time.LocalDate
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -151,9 +168,10 @@ class UserRemoteDataSource @Inject constructor(
         displayName: String,
         role: Role,
         avatarColor: String? = null,
-        avatarDataUrl: String? = null,
+        /** `url` of an AVATAR upload. */
+        avatarUrl: String? = null,
     ): ApiResult<String> = call {
-        api.createUser(familyId, CreateUserRequest(username, password, displayName, role.toApi(), avatarColor, avatarDataUrl)).id
+        api.createUser(familyId, CreateUserRequest(username, password, displayName, role.toApi(), avatarColor, avatarUrl)).id
     }
 
     suspend fun updateUser(userId: String, update: UserUpdate): ApiResult<User> =
@@ -218,9 +236,12 @@ class BountyRemoteDataSource @Inject constructor(
 
     suspend fun accept(assignmentId: String): ApiResult<Unit> = call { api.accept(assignmentId) }
 
-    /** [photoDataUrl] is required when the template has `requiresPhoto` (`PHOTO_REQUIRED`). */
-    suspend fun complete(assignmentId: String, photoDataUrl: String? = null): ApiResult<Unit> =
-        call { api.complete(assignmentId, CompleteBountyRequest(photoDataUrl)) }
+    /**
+     * [photoUrl] (the `url` of a TASK_PHOTO upload) is required when the template has
+     * `requiresPhoto` (`PHOTO_REQUIRED`).
+     */
+    suspend fun complete(assignmentId: String, photoUrl: String? = null): ApiResult<Unit> =
+        call { api.complete(assignmentId, CompleteBountyRequest(photoUrl)) }
 
     suspend fun verify(assignmentId: String): ApiResult<Unit> = call { api.verify(assignmentId) }
 
@@ -308,4 +329,49 @@ class ActivityRemoteDataSource @Inject constructor(
 
     suspend fun importTemplates(document: JsonObject): ApiResult<TemplateImportResult> =
         call { api.importTemplates(document).toDomain() }
+}
+
+/** API 2.0: per-screen aggregates, preferences, goals, media uploads and push tokens. */
+@Singleton
+class AppRemoteDataSource @Inject constructor(
+    private val api: AppApi,
+    private val call: ApiCaller,
+) {
+    suspend fun home(): ApiResult<Home> = call { api.home().toDomain() }
+
+    suspend fun inbox(familyId: String): ApiResult<Inbox> = call { api.inbox(familyId).toDomain() }
+
+    /** The week containing [day] (default: this week in the family's timezone). */
+    suspend fun week(userId: String, day: LocalDate? = null): ApiResult<Week> =
+        call { api.week(userId, day?.toString()).toDomain() }
+
+    /** Sends only the given settings; [clearTheme] sends `theme: null` (back to the role default). */
+    suspend fun updatePreferences(
+        theme: AppTheme? = null,
+        clearTheme: Boolean = false,
+        celebrations: Boolean? = null,
+    ): ApiResult<Preferences> = call {
+        val body = buildJsonObject {
+            when {
+                clearTheme -> put("theme", JsonNull)
+                theme != null -> put("theme", JsonPrimitive(theme.name))
+            }
+            celebrations?.let { put("celebrations", JsonPrimitive(it)) }
+        }
+        api.updatePreferences(body).toDomain()
+    }
+
+    /** [storeItemId] null clears the goal. Returns the new goal item id. */
+    suspend fun setGoal(userId: String, storeItemId: String?): ApiResult<String?> =
+        call { api.setGoal(userId, SetGoalRequest(storeItemId)).goalStoreItemId }
+
+    /** Uploads image bytes (JPEG/PNG/WebP/HEIC); the server re-encodes and strips metadata. */
+    suspend fun uploadImage(kind: MediaKind, bytes: ByteArray, mimeType: String = "image/jpeg"): ApiResult<UploadedMedia> =
+        call { api.uploadMedia(kind.name, bytes.toRequestBody(mimeType.toMediaType())).toDomain() }
+
+    suspend fun registerPushToken(token: String, deviceName: String?): ApiResult<Unit> =
+        call { api.registerFcmToken(FcmRegisterRequest(token, deviceName)) }
+
+    suspend fun unregisterPushToken(token: String): ApiResult<Unit> =
+        call { api.unregisterFcmToken(FcmUnregisterRequest(token)) }
 }

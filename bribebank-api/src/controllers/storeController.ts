@@ -6,9 +6,10 @@ import { broadcastToFamily } from "../realtime/eventBus.js";
 import { SseEvent } from "../types/sseEvents.js";
 import { addNotification } from "../services/notificationService.js";
 import { sendPushToUser } from "../services/pushService.js";
-import { processAvatar } from "../lib/imageProcessor.js";
+import { deleteMediaByUrl, resolveImageInput } from "../services/mediaService.js";
 import { addHistoryEvent } from "../services/historyService.js";
 import { buildRewardLifecycleMetadata } from "../lib/rewardLifecycleMetadata.js";
+import { changeTickets } from "../services/ticketLedger.js";
 
 /**
  * GET /families/:familyId/store-items
@@ -56,13 +57,15 @@ export const createStoreItem = async (req: Request, res: Response) => {
   }
 
   try {
-    // Process image if it's a base64 upload
-    if (imageUrl && imageUrl.startsWith('data:image/')) {
-      imageUrl = await processAvatar(imageUrl);
-    }
-
     const user = await assertFamilyMember(req, familyId);
     assertParent(user);
+
+    imageUrl = await resolveImageInput(imageUrl, {
+      familyId,
+      uploaderId: user.id,
+      kind: "STORE_ITEM",
+      allowExternal: true,
+    });
 
     const item = await prisma.storeItem.create({
       data: {
@@ -157,7 +160,7 @@ export const updateStoreItem = async (req: Request, res: Response) => {
   try {
     const existingItem = await prisma.storeItem.findUnique({
       where: { id },
-      select: { familyId: true },
+      select: { familyId: true, imageUrl: true },
     });
 
     if (!existingItem) {
@@ -167,10 +170,12 @@ export const updateStoreItem = async (req: Request, res: Response) => {
     const user = await assertFamilyMember(req, existingItem.familyId);
     assertParent(user);
 
-    // Process image if it's a base64 upload
-    if (imageUrl && imageUrl.startsWith('data:image/')) {
-      imageUrl = await processAvatar(imageUrl);
-    }
+    imageUrl = await resolveImageInput(imageUrl, {
+      familyId: existingItem.familyId,
+      uploaderId: user.id,
+      kind: "STORE_ITEM",
+      allowExternal: true,
+    });
 
     const updatedItem = await prisma.storeItem.update({
       where: { id },
@@ -182,6 +187,9 @@ export const updateStoreItem = async (req: Request, res: Response) => {
         ...(description !== undefined && { description }),
       },
     });
+    if (imageUrl !== undefined && existingItem.imageUrl !== updatedItem.imageUrl) {
+      await deleteMediaByUrl(existingItem.imageUrl);
+    }
 
     const event: SseEvent = {
       type: "STORE_ITEM_UPDATED",
@@ -216,7 +224,7 @@ export const deleteStoreItem = async (req: Request, res: Response) => {
   try {
     const existingItem = await prisma.storeItem.findUnique({
       where: { id },
-      select: { familyId: true },
+      select: { familyId: true, imageUrl: true },
     });
 
     if (!existingItem) {
@@ -229,6 +237,7 @@ export const deleteStoreItem = async (req: Request, res: Response) => {
     await prisma.storeItem.delete({
       where: { id },
     });
+    await deleteMediaByUrl(existingItem.imageUrl);
 
     const event: SseEvent = {
       type: "STORE_ITEM_DELETED",
@@ -265,8 +274,6 @@ export const purchaseStoreItem = async (req: Request, res: Response) => {
   }
 
   try {
-    const caller = getRequestUser(req);
-
     // Find the store item
     const item = await prisma.storeItem.findUnique({
       where: { id },
@@ -296,26 +303,21 @@ export const purchaseStoreItem = async (req: Request, res: Response) => {
       return res.status(403).json({ error: "FORBIDDEN" });
     }
 
-    await assertFamilyMember(req, user.familyId);
+    const requester = await assertFamilyMember(req, user.familyId);
+    // Kids spend their own tickets only; parents may buy on a kid's behalf.
+    if (requester.role !== "PARENT" && requester.id !== user.id) {
+      return res.status(403).json({ error: "FORBIDDEN" });
+    }
 
     // Check if user has enough tickets
     if (user.ticketBalance < item.cost) {
       return res.status(400).json({ error: "INSUFFICIENT_TICKETS" });
     }
 
-    // Deduct tickets
-    const updatedUser = await prisma.user.update({
-      where: { id: userId },
-      data: {
-        ticketBalance: {
-          decrement: item.cost,
-        },
-      },
-      select: { ticketBalance: true },
-    });
-
-    // Create a fulfillment prize assignment
-    const assignment = await prisma.assignedPrize.create({
+    // Record the purchase and take the tickets together; the spend re-checks the balance
+    // atomically, so two quick purchases can't overdraw.
+    const { assignment, change } = await prisma.$transaction(async (tx) => {
+    const assignment = await tx.assignedPrize.create({
       data: {
         familyId: user.familyId,
         userId: userId,
@@ -329,6 +331,24 @@ export const purchaseStoreItem = async (req: Request, res: Response) => {
         claimedAt: new Date(),
       },
     });
+    const change = item.cost > 0
+      ? await changeTickets(tx, {
+          userId,
+          familyId: user.familyId,
+          amount: -item.cost,
+          reason: "STORE_PURCHASE",
+          refId: assignment.id,
+          requireFunds: true,
+        })
+      : { balanceAfter: user.ticketBalance };
+    // Buying the thing you were saving for completes the goal.
+    await tx.user.updateMany({
+      where: { id: userId, goalStoreItemId: item.id },
+      data: { goalStoreItemId: null },
+    });
+    return { assignment, change };
+    });
+    const updatedUser = { ticketBalance: change.balanceAfter };
 
     await addHistoryEvent({
       familyId: user.familyId,

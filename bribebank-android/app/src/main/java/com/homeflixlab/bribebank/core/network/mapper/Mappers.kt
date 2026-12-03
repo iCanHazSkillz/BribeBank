@@ -1,6 +1,17 @@
 package com.homeflixlab.bribebank.core.network.mapper
 
 import com.homeflixlab.bribebank.core.model.AppNotification
+import com.homeflixlab.bribebank.core.model.AppTheme
+import com.homeflixlab.bribebank.core.model.DayTotals
+import com.homeflixlab.bribebank.core.model.Goal
+import com.homeflixlab.bribebank.core.model.Home
+import com.homeflixlab.bribebank.core.model.Inbox
+import com.homeflixlab.bribebank.core.model.InboxClaim
+import com.homeflixlab.bribebank.core.model.KidSummary
+import com.homeflixlab.bribebank.core.model.Preferences
+import com.homeflixlab.bribebank.core.model.StreakSummary
+import com.homeflixlab.bribebank.core.model.UploadedMedia
+import com.homeflixlab.bribebank.core.model.Week
 import com.homeflixlab.bribebank.core.model.AssignedReward
 import com.homeflixlab.bribebank.core.model.AvatarChange
 import com.homeflixlab.bribebank.core.model.BountyAssignment
@@ -43,6 +54,15 @@ import com.homeflixlab.bribebank.core.network.model.AssignedPrizeDto
 import com.homeflixlab.bribebank.core.network.model.BountyAssignmentDto
 import com.homeflixlab.bribebank.core.network.model.BountyDto
 import com.homeflixlab.bribebank.core.network.model.BountyRequest
+import com.homeflixlab.bribebank.core.network.model.DayTotalsDto
+import com.homeflixlab.bribebank.core.network.model.GoalDto
+import com.homeflixlab.bribebank.core.network.model.HomeDto
+import com.homeflixlab.bribebank.core.network.model.InboxDto
+import com.homeflixlab.bribebank.core.network.model.KidSummaryDto
+import com.homeflixlab.bribebank.core.network.model.MediaUploadDto
+import com.homeflixlab.bribebank.core.network.model.PreferencesDto
+import com.homeflixlab.bribebank.core.network.model.StreakDto
+import com.homeflixlab.bribebank.core.network.model.WeekDto
 import com.homeflixlab.bribebank.core.network.model.DeviceTokenDto
 import com.homeflixlab.bribebank.core.network.model.FamilySummaryDto
 import com.homeflixlab.bribebank.core.network.model.HistoryEventDto
@@ -68,6 +88,7 @@ import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
+import java.time.LocalDate
 
 /*
  * DTO → domain mapping. Defaults mirror the web client's storageService.ts so both apps show
@@ -97,6 +118,9 @@ fun UserDto.toDomain() = User(
     avatarUrl = avatarUrl?.takeIf { it.isNotBlank() },
     ticketBalance = ticketBalance,
     createdAt = createdAt,
+    theme = theme.toEnumOrNull<AppTheme>(),
+    celebrations = celebrations,
+    goalStoreItemId = goalStoreItemId,
 )
 
 fun FamilySummaryDto.toDomain() = Family(id = id, name = name, joinCode = joinCode, joinCodeExpiry = joinCodeExpiry)
@@ -111,6 +135,10 @@ fun MeResponse.toDomain() = CurrentUser(
         avatarColor = avatarColor?.takeIf { it.isNotBlank() } ?: DEFAULT_AVATAR_COLOR,
         avatarUrl = avatarUrl?.takeIf { it.isNotBlank() },
         ticketBalance = ticketBalance,
+        createdAt = createdAt,
+        theme = theme.toEnumOrNull<AppTheme>(),
+        celebrations = celebrations,
+        goalStoreItemId = goalStoreItemId,
     ),
     family = family?.toDomain(),
 )
@@ -126,7 +154,7 @@ fun UserUpdate.toRequestBody(): JsonObject = buildJsonObject {
     when (val change = avatar) {
         AvatarChange.Unchanged -> Unit
         AvatarChange.Remove -> put("avatarUrl", JsonNull)
-        is AvatarChange.Set -> put("avatarUrl", JsonPrimitive(change.dataUrl))
+        is AvatarChange.Set -> put("avatarUrl", JsonPrimitive(change.url))
     }
 }
 
@@ -256,6 +284,7 @@ fun BountyAssignmentDto.toDomain() = BountyAssignment(
     deadlineStartedAt = deadlineStartedAt,
     deadlineExpiresAt = deadlineExpiresAt,
     photoUrl = photoUrl?.takeIf { it.isNotBlank() },
+    photoThumbUrl = photoThumbUrl?.takeIf { it.isNotBlank() },
     bounty = bounty?.toDomain(),
     series = recurrenceSeriesId?.let { seriesId ->
         SeriesInfo(
@@ -331,3 +360,66 @@ fun NotificationDto.toDomain() = AppNotification(
 )
 
 fun TemplateImportResultDto.toDomain() = TemplateImportResult(imported = imported, errors = errors.orEmpty(), message = message)
+
+// ---- API 2.0 aggregates -------------------------------------------------------------------
+
+fun DayTotalsDto.toDomain() = DayTotals(LocalDate.parse(date), earned, spent, tasksDone)
+
+fun GoalDto.toDomain() = Goal(
+    storeItemId = storeItem.id,
+    title = storeItem.title,
+    cost = cost,
+    imageUrl = storeItem.imageUrl?.takeIf { it.isNotBlank() },
+    remaining = remaining,
+    reached = reached,
+)
+
+fun StreakDto.toDomain() = StreakSummary(
+    seriesId = seriesId,
+    bountyId = bountyId,
+    title = title,
+    emoji = emoji,
+    cadence = cadence.toEnumOrNull<RecurrenceCadence>(),
+    currentStreak = currentStreak,
+    paused = paused,
+)
+
+fun KidSummaryDto.toDomain() = KidSummary(
+    id = id,
+    displayName = displayName,
+    avatarUrl = avatarUrl?.takeIf { it.isNotBlank() },
+    ticketBalance = ticketBalance,
+    today = today.toDomain(),
+    openTasks = openTasks,
+    waitingCount = waitingCount,
+)
+
+fun HomeDto.toDomain() = Home(
+    timezone = family.timezone ?: "UTC",
+    today = today.toDomain(),
+    goal = goal?.toDomain(),
+    tasks = tasks.map { it.toDomain() },
+    rewards = rewards.map { it.toDomain() },
+    streaks = streaks.map { it.toDomain() },
+    unreadCount = unreadCount,
+    inboxCount = inboxCount,
+    kids = kids.map { it.toDomain() },
+)
+
+fun WeekDto.toDomain() = Week(
+    start = LocalDate.parse(start),
+    end = LocalDate.parse(end),
+    earned = earned,
+    spent = spent,
+    tasksDone = tasksDone,
+    days = days.map { it.toDomain() },
+)
+
+fun InboxDto.toDomain() = Inbox(
+    tasks = tasks.map { it.toDomain() },
+    claims = rewards.map { InboxClaim(it.toDomain(), it.isStorePurchase, it.ticketCost) },
+)
+
+fun PreferencesDto.toDomain() = Preferences(theme.toEnumOrNull<AppTheme>(), celebrations)
+
+fun MediaUploadDto.toDomain() = UploadedMedia(id, url, thumbUrl, width, height)

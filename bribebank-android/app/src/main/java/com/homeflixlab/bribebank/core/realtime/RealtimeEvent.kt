@@ -29,6 +29,9 @@ sealed interface RealtimeEvent {
 
     data class StorePurchase(val userId: String?, val itemId: String?, val assignmentId: String?, val newBalance: Int?) : RealtimeEvent
 
+    /** A kid's balance reached their savings goal (API 2.0). */
+    data class GoalReached(val userId: String?, val storeItemId: String?) : RealtimeEvent
+
     data class Unknown(val type: String?) : RealtimeEvent
 
     companion object {
@@ -45,6 +48,7 @@ sealed interface RealtimeEvent {
                 "TICKETS_GIVEN" -> TicketsGiven(str("userId"), int("amount"), int("newBalance"))
                 "STORE_ITEM_ADDED", "STORE_ITEM_UPDATED", "STORE_ITEM_DELETED" -> StoreItemChanged(type, str("itemId"))
                 "STORE_PURCHASE" -> StorePurchase(str("userId"), str("itemId"), str("assignmentId"), int("newBalance"))
+                "GOAL_REACHED" -> GoalReached(str("userId"), str("storeItemId"))
                 else -> Unknown(type)
             }
         }

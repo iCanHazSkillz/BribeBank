@@ -140,10 +140,13 @@ data class BountyAssignment(
     val denial: Denial?,
     val deadlineStartedAt: Instant?,
     val deadlineExpiresAt: Instant?,
+    /** `/media/<id>` of the photo proof (load through MediaUrls). */
     val photoUrl: String?,
     /** Template as it is now (null if the template was not included). */
     val bounty: BountyTemplate?,
     val series: SeriesInfo?,
     val isRecurring: Boolean,
     val streakEnabled: Boolean,
+    /** Thumbnail of [photoUrl] (inbox only). */
+    val photoThumbUrl: String? = null,
 )

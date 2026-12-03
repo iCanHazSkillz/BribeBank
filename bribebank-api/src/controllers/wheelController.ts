@@ -1,5 +1,6 @@
 import { Request, Response } from "express";
 import { prisma } from "../lib/prisma.js";
+import { changeTickets } from "../services/ticketLedger.js";
 import { assertFamilyMember, assertParent } from "../lib/authHelpers.js";
 import { broadcastToFamily } from "../realtime/eventBus.js";
 import { SseEvent } from "../types/sseEvents.js";
@@ -235,7 +236,11 @@ export const spinWheel = async (req: Request, res: Response) => {
   }
 
   try {
-    await assertFamilyMember(req, familyId);
+    const requester = await assertFamilyMember(req, familyId);
+    // Kids spend their own tickets only; parents may spin on a kid's behalf.
+    if (requester.role !== "PARENT" && requester.id !== userId) {
+      return res.status(403).json({ error: "FORBIDDEN" });
+    }
 
     // Get family config
     const family = await prisma.family.findUnique({
@@ -273,15 +278,16 @@ export const spinWheel = async (req: Request, res: Response) => {
       return res.status(400).json({ error: "NO_WHEEL_SEGMENTS" });
     }
 
-    // Deduct tickets
-    await prisma.user.update({
-      where: { id: userId },
-      data: {
-        ticketBalance: {
-          decrement: spinCost,
-        },
-      },
-    });
+    // Deduct tickets (re-checks the balance atomically)
+    if (spinCost > 0) {
+      await changeTickets(prisma, {
+        userId,
+        familyId,
+        amount: -spinCost,
+        reason: "WHEEL_SPIN",
+        requireFunds: true,
+      });
+    }
 
     // Pick winner based on probability
     const rand = Math.random();

@@ -1,5 +1,7 @@
 package com.homeflixlab.bribebank.core.data.remote
 
+import com.homeflixlab.bribebank.core.model.AppTheme
+import com.homeflixlab.bribebank.core.model.AvatarChange
 import com.homeflixlab.bribebank.core.model.BountyStatus
 import com.homeflixlab.bribebank.core.model.BountyTemplateDraft
 import com.homeflixlab.bribebank.core.model.PrizeStatus
@@ -11,6 +13,8 @@ import com.homeflixlab.bribebank.core.model.RewardTemplateDraft
 import com.homeflixlab.bribebank.core.model.Role
 import com.homeflixlab.bribebank.core.model.StoreItemDraft
 import com.homeflixlab.bribebank.core.model.StreakMilestone
+import com.homeflixlab.bribebank.core.model.UserUpdate
+import com.homeflixlab.bribebank.core.model.MediaKind
 import com.homeflixlab.bribebank.core.network.ApiError
 import com.homeflixlab.bribebank.core.network.ApiResult
 import com.homeflixlab.bribebank.core.network.ServerUrl
@@ -33,6 +37,15 @@ import kotlin.time.Duration.Companion.seconds
  */
 class LiveApiContractTest {
 
+    private companion object {
+        /** A 2x2 PNG; the server re-encodes it as JPEG. */
+        val TINY_PNG: ByteArray = java.util.HexFormat.of().parseHex(
+            "89504e470d0a1a0a0000000d4948445200000002000000020802000000fdd49a73" +
+                "0000001549444154789c63f8cfc0f09f8181e13f03c3ff0c0c00002e0605fe31b4f8a5" +
+                "0000000049454e44ae426082",
+        )
+    }
+
     private val baseUrl = System.getenv("BRIBEBANK_LIVE_API")
 
     private fun <T> ApiResult<T>.ok(step: String): T = when (this) {
@@ -50,6 +63,7 @@ class LiveApiContractTest {
         val bounties = BountyRemoteDataSource(net.api(), net.caller)
         val economy = EconomyRemoteDataSource(net.api(), net.caller)
         val activity = ActivityRemoteDataSource(net.api(), net.caller)
+        val app = AppRemoteDataSource(net.api(), net.caller)
         val suffix = System.currentTimeMillis().toString().takeLast(7)
         // Throwaway, random per run.
         val parentPass = "p-" + UUID.randomUUID()
@@ -78,6 +92,7 @@ class LiveApiContractTest {
         bounties.assign(familyId, task.id, childId).ok("assignBounty")
         economy.giveTickets(childId, 10).ok("giveTickets")
         val item = economy.createStoreItem(familyId, StoreItemDraft("Stickers", 5, null, null, "Sticker pack"), listOf(childId)).ok("createStoreItem")
+        val goalItem = economy.createStoreItem(familyId, StoreItemDraft("Skates", 200, null, null, null)).ok("goal item")
 
         // Child signs in and plays.
         net.tokens.token = auth.login("livechild$suffix", childPass).ok("child login").value
@@ -93,10 +108,35 @@ class LiveApiContractTest {
         activity.markAllRead(childId).ok("markAllRead")
         assertTrue(activity.notifications(childId).ok("notifications").all { it.isRead })
 
-        // Parent approves and verifies.
+        // API 2.0: preferences, avatar upload, goal, home and week.
+        assertEquals(AppTheme.CLOUD, app.updatePreferences(theme = AppTheme.CLOUD).ok("preferences").theme)
+        val avatar = app.uploadImage(MediaKind.AVATAR, TINY_PNG, "image/png").ok("upload avatar")
+        users.updateUser(childId, UserUpdate(avatar = AvatarChange.Set(avatar.url))).ok("set avatar")
+        app.setGoal(childId, goalItem.id).ok("set goal")
+        val childMe = auth.me().ok("child me").user
+        assertEquals(AppTheme.CLOUD, childMe.theme)
+        assertEquals(avatar.url, childMe.avatarUrl)
+        assertEquals(goalItem.id, childMe.goalStoreItemId)
+        val kidHome = app.home().ok("kid home")
+        assertEquals(10, kidHome.today.earned)
+        assertTrue(kidHome.today.spent >= 5) // the purchase, plus the spin if it cost anything
+        assertEquals(goalItem.id, kidHome.goal?.storeItemId)
+        assertTrue(kidHome.tasks.any { it.id == assignment.id && it.status == BountyStatus.COMPLETED })
+        val week = app.week(childId).ok("week")
+        assertEquals(kidHome.today.earned, week.days.single { it.date == kidHome.today.date }.earned)
+
+        // Parent sees it all in the inbox, then approves and verifies.
         net.tokens.token = parentToken.value
+        val inbox = app.inbox(familyId).ok("inbox")
+        assertTrue(inbox.tasks.any { it.id == assignment.id })
+        assertTrue(inbox.claims.any { it.reward.id == prize.id })
+        assertTrue(inbox.claims.any { it.isStorePurchase && it.ticketCost == 5 })
         rewards.approve(prize.id).ok("approve")
+        rewards.approve(prize.id).ok("approve again (idempotent)")
         bounties.verify(assignment.id).ok("verify")
+        val balanceAfterVerify = app.home().ok("parent home").kids.single { it.id == childId }.ticketBalance
+        bounties.verify(assignment.id).ok("verify again (idempotent)")
+        assertEquals(balanceAfterVerify, app.home().ok("parent home again").kids.single { it.id == childId }.ticketBalance)
         assertEquals(PrizeStatus.REDEEMED, rewards.assigned(familyId).ok("assigned").single { it.id == prize.id }.status)
         val verified = bounties.assignments(familyId).ok("assignments after verify").single { it.id == assignment.id }
         assertEquals(BountyStatus.VERIFIED, verified.status)

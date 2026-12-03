@@ -1,5 +1,8 @@
 package com.homeflixlab.bribebank.feature.teen
 
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -46,6 +49,7 @@ import com.homeflixlab.bribebank.core.designsystem.component.BrandButton
 import com.homeflixlab.bribebank.core.designsystem.component.BrandProgressBar
 import com.homeflixlab.bribebank.core.designsystem.component.BrandTopBar
 import com.homeflixlab.bribebank.core.designsystem.component.CheckButton
+import com.homeflixlab.bribebank.core.designsystem.component.GoalProgress
 import com.homeflixlab.bribebank.core.designsystem.component.HeroBalance
 import com.homeflixlab.bribebank.core.designsystem.component.SectionHeader
 import com.homeflixlab.bribebank.core.designsystem.component.StatusTag
@@ -68,6 +72,7 @@ import com.homeflixlab.bribebank.feature.home.LocalHome
 import com.homeflixlab.bribebank.feature.home.homeContentPadding
 import com.homeflixlab.bribebank.navigation.TeenActivityKey
 import com.homeflixlab.bribebank.navigation.TeenMeKey
+import com.homeflixlab.bribebank.core.model.Week
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -107,7 +112,14 @@ fun TodayScreen() {
                     )
                 }
             }
-            item { HeroBalance(balance = me.ticketBalance, modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) }
+            item {
+                HeroBalance(
+                    balance = me.ticketBalance,
+                    todayDelta = data.home?.today?.earned,
+                    goal = data.home?.goal?.let { GoalProgress(it.title, it.cost, me.ticketBalance) },
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
+                )
+            }
             if (streakTask != null) {
                 item {
                     val current = streakTask.series?.currentStreak ?: 0
@@ -268,18 +280,25 @@ private fun WheelCard(prizes: Int, spinCost: Int, onSpin: () -> Unit, modifier: 
     val slices = listOf(colors.background, colors.hero.container, colors.win.container, colors.recap.container)
     BlockCard(modifier = modifier.fillMaxWidth().height(176.dp), accent = accent, contentPadding = PaddingValues(0.dp)) {
         Box(Modifier.fillMaxSize()) {
+            // requiredSize: the wheel is larger than the card (it bleeds off the edge), so it must
+            // not be squeezed to the card's height, or the slices become an oval inside the ring.
             Canvas(
                 Modifier
-                    .size(220.dp)
+                    .requiredSize(220.dp)
                     .align(Alignment.CenterEnd)
                     .offset(x = 70.dp, y = (-20).dp)
                     .clearAndSetSemantics { },
             ) {
+                val ring = 6.dp.toPx()
+                // Slices and ring share one square, with the ring centred on the slices' edge.
+                val radius = size.minDimension / 2 - ring / 2
+                val topLeft = Offset(center.x - radius, center.y - radius)
+                val square = Size(radius * 2, radius * 2)
                 val sweep = 360f / 8
                 repeat(8) { i ->
-                    drawArc(slices[i % slices.size], startAngle = i * sweep, sweepAngle = sweep, useCenter = true)
+                    drawArc(slices[i % slices.size], startAngle = i * sweep, sweepAngle = sweep, useCenter = true, topLeft = topLeft, size = square)
                 }
-                drawCircle(accent.content, radius = size.minDimension / 2, style = androidx.compose.ui.graphics.drawscope.Stroke(width = 6.dp.toPx()))
+                drawCircle(accent.content, radius = radius, style = androidx.compose.ui.graphics.drawscope.Stroke(width = ring))
                 drawCircle(accent.content, radius = 18.dp.toPx())
             }
             Column(Modifier.padding(20.dp).fillMaxHeight()) {
@@ -301,22 +320,13 @@ fun ActivityScreen() {
     val zone = remember { ZoneId.systemDefault() }
     val today = remember(data) { LocalDate.now(zone) }
     val now = remember(data) { Instant.now() }
-    val weekStart = HomeFormat.weekStart(today)
-    val thisWeek = data.history.filter { !LocalDate.ofInstant(it.timestamp, zone).isBefore(weekStart) }
-    val perDay = (0..6).map { offset -> thisWeek.count { LocalDate.ofInstant(it.timestamp, zone) == weekStart.plusDays(offset.toLong()) } }
-    val tasksDone = thisWeek.count { it.action == "VERIFIED_TASK" }
     val grouped = data.history.take(80).groupBy { LocalDate.ofInstant(it.timestamp, zone) }
 
     PullToRefreshBox(isRefreshing = home.ui.refreshing, onRefresh = home.actions.refresh, modifier = Modifier.fillMaxSize()) {
         LazyColumn(Modifier.fillMaxSize(), contentPadding = homeContentPadding()) {
             item { BrandTopBar(title = "activity") }
-            item {
-                WeekRecap(
-                    tasksDone = tasksDone,
-                    happenings = thisWeek.size,
-                    perDay = perDay,
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
-                )
+            data.week?.let { week ->
+                item { WeekRecap(week, modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) }
             }
             if (grouped.isEmpty()) item { EmptyNote(if (data.loading) "loading…" else "nothing yet. it'll fill up fast.") }
             grouped.forEach { (day, events) ->
@@ -337,28 +347,27 @@ fun ActivityScreen() {
     }
 }
 
+/** "Your week": tickets earned (big), tasks done and spent, and earnings per day. */
 @Composable
-private fun WeekRecap(tasksDone: Int, happenings: Int, perDay: List<Int>, modifier: Modifier = Modifier) {
+private fun WeekRecap(week: Week, modifier: Modifier = Modifier) {
     val accent = BribeBankTheme.colors.recap
+    val perDay = week.days.map { it.earned }
     val max = (perDay.maxOrNull() ?: 0).coerceAtLeast(1)
     BlockCard(modifier = modifier.fillMaxWidth(), accent = accent) {
         Box(Modifier.fillMaxWidth()) {
             Column {
                 Text("YOUR WEEK", style = BrandTextStyles.overline)
-                Text("$tasksDone", style = MaterialTheme.typography.displaySmall, modifier = Modifier.padding(top = 4.dp))
-                Text(
-                    if (tasksDone == 1) "task done · $happenings things happened" else "tasks done · $happenings things happened",
-                    style = MaterialTheme.typography.labelMedium,
-                )
+                Text("+${week.earned}", style = MaterialTheme.typography.displaySmall, modifier = Modifier.padding(top = 4.dp))
+                Text(HomeFormat.weekLine(week), style = MaterialTheme.typography.labelMedium)
             }
-            if (tasksDone >= 3) Sticker("on a roll", accent = Accent(accent.content, accent.container), modifier = Modifier.align(Alignment.TopEnd), rotation = 8f)
+            if (week.tasksDone >= 3) Sticker("on a roll", accent = Accent(accent.content, accent.container), modifier = Modifier.align(Alignment.TopEnd), rotation = 8f)
         }
         Row(
             Modifier
                 .fillMaxWidth()
                 .height(84.dp)
                 .padding(top = 14.dp)
-                .clearAndSetSemantics { contentDescription = "Activity per day this week: ${perDay.joinToString()}" },
+                .clearAndSetSemantics { contentDescription = "Tickets earned per day this week: ${perDay.joinToString()}" },
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.Bottom,
         ) {

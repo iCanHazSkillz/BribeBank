@@ -62,7 +62,10 @@ class LiveRealtimeTest {
                 val event = received.await()
                 assertEquals(RealtimeEvent.TicketsGiven(childId, 7, 7), event)
                 assertEquals(
-                    setOf(SyncTarget.PROFILE, SyncTarget.MEMBERS, SyncTarget.HISTORY, SyncTarget.NOTIFICATIONS),
+                    setOf(
+                        SyncTarget.PROFILE, SyncTarget.MEMBERS, SyncTarget.HISTORY, SyncTarget.NOTIFICATIONS,
+                        SyncTarget.HOME, SyncTarget.WEEK, SyncTarget.INBOX,
+                    ),
                     SyncTarget.forEvent(event),
                 )
             }

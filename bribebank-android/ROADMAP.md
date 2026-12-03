@@ -45,12 +45,12 @@ There are no hard blockers. Mobile clients aren't subject to CORS, and recurrenc
 
 | Native feature | Constraint | Fix |
 |---|---|---|
-| Push when app closed | The API only does Web Push | FCM token table, endpoints and firebase-admin sends, with action buttons in the payload (M5 API, M10 app) |
+| Push when app closed | The API only does Web Push | FCM token table, endpoints and FCM HTTP v1 sends, with action buttons in the payload (done in M5 API; M10 app) |
 | Actionable notifications | Approve/Done from the notification shade | Notification actions call the API through a `BroadcastReceiver` + WorkManager, with no UI (M10) |
 | Passkeys (Credential Manager) | The API verifies only the web origin | Accept the `android:apk-key-hash:<sha256>` origin and publish `assetlinks.json`. Needs a public HTTPS domain (M11) |
 | Realtime in background | Android won't keep SSE open while the app is in the background | SSE in the foreground only (done in M3); FCM covers the background |
 | Offline use | No delta-sync endpoints | Encrypted family snapshot (done in M3); writes need the network |
-| Photos and avatars | Stored as base64 `TEXT` in Postgres | Multipart upload to server disk, served by URL; existing rows migrated (M5) |
+| Photos and avatars | Stored as base64 `TEXT` in Postgres | Upload to server disk, served by URL to the family; existing rows migrated (done in M5) |
 | Biometric quick login | The web keeps a PIN-encrypted device token | Wrap the server device token with a Keystore key gated by BiometricPrompt (M11) |
 | LAN self-hosting over HTTP | Android blocks cleartext traffic and, on 17+, LAN access | Configurable server URL, debug cleartext, `ACCESS_LOCAL_NETWORK` flow (done in M0/M2) |
 
@@ -156,23 +156,29 @@ Original M3 scope:
   - Kids: Today · Shop · Activity · Me. Parents: Inbox · Kids · Library, with a profile screen behind the avatar and a one-kid screen.
   - Each tab keeps its own back stack (`TabNavigation`, Nav3 multiple-back-stacks recipe): back returns to the first tab, and re-tapping a tab pops it to its root.
   - The screens use real data from the M3 repositories. Actions that belong to M6–M9 show a "coming in the next update" message.
-- *Done — restyle*: sign-in, sign-up, recovery and server setup use the new background, logo and cards. Settings became "server & app". The theme picker ("pick your vibe") and the win-animation toggle live under Me, and the theme is stored per device (default by role).
-- *Deferred*: today's ticket delta, goals and the weekly ticket totals need M5's endpoints. The recap counts tasks done and activity per day until then.
+- *Done — restyle*: sign-in, sign-up, recovery and server setup use the new background, logo and cards. Settings became "server & app". The theme picker ("pick your vibe") and the win-animation toggle live under Me (synced to the account since M5).
+- *Deferred* (done in M5): today's ticket delta, goals and the weekly ticket totals.
 
-**M5 — API 2.0 (mobile-shaped, breaking allowed)**
-- *Aggregates*:
-  - `GET /me/home`: balance, today's tasks, rewards, goal, streaks.
-  - `GET /families/:id/inbox`: pending task verifications and reward claims, with thumbnails.
-  - `GET /users/:id/week`: earned, spent and per-day totals for the recap.
-- *Goals*: `User.goalStoreItemId` plus `PUT /users/:id/goal`; a goal-reached event in SSE/push.
-- *Preferences*: `User.theme` and `User.celebrations`; `PATCH /me/preferences`.
-- *Media*:
-  - Multipart upload for photo proof and avatars (`POST /media`). Files go to a server volume with size/type limits, are served with auth, and get thumbnails.
-  - Migrate the existing base64 `TEXT` columns, then drop them.
-- *Push*: `FcmToken` model, `POST /push/fcm/register|unregister`, firebase-admin sender. The payload carries the type, target id and allowed actions. Action endpoints are idempotent (approve twice = no-op).
-- *Cleanup*: remove the web-only `storageService` quirks the app doesn't need (e.g. the 7-day notification window moves to the server). Update `docs/agent/contracts-*.md`.
-- *App side*: the M1/M3 network models, fixtures (`dev/capture_fixtures.py`) and `FamilyDataRepository` switch to the new endpoints.
-- **Tests**: vitest for every new route, migration and push path; the Android live contract test runs against API 2.0.
+**M5 — API 2.0 (mobile-shaped, breaking allowed)** ✅ *(done 2026-12-03)*
+- *Done — ticket ledger*: every balance change goes through `changeTickets` and is recorded in `TicketTransaction` (amount, balance after, reason, source). That backs "+N today", the weekly recap, goal detection and exact store refunds. Spends re-check the balance atomically, so two quick purchases can't overdraw.
+- *Done — aggregates* (`src/controllers/appController.ts`):
+  - `GET /me/home`: user with preferences, today's earned/spent in the family timezone, goal, open tasks (redos first), rewards, streaks, unread count; parents get per-kid summaries and the inbox count.
+  - `GET /families/:id/inbox` (parents): tasks to check with photo thumbnails, and claims with store cost.
+  - `GET /users/:id/week`: Monday–Sunday earned, spent and tasks done per day.
+- *Done — goals and preferences*: `User.goalStoreItemId` + `PUT /users/:id/goal`, a `GOAL_REACHED` SSE event and push when the balance crosses the cost, and buying the goal item clears it. `User.theme`/`celebrations` + `PATCH /me/preferences`.
+- *Done — media*: `POST /media?kind=` takes the raw image body (simpler than multipart for OkHttp). Images are re-encoded as JPEG with EXIF rotation applied and all metadata (GPS included) stripped, stored under `MEDIA_DIR/<familyId>/` with a thumbnail, and served by `GET /media/:id` to family members only. The image columns stay, now holding `/media/<id>` paths instead of base64. The 1.x inline images are converted on startup, and writes still accept data URLs until the web app goes (M12). Replaced avatars, store images and redo photos are deleted, and family teardown removes its folder.
+- *Done — push*: `FcmToken` + `POST /push/fcm/register|unregister`. FCM HTTP v1 is called directly with a service-account JWT (no firebase-admin dependency); configure `FCM_SERVICE_ACCOUNT_FILE`. Every existing push also goes to the app as a data message `{ type, targetId, actions, ... }`. Approve/send back of tasks and approve of rewards are idempotent (`alreadyVerified`/`alreadyDenied`/`alreadyApproved`), and verification is atomic, so a double approval never pays twice.
+- *Done — fixes found on the way*: kids could spend a sibling's tickets through store purchase or wheel spin (now 403). Verify/deny returned 500 instead of 403 for non-parents. The family assignment list ran one query per assignment for assigner names. The unauthenticated `GET /users/:id/avatar-info` debug endpoint was removed.
+- *Done — cleanup*: notifications take `?include=read` (the server's 7-day window replaces the client filter). API runs on Node 24. `docs/agent/contracts-*.md` updated.
+- *Done — app side*:
+  - `AppApi`/`AppRemoteDataSource` for all of the above.
+  - `FamilyDataRepository` gains `home`, `week` (kids) and `inbox` (parents) slices, refreshed with their inputs and saved in the offline snapshot.
+  - Coil loads `/media/` images through a client that adds the token only for the BribeBank server, never for external store-image hosts. The image cache is cleared on sign-out.
+  - Today shows "+N today" and the goal bar, the Activity recap counts tickets, the inbox shows the real photo proof, and avatars load from the server.
+  - Theme and win animations follow the account (`PreferencesSync`), applied locally first. Signing out returns the phone to the role defaults.
+  - Fixtures re-recorded, including the API 2.0 responses.
+- *Tests*: API 31 → 94 vitest tests (ledger, summaries/DST, media with real sharp, FCM with a generated key, aggregates, permissions, idempotency). App 128 unit tests. Live contract and realtime tests pass against the dev stack.
+- *Left for later milestones*: screens still render tasks and rewards from the list slices; M6–M8 move them onto `home`/`inbox` as they become interactive. Registering the FCM token on the phone is M10.
 
 **M6 — Teen: Today & tasks**
 - *Today*:

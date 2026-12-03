@@ -17,10 +17,14 @@ data class UserDto(
     /** `PARENT` or `CHILD`. */
     val role: String,
     val avatarColor: String? = null,
-    /** Base64 data URL (server-processed) or null. */
+    /** `/media/<id>` path (see MediaUrls) or null. */
     val avatarUrl: String? = null,
     val ticketBalance: Int = 0,
     val createdAt: Instant? = null,
+    /** `MIDNIGHT`, `SORBET`, `MATCHA`, `CLOUD` or null (role default). Only on the signed-in user. */
+    val theme: String? = null,
+    val celebrations: Boolean = true,
+    val goalStoreItemId: String? = null,
 )
 
 @Serializable
@@ -35,12 +39,3 @@ data class CreateUserRequest(
 
 @Serializable
 data class PasswordChangeRequest(val newPassword: String)
-
-@Serializable
-data class AvatarInfoDto(
-    val hasAvatar: Boolean = false,
-    val sizeInBytes: Long? = null,
-    val sizeInKB: String? = null,
-    val sizeInMB: String? = null,
-    val message: String? = null,
-)

@@ -6,6 +6,9 @@ import com.homeflixlab.bribebank.core.realtime.SyncTarget.ASSIGNED_REWARDS
 import com.homeflixlab.bribebank.core.realtime.SyncTarget.BOUNTY_ASSIGNMENTS
 import com.homeflixlab.bribebank.core.realtime.SyncTarget.BOUNTY_TEMPLATES
 import com.homeflixlab.bribebank.core.realtime.SyncTarget.HISTORY
+import com.homeflixlab.bribebank.core.realtime.SyncTarget.HOME
+import com.homeflixlab.bribebank.core.realtime.SyncTarget.INBOX
+import com.homeflixlab.bribebank.core.realtime.SyncTarget.WEEK
 import com.homeflixlab.bribebank.core.realtime.SyncTarget.MEMBERS
 import com.homeflixlab.bribebank.core.realtime.SyncTarget.NOTIFICATIONS
 import com.homeflixlab.bribebank.core.realtime.SyncTarget.PROFILE
@@ -51,6 +54,10 @@ class RealtimeEventTest {
             RealtimeEvent.StorePurchase("u1", "i1", "a1", 12),
             RealtimeEvent.parse("""{"type":"STORE_PURCHASE","userId":"u1","itemId":"i1","assignmentId":"a1","newBalance":12}"""),
         )
+        assertEquals(
+            RealtimeEvent.GoalReached("u1", "i1"),
+            RealtimeEvent.parse("""{"type":"GOAL_REACHED","familyId":"f","userId":"u1","storeItemId":"i1","timestamp":1}"""),
+        )
     }
 
     @Test fun `unknown types and odd payloads are tolerated`() {
@@ -67,13 +74,13 @@ class SyncTargetTest {
     private fun targets(json: String) = SyncTarget.forEvent(RealtimeEvent.parse(json)!!)
 
     @Test fun `child actions refresh the matching assignments and feeds`() {
-        assertEquals(setOf(ASSIGNED_REWARDS, HISTORY, NOTIFICATIONS), targets("""{"type":"CHILD_ACTION","subtype":"REWARD_CLAIMED"}"""))
-        assertEquals(setOf(BOUNTY_ASSIGNMENTS, HISTORY, NOTIFICATIONS), targets("""{"type":"CHILD_ACTION","subtype":"TASK_COMPLETED"}"""))
+        assertEquals(setOf(ASSIGNED_REWARDS, HISTORY, NOTIFICATIONS, HOME, WEEK, INBOX), targets("""{"type":"CHILD_ACTION","subtype":"REWARD_CLAIMED"}"""))
+        assertEquals(setOf(BOUNTY_ASSIGNMENTS, HISTORY, NOTIFICATIONS, HOME, WEEK, INBOX), targets("""{"type":"CHILD_ACTION","subtype":"TASK_COMPLETED"}"""))
     }
 
     @Test fun `template updates refresh templates (and task assignments for bounties)`() {
         assertEquals(setOf(REWARD_TEMPLATES), targets("""{"type":"TEMPLATE_UPDATE","target":"REWARD_TEMPLATE"}"""))
-        assertEquals(setOf(BOUNTY_TEMPLATES, BOUNTY_ASSIGNMENTS), targets("""{"type":"TEMPLATE_UPDATE","target":"BOUNTY_TEMPLATE"}"""))
+        assertEquals(setOf(BOUNTY_TEMPLATES, BOUNTY_ASSIGNMENTS, HOME, WEEK, INBOX), targets("""{"type":"TEMPLATE_UPDATE","target":"BOUNTY_TEMPLATE"}"""))
     }
 
     @Test fun `wallet reasons`() {
@@ -81,15 +88,18 @@ class SyncTargetTest {
         assertTrue(ASSIGNED_REWARDS in targets("""{"type":"WALLET_UPDATE","reason":"TASK_VERIFIED"}"""))
         assertEquals(setOf(WHEEL), targets("""{"type":"WALLET_UPDATE","reason":"WHEEL_UPDATED"}"""))
         assertEquals(setOf(WHEEL), targets("""{"type":"WALLET_UPDATE","reason":"CONVERSION_RATE_UPDATED"}"""))
-        assertEquals(setOf(MEMBERS, PROFILE), targets("""{"type":"WALLET_UPDATE","reason":"FAMILY_MEMBERS_UPDATED"}"""))
+        assertEquals(setOf(MEMBERS, PROFILE, HOME, WEEK, INBOX), targets("""{"type":"WALLET_UPDATE","reason":"FAMILY_MEMBERS_UPDATED"}"""))
+        assertTrue(HOME in targets("""{"type":"WALLET_UPDATE","reason":"GOAL_UPDATED"}"""))
         assertTrue(PROFILE in targets("""{"type":"WALLET_UPDATE","reason":"WHEEL_SPIN"}"""))
         assertEquals(SyncTarget.ALL, targets("""{"type":"WALLET_UPDATE","reason":"SOMETHING_NEW"}"""))
         assertEquals(SyncTarget.ALL, targets("""{"type":"WALLET_UPDATE"}"""))
     }
 
     @Test fun `tickets, store and unknown`() {
-        assertEquals(setOf(PROFILE, MEMBERS, HISTORY, NOTIFICATIONS), targets("""{"type":"TICKETS_GIVEN"}"""))
-        assertEquals(setOf(STORE_ITEMS), targets("""{"type":"STORE_ITEM_ADDED"}"""))
+        assertEquals(setOf(PROFILE, MEMBERS, HISTORY, NOTIFICATIONS, HOME, WEEK, INBOX), targets("""{"type":"TICKETS_GIVEN"}"""))
+        // A store item may be someone's goal.
+        assertEquals(setOf(STORE_ITEMS, HOME), targets("""{"type":"STORE_ITEM_ADDED"}"""))
+        assertEquals(setOf(HOME), targets("""{"type":"GOAL_REACHED","userId":"u1"}"""))
         assertTrue(ASSIGNED_REWARDS in targets("""{"type":"STORE_PURCHASE"}"""))
         assertEquals(SyncTarget.ALL, targets("""{"type":"CONNECTED"}"""))
         assertEquals(SyncTarget.ALL, targets("""{"type":"BRAND_NEW"}"""))

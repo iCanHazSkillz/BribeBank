@@ -2,6 +2,7 @@ package com.homeflixlab.bribebank.core.data.family
 
 import com.homeflixlab.bribebank.core.data.auth.SessionRepository
 import com.homeflixlab.bribebank.core.data.remote.ActivityRemoteDataSource
+import com.homeflixlab.bribebank.core.data.remote.AppRemoteDataSource
 import com.homeflixlab.bribebank.core.data.remote.BountyRemoteDataSource
 import com.homeflixlab.bribebank.core.data.remote.EconomyRemoteDataSource
 import com.homeflixlab.bribebank.core.data.remote.RewardRemoteDataSource
@@ -11,6 +12,9 @@ import com.homeflixlab.bribebank.core.model.AssignedReward
 import com.homeflixlab.bribebank.core.model.BountyAssignment
 import com.homeflixlab.bribebank.core.model.BountyTemplate
 import com.homeflixlab.bribebank.core.model.HistoryEvent
+import com.homeflixlab.bribebank.core.model.Home
+import com.homeflixlab.bribebank.core.model.Inbox
+import com.homeflixlab.bribebank.core.model.Week
 import com.homeflixlab.bribebank.core.model.RewardTemplate
 import com.homeflixlab.bribebank.core.model.StoreItem
 import com.homeflixlab.bribebank.core.model.User
@@ -28,7 +32,6 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.serialization.Serializable
 import java.time.Clock
-import java.time.Duration
 import java.time.Instant
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -63,6 +66,7 @@ class FamilyDataRepository @Inject constructor(
     private val bounties: BountyRemoteDataSource,
     private val economy: EconomyRemoteDataSource,
     private val activity: ActivityRemoteDataSource,
+    private val app: AppRemoteDataSource,
     private val clock: Clock,
 ) {
     private val _members = MutableStateFlow(Slice<List<User>>())
@@ -92,6 +96,17 @@ class FamilyDataRepository @Inject constructor(
     private val _notifications = MutableStateFlow(Slice<List<AppNotification>>())
     val notifications: StateFlow<Slice<List<AppNotification>>> = _notifications.asStateFlow()
 
+    private val _home = MutableStateFlow(Slice<Home>())
+    val home: StateFlow<Slice<Home>> = _home.asStateFlow()
+
+    /** Kids only: this week's recap. */
+    private val _week = MutableStateFlow(Slice<Week>())
+    val week: StateFlow<Slice<Week>> = _week.asStateFlow()
+
+    /** Parents only: tasks to check and claims to approve. */
+    private val _inbox = MutableStateFlow(Slice<Inbox>())
+    val inbox: StateFlow<Slice<Inbox>> = _inbox.asStateFlow()
+
     @Volatile
     var context: FamilyContext? = null
         private set
@@ -115,6 +130,9 @@ class FamilyDataRepository @Inject constructor(
         _wheel.value = Slice()
         _history.value = Slice()
         _notifications.value = Slice()
+        _home.value = Slice()
+        _week.value = Slice()
+        _inbox.value = Slice()
     }
 
     /** Refreshes [targets] in parallel. Failures are recorded per slice; cached data is kept. */
@@ -163,16 +181,11 @@ class FamilyDataRepository @Inject constructor(
             SyncTarget.HISTORY -> load(_history) {
                 activity.history(ctx.familyId, userId = if (ctx.isParent) null else ctx.userId)
             }
-            // The web app only shows the last 7 days of notifications.
-            SyncTarget.NOTIFICATIONS -> load(_notifications) {
-                when (val result = activity.notifications(ctx.userId)) {
-                    is ApiResult.Success -> {
-                        val cutoff = clock.instant().minus(NOTIFICATION_RETENTION)
-                        ApiResult.Success(result.data.filter { it.timestamp >= cutoff })
-                    }
-                    is ApiResult.Failure -> result
-                }
-            }
+            // Read and unread; the server keeps a 7-day window.
+            SyncTarget.NOTIFICATIONS -> load(_notifications) { activity.notifications(ctx.userId) }
+            SyncTarget.HOME -> load(_home) { app.home() }
+            SyncTarget.WEEK -> if (!ctx.isParent) load(_week) { app.week(ctx.userId) }
+            SyncTarget.INBOX -> if (ctx.isParent) load(_inbox) { app.inbox(ctx.familyId) }
         }
     }
 
@@ -192,7 +205,7 @@ class FamilyDataRepository @Inject constructor(
 
     // ---- Offline snapshot ------------------------------------------------------------------
 
-    /** Current cached data, for persisting. Photo-proof images are dropped (too large to cache). */
+    /** Current cached data, for persisting. Images are `/media/` paths, cached by the image loader. */
     fun snapshot(): FamilySnapshot? {
         val ctx = context ?: return null
         return FamilySnapshot(
@@ -202,11 +215,14 @@ class FamilyDataRepository @Inject constructor(
             rewardTemplates = _rewardTemplates.value.data,
             assignedRewards = _assignedRewards.value.data,
             bountyTemplates = _bountyTemplates.value.data,
-            bountyAssignments = _bountyAssignments.value.data?.map { it.copy(photoUrl = null) },
+            bountyAssignments = _bountyAssignments.value.data,
             storeItems = _storeItems.value.data,
             wheel = _wheel.value.data,
             history = _history.value.data,
             notifications = _notifications.value.data,
+            home = _home.value.data,
+            week = _week.value.data,
+            inbox = _inbox.value.data,
             savedAt = clock.instant(),
         )
     }
@@ -227,11 +243,11 @@ class FamilyDataRepository @Inject constructor(
         _wheel.seed(snapshot.wheel)
         _history.seed(snapshot.history)
         _notifications.seed(snapshot.notifications)
+        _home.seed(snapshot.home)
+        _week.seed(snapshot.week)
+        _inbox.seed(snapshot.inbox)
     }
 
-    private companion object {
-        val NOTIFICATION_RETENTION: Duration = Duration.ofDays(7)
-    }
 }
 
 @Serializable
@@ -247,6 +263,9 @@ data class FamilySnapshot(
     val wheel: WheelState? = null,
     val history: List<HistoryEvent>? = null,
     val notifications: List<AppNotification>? = null,
+    val home: Home? = null,
+    val week: Week? = null,
+    val inbox: Inbox? = null,
     @Serializable(with = com.homeflixlab.bribebank.core.network.InstantSerializer::class)
     val savedAt: Instant,
 )

@@ -19,10 +19,15 @@ data class User(
     val role: Role,
     /** Legacy Tailwind class from the API, e.g. `bg-blue-500`; the app colors members with the brand kid palette instead. */
     val avatarColor: String,
-    /** Base64 data URL, or null when the user has no picture. */
+    /** `/media/<id>` path (load through MediaUrls), or null when the user has no picture. */
     val avatarUrl: String?,
     val ticketBalance: Int,
     val createdAt: Instant? = null,
+    /** Synced app preferences; only known for the signed-in user (null theme = role default). */
+    val theme: AppTheme? = null,
+    val celebrations: Boolean = true,
+    /** The store item this kid is saving for. */
+    val goalStoreItemId: String? = null,
 ) {
     val isParent: Boolean get() = role == Role.PARENT
 }
@@ -55,9 +60,9 @@ sealed interface AvatarChange {
     data object Unchanged : AvatarChange
     @Serializable
     data object Remove : AvatarChange
-    /** New picture as a `data:image/...;base64,` URL (the server re-encodes it). */
+    /** New picture: the `url` of an AVATAR upload (UploadedMedia). */
     @Serializable
-    data class Set(val dataUrl: String) : AvatarChange
+    data class Set(val url: String) : AvatarChange
 }
 
 @Serializable

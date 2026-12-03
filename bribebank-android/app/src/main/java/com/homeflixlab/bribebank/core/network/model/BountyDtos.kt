@@ -114,6 +114,8 @@ data class BountyAssignmentDto(
     val isRecurring: Boolean = false,
     val nextOccurrenceAt: Instant? = null,
     val isCurrentOccurrence: Boolean = false,
+    /** Inbox only: thumbnail of [photoUrl]. */
+    val photoThumbUrl: String? = null,
 )
 
 @Serializable

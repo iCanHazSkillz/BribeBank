@@ -1,6 +1,8 @@
 package com.homeflixlab.bribebank.core.data.remote
 
+import com.homeflixlab.bribebank.core.model.AppTheme
 import com.homeflixlab.bribebank.core.model.AvatarChange
+import com.homeflixlab.bribebank.core.model.MediaKind
 import com.homeflixlab.bribebank.core.model.BountyTemplateDraft
 import com.homeflixlab.bribebank.core.model.DenialReason
 import com.homeflixlab.bribebank.core.model.Recurrence
@@ -55,6 +57,7 @@ class RemoteDataSourceRequestTest {
     private val users get() = UserRemoteDataSource(net.api(), net.caller)
     private val bounties get() = BountyRemoteDataSource(net.api(), net.caller)
     private val activity get() = ActivityRemoteDataSource(net.api(), net.caller)
+    private val app get() = AppRemoteDataSource(net.api(), net.caller)
 
     @Test fun `login posts credentials without auth header`() = runTest {
         respond(Fixtures.read("auth_login"))
@@ -168,6 +171,55 @@ class RemoteDataSourceRequestTest {
         assertEquals("PUT", request.method)
         assertEquals("/bounty-series/s1/pause", request.url.encodedPath)
         assertEquals(json("""{"autoResumeSkipNext":true}"""), request.bodyJson())
+    }
+
+    @Test fun `complete with a photo sends the uploaded media url`() = runTest {
+        respond()
+        bounties.complete("a1", photoUrl = "/media/0123456789abcdef0123456789abcdef")
+        assertEquals(json("""{"photoUrl":"/media/0123456789abcdef0123456789abcdef"}"""), server.takeRequest().bodyJson())
+    }
+
+    @Test fun `image upload posts raw bytes with the kind`() = runTest {
+        respond(Fixtures.read("media_upload"), code = 201)
+        val bytes = byteArrayOf(1, 2, 3, 4)
+        val result = app.uploadImage(MediaKind.TASK_PHOTO, bytes, "image/png")
+        val request = server.takeRequest()
+        assertEquals("POST", request.method)
+        assertEquals("/media", request.url.encodedPath)
+        assertEquals("TASK_PHOTO", request.url.queryParameter("kind"))
+        assertEquals("image/png", request.headers["Content-Type"])
+        assertTrue(request.body!!.toByteArray().contentEquals(bytes))
+        assertTrue((result as ApiResult.Success).data.url.startsWith("/media/"))
+    }
+
+    @Test fun `preferences send only what changed, and null to reset the theme`() = runTest {
+        respond(Fixtures.read("preferences"))
+        app.updatePreferences(theme = AppTheme.CLOUD)
+        assertEquals(json("""{"theme":"CLOUD"}"""), server.takeRequest().bodyJson())
+
+        respond(Fixtures.read("preferences"))
+        app.updatePreferences(celebrations = false)
+        assertEquals(json("""{"celebrations":false}"""), server.takeRequest().bodyJson())
+
+        respond(Fixtures.read("preferences"))
+        app.updatePreferences(clearTheme = true)
+        assertEquals(json("""{"theme":null}"""), server.takeRequest().bodyJson())
+    }
+
+    @Test fun `clearing a goal sends an explicit null`() = runTest {
+        respond("""{"goalStoreItemId":null,"goal":null}""")
+        val result = app.setGoal("kid", null)
+        val request = server.takeRequest()
+        assertEquals("PUT", request.method)
+        assertEquals("/users/kid/goal", request.url.encodedPath)
+        assertEquals(json("""{"storeItemId":null}"""), request.bodyJson())
+        assertEquals(ApiResult.Success(null), result)
+    }
+
+    @Test fun `week asks for the given day`() = runTest {
+        respond(Fixtures.read("week"))
+        app.week("kid", java.time.LocalDate.parse("2026-11-25"))
+        assertEquals("2026-11-25", server.takeRequest().url.queryParameter("start"))
     }
 
     @Test fun `user update sends only changed keys and null to remove avatar`() = runTest {

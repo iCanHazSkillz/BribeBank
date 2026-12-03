@@ -11,6 +11,7 @@ import okhttp3.OkHttpClient
 import retrofit2.Retrofit
 import retrofit2.converter.kotlinx.serialization.asConverterFactory
 import java.time.Instant
+import java.time.LocalDate
 
 /**
  * Builds the JSON and Retrofit configuration shared by the app (via Hilt) and tests.
@@ -35,6 +36,13 @@ object NetworkFactory {
         .client(client)
         .addConverterFactory(json.asConverterFactory("application/json".toMediaType()))
         .build()
+}
+
+/** Calendar dates as `YYYY-MM-DD` (family-timezone days from the API). */
+object LocalDateSerializer : KSerializer<LocalDate> {
+    override val descriptor = PrimitiveSerialDescriptor("java.time.LocalDate", PrimitiveKind.STRING)
+    override fun deserialize(decoder: Decoder): LocalDate = LocalDate.parse(decoder.decodeString())
+    override fun serialize(encoder: Encoder, value: LocalDate) = encoder.encodeString(value.toString())
 }
 
 /** ISO-8601 timestamps as produced by Prisma/`Date.toJSON()`, e.g. `2026-12-02T03:14:42.110Z`. */

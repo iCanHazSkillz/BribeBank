@@ -35,6 +35,13 @@ services:
       TZ: America/Edmonton
       WEBAUTHN_RP_ID: localhost
       WEBAUTHN_ORIGIN: http://localhost:5173
+      MEDIA_DIR: /app/media
+      # To test push: put a Firebase service account JSON in bribebank-android/dev/secrets/
+      # (git-ignored) and set BRIBEBANK_DEV_FCM_FILE=/run/bribebank/<file>.json
+      FCM_SERVICE_ACCOUNT_FILE: ${BRIBEBANK_DEV_FCM_FILE:-}
+    volumes:
+      - media:/app/media
+      - ./secrets:/run/bribebank:ro
     depends_on:
       db:
         condition: service_healthy
@@ -43,3 +50,4 @@ services:
 
 volumes:
   pgdata:
+  media:

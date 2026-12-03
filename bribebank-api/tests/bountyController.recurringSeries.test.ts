@@ -353,12 +353,17 @@ describe("Recurring series controller semantics", () => {
       },
     ]);
 
+    prismaMock.user.findMany = vi.fn().mockResolvedValue([{ id: "parent-1", displayName: "Dad" }]);
+
     const req = { params: { familyId: "family-1" }, userId: "parent-1" };
     const res = mockRes();
 
     await getFamilyBountyAssignments(req as any, res as any);
 
+    // Assigner names come from one batched lookup, not one query per assignment.
+    expect(prismaMock.user.findMany).toHaveBeenCalledTimes(1);
     const payload = res.json.mock.calls[0][0][0];
+    expect(payload.assignerName).toBe("Dad");
     expect(payload.seriesActive).toBe(true);
     expect(payload.seriesPaused).toBe(true);
     expect(payload.seriesAutoResumeSkipAt).toBeInstanceOf(Date);

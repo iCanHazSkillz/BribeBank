@@ -4,6 +4,7 @@ import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import com.homeflixlab.bribebank.core.data.auth.SessionRepository
 import com.homeflixlab.bribebank.core.data.auth.SessionStore
 import com.homeflixlab.bribebank.core.data.remote.ActivityRemoteDataSource
+import com.homeflixlab.bribebank.core.data.remote.AppRemoteDataSource
 import com.homeflixlab.bribebank.core.data.remote.AuthRemoteDataSource
 import com.homeflixlab.bribebank.core.data.remote.BountyRemoteDataSource
 import com.homeflixlab.bribebank.core.data.remote.EconomyRemoteDataSource
@@ -50,7 +51,7 @@ class FamilyDataRepositoryTest {
     private lateinit var repo: FamilyDataRepository
     private val requests = CopyOnWriteArrayList<RecordedRequest>()
 
-    /** "Now" for the 7-day notification window: just after the fixtures were recorded. */
+    /** Just after the fixtures were recorded. */
     private val clock = Clock.fixed(Instant.parse("2026-12-03T00:00:00Z"), ZoneOffset.UTC)
 
     private val routes = mapOf(
@@ -63,8 +64,11 @@ class FamilyDataRepositoryTest {
         "/families/fam/wheel-segments" to "wheel_segments",
         "/families/fam/wheel-config" to "wheel_config",
         "/families/fam/history" to "history",
-        "/users/kid/notifications" to "notifications",
-        "/users/dad/notifications" to "notifications",
+        "/users/kid/notifications" to "notifications_all",
+        "/users/dad/notifications" to "notifications_all",
+        "/me/home" to "home_child",
+        "/users/kid/week" to "week",
+        "/families/fam/inbox" to "inbox",
     )
 
     @Before fun setUp() {
@@ -94,6 +98,7 @@ class FamilyDataRepositoryTest {
             BountyRemoteDataSource(net.api(), net.caller),
             EconomyRemoteDataSource(net.api(), net.caller),
             ActivityRemoteDataSource(net.api(), net.caller),
+            AppRemoteDataSource(net.api(), net.caller),
             clock,
         )
     }
@@ -137,19 +142,26 @@ class FamilyDataRepositoryTest {
         assertEquals("kid", requests.last().url.queryParameter("userId"))
     }
 
-    @Test fun `notifications older than 7 days are hidden`() = runBlocking {
+    @Test fun `notifications include read ones (the server keeps 7 days)`() = runBlocking {
         repo.bind(FamilyContext("fam", "kid", isParent = false))
         repo.refresh(setOf(SyncTarget.NOTIFICATIONS))
+        assertEquals("read", requests.last().url.queryParameter("include"))
         assertTrue(repo.notifications.value.data!!.isNotEmpty())
+    }
 
-        // Same data viewed 8 days later.
-        val later = FamilyDataRepository(
-            sessionRepositoryUnused(), userDs(), rewardDs(), bountyDs(), economyDs(), activityDs(),
-            Clock.fixed(Instant.parse("2026-12-11T00:00:00Z"), ZoneOffset.UTC),
-        )
-        later.bind(FamilyContext("fam", "kid", isParent = false))
-        later.refresh(setOf(SyncTarget.NOTIFICATIONS))
-        assertEquals(emptyList<Any>(), later.notifications.value.data)
+    @Test fun `aggregates follow the role`() = runBlocking {
+        repo.bind(FamilyContext("fam", "kid", isParent = false))
+        repo.refresh(setOf(SyncTarget.HOME, SyncTarget.WEEK, SyncTarget.INBOX))
+        assertEquals(setOf("/me/home", "/users/kid/week"), paths().toSet())
+        assertEquals(120, repo.home.value.data!!.goal!!.cost)
+        assertEquals(7, repo.week.value.data!!.days.size)
+        assertNull(repo.inbox.value.data)
+
+        requests.clear()
+        repo.bind(FamilyContext("fam", "dad", isParent = true))
+        repo.refresh(setOf(SyncTarget.WEEK, SyncTarget.INBOX))
+        assertEquals(listOf("/families/fam/inbox"), paths())
+        assertEquals(3, repo.inbox.value.data!!.count)
     }
 
     @Test fun `failures keep cached data and record the error`() = runBlocking {
@@ -180,11 +192,14 @@ class FamilyDataRepositoryTest {
         assertNull(repo.storeItems.value.data)
     }
 
-    @Test fun `snapshot round-trips, drops photos and only restores for the same user`() = runBlocking {
+    @Test fun `snapshot round-trips, keeps aggregates and only restores for the same user`() = runBlocking {
         repo.bind(FamilyContext("fam", "kid", isParent = false))
         repo.refresh(SyncTarget.ALL - SyncTarget.PROFILE)
         val snapshot = repo.snapshot()!!
-        assertTrue(snapshot.bountyAssignments!!.all { it.photoUrl == null })
+        // Photos are small /media/ paths now, so assignments are saved as they are.
+        assertEquals(repo.bountyAssignments.value.data, snapshot.bountyAssignments)
+        assertNotNull(snapshot.home)
+        assertNotNull(snapshot.week)
 
         val store = FamilySnapshotStore(File(tmp.root, "snap.bin"), FakeSecretCipher(), TestNetwork({ null }).json, Dispatchers.IO)
         store.save(snapshot)
@@ -201,20 +216,4 @@ class FamilyDataRepositoryTest {
         assertEquals(snapshot.storeItems, repo.storeItems.value.data)
         assertEquals(snapshot.savedAt, repo.storeItems.value.updatedAt)
     }
-
-    // Helpers for the second repository instance (shares the same server).
-    private val net2 by lazy { TestNetwork({ server.url("/") }) }
-    private fun sessionRepositoryUnused() = SessionRepository(
-        AuthRemoteDataSource(net2.api(), net2.caller),
-        SessionStore(
-            PreferenceDataStoreFactory.create(scope = scope, produceFile = { File(tmp.root, "s2.preferences_pb") }),
-            FakeSecretCipher(), net2.json, Dispatchers.IO,
-        ),
-        FakeSettingsRepository(), net2.sessionEvents, scope,
-    )
-    private fun userDs() = UserRemoteDataSource(net2.api(), net2.caller)
-    private fun rewardDs() = RewardRemoteDataSource(net2.api(), net2.caller)
-    private fun bountyDs() = BountyRemoteDataSource(net2.api(), net2.caller)
-    private fun economyDs() = EconomyRemoteDataSource(net2.api(), net2.caller)
-    private fun activityDs() = ActivityRemoteDataSource(net2.api(), net2.caller)
 }

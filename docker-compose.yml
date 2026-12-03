@@ -31,6 +31,10 @@ services:
       PORT: 3001
       NODE_ENV: "production"
       TZ: America/Edmonton
+      MEDIA_DIR: /app/media
+      # Android push: path inside the container to the Firebase service account JSON
+      # (put the file in BRIBEBANK_SECRETS_PATH). Leave empty to run without push.
+      FCM_SERVICE_ACCOUNT_FILE: ${FCM_SERVICE_ACCOUNT_FILE:-}
     depends_on:
       bribebank-db:
         condition: service_healthy
@@ -39,6 +43,8 @@ services:
     volumes:
       - /etc/localtime:/etc/localtime:ro
       - /etc/timezone:/etc/timezone:ro
+      - ${MEDIA_VOLUME_PATH}:/app/media
+      - ${BRIBEBANK_SECRETS_PATH:-./secrets}:/run/bribebank:ro
     networks:
       - bribebank_net
       - npm_net
