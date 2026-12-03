@@ -7,13 +7,11 @@ import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.homeflixlab.bribebank.core.designsystem.theme.BribeBankTheme
-import com.homeflixlab.bribebank.core.model.ThemeMode
 import com.homeflixlab.bribebank.ui.BribeBankApp
 import com.homeflixlab.bribebank.ui.MainUiState
 import com.homeflixlab.bribebank.ui.MainViewModel
@@ -32,29 +30,19 @@ class MainActivity : ComponentActivity() {
 
         setContent {
             val uiState by viewModel.uiState.collectAsStateWithLifecycle()
-            val ready = uiState as? MainUiState.Ready
-            if (ready != null) {
-                val darkTheme = when (ready.settings.themeMode) {
-                    ThemeMode.SYSTEM -> isSystemInDarkTheme()
-                    ThemeMode.LIGHT -> false
-                    ThemeMode.DARK -> true
+            val ready = uiState as? MainUiState.Ready ?: return@setContent
+            val theme = ready.theme
+            DisposableEffect(theme.isDark) {
+                val style = if (theme.isDark) {
+                    SystemBarStyle.dark(Color.TRANSPARENT)
+                } else {
+                    SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT)
                 }
-                DisposableEffect(darkTheme) {
-                    val style = if (darkTheme) {
-                        SystemBarStyle.dark(Color.TRANSPARENT)
-                    } else {
-                        SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT)
-                    }
-                    enableEdgeToEdge(statusBarStyle = style, navigationBarStyle = style)
-                    onDispose {}
-                }
-
-                BribeBankTheme(
-                    themeMode = ready.settings.themeMode,
-                    dynamicColor = ready.settings.dynamicColor,
-                ) {
-                    BribeBankApp(flow = ready.flow)
-                }
+                enableEdgeToEdge(statusBarStyle = style, navigationBarStyle = style)
+                onDispose {}
+            }
+            BribeBankTheme(theme = theme) {
+                BribeBankApp(flow = ready.flow)
             }
         }
     }

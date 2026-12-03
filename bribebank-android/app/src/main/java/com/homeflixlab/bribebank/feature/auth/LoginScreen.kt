@@ -16,7 +16,7 @@ import androidx.compose.material.icons.filled.GroupAdd
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material3.FilledTonalIconButton
+import com.homeflixlab.bribebank.core.designsystem.component.TileIconButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -80,11 +80,9 @@ fun LoginScreen(
 ) {
     val focusManager = LocalFocusManager.current
     AuthLayout(
-        title = "Welcome back",
+        title = "welcome back",
         topEnd = {
-            FilledTonalIconButton(onClick = onOpenSettings) {
-                Icon(Icons.Filled.Settings, contentDescription = "Settings")
-            }
+            TileIconButton(Icons.Filled.Settings, "Server & app settings", onClick = onOpenSettings)
         },
     ) {
         ServerChip(uiState.serverLabel, uiState.serverStatus, onClick = onOpenSettings)
@@ -142,7 +140,7 @@ fun LoginScreen(
 private fun ColumnScope.ServerChip(label: String?, status: ServerStatus, onClick: () -> Unit) {
     val dot = when (status) {
         ServerStatus.CHECKING -> MaterialTheme.colorScheme.outline
-        ServerStatus.ONLINE -> BribeBankTheme.extendedColors.success
+        ServerStatus.ONLINE -> BribeBankTheme.colors.success
         ServerStatus.OFFLINE -> MaterialTheme.colorScheme.error
     }
     Surface(

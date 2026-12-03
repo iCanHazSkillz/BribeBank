@@ -35,3 +35,36 @@ data object ForgotPasswordKey : AppNavKey
 /** Role-specific shell: parent (admin) tabs or child (wallet) tabs. */
 @Serializable
 data object HomeKey : AppNavKey
+
+// ---- Home tabs (each keeps its own back stack, see HomeShell) ----
+@Serializable
+sealed interface TabKey : AppNavKey
+
+@Serializable
+data object TeenTodayKey : TabKey
+
+@Serializable
+data object TeenShopKey : TabKey
+
+@Serializable
+data object TeenActivityKey : TabKey
+
+@Serializable
+data object TeenMeKey : TabKey
+
+@Serializable
+data object ParentInboxKey : TabKey
+
+@Serializable
+data object ParentKidsKey : TabKey
+
+@Serializable
+data object ParentLibraryKey : TabKey
+
+/** Parent profile, theme and account (opened from the avatar on any parent tab). */
+@Serializable
+data object ParentProfileKey : AppNavKey
+
+/** One kid, from the parent Kids tab. */
+@Serializable
+data class ParentKidKey(val userId: String) : AppNavKey

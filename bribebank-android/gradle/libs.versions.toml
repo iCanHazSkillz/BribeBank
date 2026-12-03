@@ -1,4 +1,6 @@
 [versions]
+screenshot = "0.0.1-alpha16"
+screenshotValidationApi = "0.0.1-alpha17"
 agp = "9.5.3"
 kotlin = "2.4.21"
 ksp = "2.3.14"
@@ -22,6 +24,7 @@ espressoCore = "3.7.0"
 turbine = "1.2.1"
 
 [libraries]
+screenshot-validation-api = { group = "com.android.tools.screenshot", name = "screenshot-validation-api", version.ref = "screenshotValidationApi" }
 # AndroidX core
 androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }
 androidx-core-splashscreen = { group = "androidx.core", name = "core-splashscreen", version.ref = "coreSplashscreen" }
@@ -73,6 +76,7 @@ androidx-espresso-core = { group = "androidx.test.espresso", name = "espresso-co
 turbine = { group = "app.cash.turbine", name = "turbine", version.ref = "turbine" }
 
 [plugins]
+screenshot = { id = "com.android.compose.screenshot", version.ref = "screenshot" }
 android-application = { id = "com.android.application", version.ref = "agp" }
 kotlin-android = { id = "org.jetbrains.kotlin.android", version.ref = "kotlin" }
 kotlin-compose = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "kotlin" }

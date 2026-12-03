@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -23,7 +22,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -41,11 +39,12 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.homeflixlab.bribebank.core.designsystem.component.BrandGradientBackground
+import com.homeflixlab.bribebank.core.designsystem.component.BrandBackground
+import com.homeflixlab.bribebank.core.designsystem.component.TileIconButton
+import com.homeflixlab.bribebank.core.designsystem.theme.BribeBankTheme
 import com.homeflixlab.bribebank.core.designsystem.component.BrandMark
 import com.homeflixlab.bribebank.core.designsystem.component.openAppSettings
 import com.homeflixlab.bribebank.core.designsystem.component.rememberLocalNetworkPermissionRequest
-import com.homeflixlab.bribebank.core.designsystem.theme.BribeBankTheme
 
 @Composable
 fun ServerSetupRoute(
@@ -87,7 +86,7 @@ fun ServerSetupScreen(
     val context = LocalContext.current
     val failure = uiState.status as? ConnectionStatus.Failed
 
-    BrandGradientBackground {
+    BrandBackground {
         Column(
             modifier = Modifier
                 .safeDrawingPadding()
@@ -100,18 +99,15 @@ fun ServerSetupScreen(
         ) {
             if (showBack) {
                 Box(Modifier.fillMaxWidth()) {
-                    FilledTonalIconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
-                    }
+                    TileIconButton(Icons.AutoMirrored.Filled.ArrowBack, "Back", onClick = onBack)
                 }
             }
-            BrandMark(subtitle = "Family rewards wallet")
+            BrandMark(tagline = "family rewards")
             Spacer(Modifier.height(32.dp))
 
             Card(
-                shape = RoundedCornerShape(24.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
-                elevation = CardDefaults.cardElevation(defaultElevation = 8.dp),
+                shape = MaterialTheme.shapes.extraLarge,
+                colors = CardDefaults.cardColors(containerColor = BribeBankTheme.colors.surface),
             ) {
                 Column(
                     modifier = Modifier.padding(24.dp),

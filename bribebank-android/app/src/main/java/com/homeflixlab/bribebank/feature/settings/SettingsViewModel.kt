@@ -7,7 +7,6 @@ import com.homeflixlab.bribebank.core.data.auth.SessionState
 import com.homeflixlab.bribebank.core.data.settings.AppSettings
 import com.homeflixlab.bribebank.core.data.settings.AppSettingsRepository
 import com.homeflixlab.bribebank.core.model.CurrentUser
-import com.homeflixlab.bribebank.core.model.ThemeMode
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -32,13 +31,5 @@ class SettingsViewModel @Inject constructor(
 
     fun logout() {
         viewModelScope.launch { sessionRepository.logout() }
-    }
-
-    fun setThemeMode(mode: ThemeMode) {
-        viewModelScope.launch { settingsRepository.setThemeMode(mode) }
-    }
-
-    fun setDynamicColor(enabled: Boolean) {
-        viewModelScope.launch { settingsRepository.setDynamicColor(enabled) }
     }
 }

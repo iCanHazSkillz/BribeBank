@@ -1,0 +1,313 @@
+package com.homeflixlab.bribebank.feature.home
+
+import android.content.Intent
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.BarChart
+import androidx.compose.material.icons.rounded.CloudOff
+import androidx.compose.material.icons.rounded.Groups
+import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.rounded.Inbox
+import androidx.compose.material.icons.rounded.Person
+import androidx.compose.material.icons.rounded.ShoppingBag
+import androidx.compose.material.icons.rounded.SpaceDashboard
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Snackbar
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.MutableIntState
+import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.navigation3.rememberViewModelStoreNavEntryDecorator
+import androidx.navigation3.runtime.NavBackStack
+import androidx.navigation3.runtime.NavEntry
+import androidx.navigation3.runtime.NavKey
+import androidx.navigation3.runtime.entryProvider
+import androidx.navigation3.runtime.rememberDecoratedNavEntries
+import androidx.navigation3.runtime.rememberNavBackStack
+import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
+import androidx.navigation3.ui.NavDisplay
+import com.homeflixlab.bribebank.core.designsystem.component.FloatingNavBar
+import com.homeflixlab.bribebank.core.designsystem.component.FloatingNavBarHeight
+import com.homeflixlab.bribebank.core.designsystem.component.LocalNetworkPermissionCard
+import com.homeflixlab.bribebank.core.designsystem.component.NavItem
+import com.homeflixlab.bribebank.core.designsystem.theme.BribeBankTheme
+import com.homeflixlab.bribebank.core.model.AppTheme
+import com.homeflixlab.bribebank.core.realtime.RealtimeStatus
+import com.homeflixlab.bribebank.feature.parent.KidScreen
+import com.homeflixlab.bribebank.feature.parent.KidsScreen
+import com.homeflixlab.bribebank.feature.parent.LibraryScreen
+import com.homeflixlab.bribebank.feature.parent.ParentInboxScreen
+import com.homeflixlab.bribebank.feature.teen.ActivityScreen
+import com.homeflixlab.bribebank.feature.teen.ShopScreen
+import com.homeflixlab.bribebank.feature.teen.TodayScreen
+import com.homeflixlab.bribebank.navigation.ParentInboxKey
+import com.homeflixlab.bribebank.navigation.ParentKidKey
+import com.homeflixlab.bribebank.navigation.ParentKidsKey
+import com.homeflixlab.bribebank.navigation.ParentLibraryKey
+import com.homeflixlab.bribebank.navigation.ParentProfileKey
+import com.homeflixlab.bribebank.navigation.TabKey
+import com.homeflixlab.bribebank.navigation.TeenActivityKey
+import com.homeflixlab.bribebank.navigation.TeenMeKey
+import com.homeflixlab.bribebank.navigation.TeenShopKey
+import com.homeflixlab.bribebank.navigation.TeenTodayKey
+import kotlinx.coroutines.launch
+
+/** What every home screen can do; screens get it (with the state) from [LocalHome]. */
+class HomeActions(
+    val refresh: () -> Unit,
+    /** Shows a message, e.g. for actions that land in a later milestone. */
+    val message: (String) -> Unit,
+    val openSettings: () -> Unit,
+    val logout: () -> Unit,
+    val setTheme: (AppTheme) -> Unit,
+    val setCelebrations: (Boolean) -> Unit,
+    /** A [TabKey] switches tab; anything else opens on top of the current tab. */
+    val navigate: (NavKey) -> Unit,
+    val back: () -> Unit,
+    val share: (String) -> Unit,
+)
+
+class HomeState(val ui: HomeUiState, val data: HomeData, val actions: HomeActions)
+
+/** Read by the tab screens; provided by [HomeShell] so cached nav entries always see fresh data. */
+val LocalHome = compositionLocalOf<HomeState> { error("No HomeState provided") }
+
+/** Bottom padding that clears the floating bar and the system navigation bar. */
+@Composable
+fun homeContentPadding(top: Int = 0): PaddingValues {
+    val nav = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    return PaddingValues(top = top.dp, bottom = FloatingNavBarHeight + nav + 8.dp)
+}
+
+private data class TabSpec(val key: TabKey, val item: NavItem)
+
+@Composable
+fun HomeRoute(onOpenSettings: () -> Unit, viewModel: HomeViewModel = hiltViewModel()) {
+    val ui by viewModel.uiState.collectAsStateWithLifecycle()
+    val data by viewModel.data.collectAsStateWithLifecycle()
+    if (ui.currentUser == null) return
+    val context = LocalContext.current
+    val snackbar = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
+    val isParent = ui.currentUser?.user?.isParent == true
+    val tabs = if (isParent) {
+        listOf(
+            TabSpec(ParentInboxKey, NavItem("Inbox", Icons.Rounded.Inbox, badgeCount = data.inboxCount, badgeWord = "waiting")),
+            TabSpec(ParentKidsKey, NavItem("Kids", Icons.Rounded.Groups)),
+            TabSpec(ParentLibraryKey, NavItem("Library", Icons.Rounded.SpaceDashboard)),
+        )
+    } else {
+        listOf(
+            TabSpec(TeenTodayKey, NavItem("Today", Icons.Rounded.Home)),
+            TabSpec(TeenShopKey, NavItem("Shop", Icons.Rounded.ShoppingBag)),
+            TabSpec(TeenActivityKey, NavItem("Activity", Icons.Rounded.BarChart, badgeCount = data.unreadCount)),
+            TabSpec(TeenMeKey, NavItem("Me", Icons.Rounded.Person)),
+        )
+    }
+    val navigation = rememberTabNavigation(tabs.map { it.key })
+    val actions = remember(navigation) {
+        HomeActions(
+            refresh = viewModel::refresh,
+            message = { text -> scope.launch { snackbar.currentSnackbarData?.dismiss(); snackbar.showSnackbar(text) } },
+            openSettings = onOpenSettings,
+            logout = viewModel::logout,
+            setTheme = viewModel::setTheme,
+            setCelebrations = viewModel::setCelebrations,
+            navigate = navigation::navigate,
+            back = navigation::goBack,
+            share = { text ->
+                val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text)
+                context.startActivity(Intent.createChooser(send, null))
+            },
+        )
+    }
+    CompositionLocalProvider(LocalHome provides HomeState(ui, data, actions)) {
+        HomeShell(
+            tabs = tabs,
+            navigation = navigation,
+            ui = ui,
+            snackbar = snackbar,
+            onRetry = viewModel::refresh,
+        )
+    }
+}
+
+@Composable
+private fun HomeShell(
+    tabs: List<TabSpec>,
+    navigation: TabNavigation,
+    ui: HomeUiState,
+    snackbar: SnackbarHostState,
+    onRetry: () -> Unit,
+) {
+    val colors = BribeBankTheme.colors
+    val provider = entryProvider<NavKey> {
+        entry<TeenTodayKey> { TodayScreen() }
+        entry<TeenShopKey> { ShopScreen() }
+        entry<TeenActivityKey> { ActivityScreen() }
+        entry<TeenMeKey> { MeScreen() }
+        entry<ParentInboxKey> { ParentInboxScreen() }
+        entry<ParentKidsKey> { KidsScreen() }
+        entry<ParentLibraryKey> { LibraryScreen() }
+        entry<ParentProfileKey> { MeScreen() }
+        entry<ParentKidKey> { key -> KidScreen(key.userId) }
+    }
+    Box(
+        Modifier
+            .fillMaxSize()
+            .background(colors.background),
+    ) {
+        Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.statusBars)) {
+            when {
+                ui.needsLocalNetworkPermission -> LocalNetworkPermissionCard(onGranted = onRetry, modifier = Modifier.padding(12.dp))
+                ui.offline -> OfflineBanner(onRetry)
+            }
+            NavDisplay(
+                entries = navigation.decoratedEntries(provider),
+                onBack = navigation::goBack,
+                modifier = Modifier.weight(1f),
+            )
+        }
+        FloatingNavBar(
+            items = tabs.map { it.item },
+            selectedIndex = tabs.indexOfFirst { it.key == navigation.currentTab },
+            onSelect = { navigation.navigate(tabs[it].key) },
+            modifier = Modifier.align(Alignment.BottomCenter),
+        )
+        SnackbarHost(
+            snackbar,
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .windowInsetsPadding(WindowInsets.navigationBars)
+                .padding(bottom = FloatingNavBarHeight),
+        ) { data ->
+            Snackbar(data, shape = MaterialTheme.shapes.medium, containerColor = colors.ink, contentColor = colors.background)
+        }
+    }
+}
+
+/**
+ * One back stack per tab (Nav3 "multiple back stacks" recipe): the first tab is home, so
+ * Back from another tab's root returns there, and Back on the first tab's root leaves the app.
+ * Re-selecting the current tab pops it to its root.
+ */
+class TabNavigation(
+    private val tabs: List<TabKey>,
+    private val selected: MutableIntState,
+    val stacks: Map<TabKey, NavBackStack<NavKey>>,
+) {
+    val currentTab: TabKey get() = tabs[selected.intValue.coerceIn(tabs.indices)]
+
+    fun navigate(key: NavKey) {
+        if (key is TabKey && key in stacks) {
+            if (key == currentTab) {
+                val stack = stacks.getValue(key)
+                while (stack.size > 1) stack.removeLastOrNull()
+            } else {
+                selected.intValue = tabs.indexOf(key)
+            }
+        } else {
+            stacks.getValue(currentTab).add(key)
+        }
+    }
+
+    fun goBack() {
+        val stack = stacks.getValue(currentTab)
+        when {
+            stack.size > 1 -> stack.removeLastOrNull()
+            selected.intValue != 0 -> selected.intValue = 0
+        }
+    }
+
+    @Composable
+    fun decoratedEntries(provider: (NavKey) -> NavEntry<NavKey>): List<NavEntry<NavKey>> {
+        val decorated = stacks.mapValues { (_, stack) ->
+            rememberDecoratedNavEntries(
+                backStack = stack,
+                entryDecorators = listOf(
+                    rememberSaveableStateHolderNavEntryDecorator(),
+                    rememberViewModelStoreNavEntryDecorator(),
+                ),
+                entryProvider = provider,
+            )
+        }
+        val home = tabs.first()
+        val inUse = if (currentTab == home) listOf(home) else listOf(home, currentTab)
+        return inUse.flatMap { decorated[it].orEmpty() }
+    }
+}
+
+@Composable
+private fun rememberTabNavigation(tabs: List<TabKey>): TabNavigation {
+    val selected = rememberSaveable { mutableIntStateOf(0) }
+    val stacks = tabs.associateWith { rememberNavBackStack(it) }
+    return remember(tabs, stacks) { TabNavigation(tabs, selected, stacks) }
+}
+
+@Composable
+private fun OfflineBanner(onRetry: () -> Unit) {
+    val colors = BribeBankTheme.colors
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 6.dp)
+            .background(colors.dangerContainer.container, CircleShape)
+            .padding(start = 16.dp, end = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Icon(Icons.Rounded.CloudOff, contentDescription = null, tint = colors.dangerContainer.content, modifier = Modifier.size(18.dp))
+        Text("Offline: showing saved info", style = MaterialTheme.typography.labelMedium, color = colors.dangerContainer.content, modifier = Modifier.weight(1f))
+        TextButton(onClick = onRetry) { Text("Retry", color = colors.dangerContainer.content) }
+    }
+}
+
+/** Lime = live updates, butter = connecting, grey = not connected. */
+@Composable
+fun LiveDot(status: RealtimeStatus, modifier: Modifier = Modifier) {
+    val colors = BribeBankTheme.colors
+    val (color, label) = when (status) {
+        RealtimeStatus.CONNECTED -> colors.success to "Live updates on"
+        RealtimeStatus.CONNECTING -> colors.warning to "Connecting for live updates"
+        RealtimeStatus.DISCONNECTED -> colors.outline to "Live updates off"
+    }
+    Box(
+        modifier
+            .size(10.dp)
+            .background(color, CircleShape)
+            .semantics { contentDescription = label },
+    )
+}

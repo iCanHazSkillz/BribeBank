@@ -17,7 +17,7 @@ data class User(
     val username: String,
     val displayName: String,
     val role: Role,
-    /** Tailwind class, e.g. `bg-blue-500` (resolve with `TailwindPalette`). */
+    /** Legacy Tailwind class from the API, e.g. `bg-blue-500`; the app colors members with the brand kid palette instead. */
     val avatarColor: String,
     /** Base64 data URL, or null when the user has no picture. */
     val avatarUrl: String?,
