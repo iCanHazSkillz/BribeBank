@@ -49,6 +49,9 @@ data class AssignedPrizeDto(
     val description: String? = null,
     val type: String = "FOOD",
     val themeColor: String? = null,
+    /** Inbox only: whether this claim is a store purchase, and what it cost (when the ledger knows). */
+    val isStorePurchase: Boolean = false,
+    val ticketCost: Int? = null,
 )
 
 @Serializable

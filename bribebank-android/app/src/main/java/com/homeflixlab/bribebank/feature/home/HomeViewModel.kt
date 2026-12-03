@@ -9,6 +9,10 @@ import com.homeflixlab.bribebank.core.data.family.FamilySync
 import com.homeflixlab.bribebank.core.data.family.WheelState
 import com.homeflixlab.bribebank.core.data.settings.AppSettings
 import com.homeflixlab.bribebank.core.data.settings.AppSettingsRepository
+import com.homeflixlab.bribebank.core.data.settings.PreferencesSync
+import com.homeflixlab.bribebank.core.model.Home
+import com.homeflixlab.bribebank.core.model.Inbox
+import com.homeflixlab.bribebank.core.model.Week
 import com.homeflixlab.bribebank.core.model.AppNotification
 import com.homeflixlab.bribebank.core.model.AppTheme
 import com.homeflixlab.bribebank.core.model.AssignedReward
@@ -52,8 +56,8 @@ data class HomeUiState(
 }
 
 /**
- * The signed-in family's data, already split the way the tabs need it. Built from the M3
- * repositories; M5 replaces parts of it with the mobile-shaped endpoints (`/me/home`, inbox, week).
+ * The signed-in family's data, already split the way the tabs need it: the M3 list slices plus
+ * the API 2.0 aggregates ([home], [week], [inbox]) for totals the lists can't give.
  */
 data class HomeData(
     val me: User? = null,
@@ -74,11 +78,17 @@ data class HomeData(
     val allRewards: List<AssignedReward> = emptyList(),
     val rewardTemplates: List<RewardTemplate> = emptyList(),
     val taskTemplates: List<BountyTemplate> = emptyList(),
+    /** `/me/home`: today's delta, goal and streaks (kid) or per-kid summaries (parent). */
+    val home: Home? = null,
+    /** Kid: this week's ticket recap. */
+    val week: Week? = null,
+    /** Parent: what's waiting, from the server. */
+    val inbox: Inbox? = null,
     /** True until the first data arrives (snapshot or network). */
     val loading: Boolean = true,
 ) {
     val kids: List<User> get() = members.filter { !it.isParent }
-    val inboxCount: Int get() = toVerify.size + claims.size
+    val inboxCount: Int get() = inbox?.count ?: (toVerify.size + claims.size)
     val unreadCount: Int get() = notifications.count { !it.isRead }
 }
 
@@ -88,6 +98,7 @@ class HomeViewModel @Inject constructor(
     private val familySync: FamilySync,
     repository: FamilyDataRepository,
     private val settingsRepository: AppSettingsRepository,
+    private val preferences: PreferencesSync,
     private val serverConfig: ServerConfig,
     private val localNetwork: LocalNetworkPermission,
     @IoDispatcher private val ioDispatcher: CoroutineDispatcher,
@@ -112,8 +123,9 @@ class HomeViewModel @Inject constructor(
         combine(repository.members, repository.assignedRewards, repository.bountyAssignments) { a, b, c -> Triple(a, b, c) },
         combine(repository.storeItems, repository.wheel, repository.history) { a, b, c -> Triple(a, b, c) },
         combine(repository.notifications, repository.rewardTemplates, repository.bountyTemplates) { a, b, c -> Triple(a, b, c) },
+        combine(repository.home, repository.week, repository.inbox) { a, b, c -> Triple(a, b, c) },
         sessionRepository.state,
-    ) { (members, rewards, assignments), (store, wheel, history), (notifications, rewardTemplates, taskTemplates), session ->
+    ) { (members, rewards, assignments), (store, wheel, history), (notifications, rewardTemplates, taskTemplates), (home, week, inbox), session ->
         val me = (session as? SessionState.SignedIn)?.currentUser?.user
         val allRewards = rewards.data.orEmpty()
         val allAssignments = assignments.data.orEmpty()
@@ -134,6 +146,9 @@ class HomeViewModel @Inject constructor(
             allRewards = allRewards,
             rewardTemplates = rewardTemplates.data.orEmpty(),
             taskTemplates = taskTemplates.data.orEmpty(),
+            home = home.data,
+            week = week.data,
+            inbox = inbox.data,
             loading = members.data == null && assignments.data == null,
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), HomeData())
@@ -154,12 +169,13 @@ class HomeViewModel @Inject constructor(
         }
     }
 
+    /** Applies at once on this phone and follows the account to other devices. */
     fun setTheme(theme: AppTheme) {
-        viewModelScope.launch { settingsRepository.setTheme(theme) }
+        viewModelScope.launch { preferences.setTheme(theme) }
     }
 
     fun setCelebrations(enabled: Boolean) {
-        viewModelScope.launch { settingsRepository.setCelebrations(enabled) }
+        viewModelScope.launch { preferences.setCelebrations(enabled) }
     }
 
     private suspend fun updateLocalNetworkBlocked() {

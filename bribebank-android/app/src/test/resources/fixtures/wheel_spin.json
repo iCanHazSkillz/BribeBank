@@ -1,7 +1,7 @@
 {
-  "won": true,
-  "prize": "Ice cream",
+  "won": false,
+  "prize": "Try again",
   "emoji": "🎁",
   "newBalance": 28,
-  "segmentIndex": 0
+  "segmentIndex": 1
 }

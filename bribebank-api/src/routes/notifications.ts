@@ -12,7 +12,7 @@ const router = Router();
 /**
  * GET /users/:userId/notifications
  *
- * Returns unread notifications for a user.
+ * Returns unread notifications for a user (all of the last 7 days with ?include=read).
  * - Caller must be that user (for now).
  *   If later you want parents to see child notifications, we can relax this
  *   and add a role check.
@@ -36,8 +36,11 @@ router.get(
     try {
       await pruneExpiredNotifications(userId);
 
+      // ?include=read also returns read ones (everything in the 7-day retention window),
+      // for the app's activity feed with read/unread state.
+      const includeRead = req.query.include === "read";
       const notifications = await prisma.notification.findMany({
-        where: { userId, isRead: false },
+        where: includeRead ? { userId } : { userId, isRead: false },
         orderBy: { createdAt: "desc" },
       });
 

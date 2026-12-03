@@ -1,50 +1,50 @@
 [
   {
-    "id": "cmx5jyit100219383tbwnnrg6",
-    "familyId": "cmx5jyisr001r93833fj9mv8i",
+    "id": "cmx809aly000j131vz4xarte2",
+    "familyId": "cmx809aln0009131vfo3jqkrb",
     "label": "30 Min Screen Time",
     "color": "#60A5FA",
     "prob": 0.1666666666666667,
-    "createdAt": "2026-12-02T03:14:41.462Z"
+    "createdAt": "2026-12-03T20:26:30.263Z"
   },
   {
-    "id": "cmx5jyit3002393837k9v6r6k",
-    "familyId": "cmx5jyisr001r93833fj9mv8i",
+    "id": "cmx809am0000l131vpwydi05f",
+    "familyId": "cmx809aln0009131vfo3jqkrb",
     "label": "Try Again",
     "color": "#9CA3AF",
     "prob": 0.1666666666666667,
-    "createdAt": "2026-12-02T03:14:41.464Z"
+    "createdAt": "2026-12-03T20:26:30.265Z"
   },
   {
-    "id": "cmx5jyit5002593838xy23x9g",
-    "familyId": "cmx5jyisr001r93833fj9mv8i",
+    "id": "cmx809am2000n131vdqx5xxz9",
+    "familyId": "cmx809aln0009131vfo3jqkrb",
     "label": "Dessert Upgrade",
     "color": "#F472B6",
     "prob": 0.1666666666666667,
-    "createdAt": "2026-12-02T03:14:41.465Z"
+    "createdAt": "2026-12-03T20:26:30.266Z"
   },
   {
-    "id": "cmx5jyit700279383vtravnax",
-    "familyId": "cmx5jyisr001r93833fj9mv8i",
+    "id": "cmx809am3000p131vczdnioeo",
+    "familyId": "cmx809aln0009131vfo3jqkrb",
     "label": "Try Again",
     "color": "#9CA3AF",
     "prob": 0.1666666666666667,
-    "createdAt": "2026-12-02T03:14:41.467Z"
+    "createdAt": "2026-12-03T20:26:30.268Z"
   },
   {
-    "id": "cmx5jyit800299383dk7rme8r",
-    "familyId": "cmx5jyisr001r93833fj9mv8i",
+    "id": "cmx809am5000r131vkngno5dq",
+    "familyId": "cmx809aln0009131vfo3jqkrb",
     "label": "$5 Bonus Allowance",
     "color": "#34D399",
     "prob": 0.1666666666666667,
-    "createdAt": "2026-12-02T03:14:41.469Z"
+    "createdAt": "2026-12-03T20:26:30.269Z"
   },
   {
-    "id": "cmx5jyita002b9383jli06laa",
-    "familyId": "cmx5jyisr001r93833fj9mv8i",
+    "id": "cmx809am6000t131vhchr3x8v",
+    "familyId": "cmx809aln0009131vfo3jqkrb",
     "label": "Try Again",
     "color": "#9CA3AF",
     "prob": 0.1666666666666667,
-    "createdAt": "2026-12-02T03:14:41.470Z"
+    "createdAt": "2026-12-03T20:26:30.270Z"
   }
 ]

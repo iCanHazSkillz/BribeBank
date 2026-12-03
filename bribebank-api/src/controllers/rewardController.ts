@@ -11,6 +11,7 @@ import {
   buildRewardLifecycleMetadata,
   rewardOriginFromTitle,
 } from "../lib/rewardLifecycleMetadata.js";
+import { changeTickets, storePurchaseRefundAmount } from "../services/ticketLedger.js";
 
 // --- reward templates ----------------------------------------
 
@@ -538,25 +539,16 @@ export const cancelClaimedPrize = async (req: Request, res: Response) => {
       }
 
       if (isStorePurchase) {
-        const storeItem = await tx.storeItem.findFirst({
-          where: {
-            familyId: assignment.familyId,
-            title: displayTitle,
-          },
-          select: { cost: true },
-        });
-
-        refundAmount = storeItem?.cost ?? 0;
+        refundAmount = await storePurchaseRefundAmount(tx, assignment, displayTitle);
       }
 
       if (isStorePurchase && refundAmount > 0) {
-        await tx.user.update({
-          where: { id: assignment.userId },
-          data: {
-            ticketBalance: {
-              increment: refundAmount,
-            },
-          },
+        await changeTickets(tx, {
+          userId: assignment.userId,
+          familyId: assignment.familyId,
+          amount: refundAmount,
+          reason: "STORE_REFUND",
+          refId: assignment.id,
         });
 
         await addHistoryEvent(
@@ -646,6 +638,10 @@ export const approveAssignedPrize = async (req: Request, res: Response) => {
         .json({ error: "CANNOT_APPROVE_OWN_REWARD" });
     }
 
+    // Idempotent: approving twice (in the app and from a notification) is a no-op.
+    if (assignment.status === PrizeStatus.REDEEMED) {
+      return res.json({ ...assignment, alreadyApproved: true });
+    }
     if (assignment.status !== PrizeStatus.PENDING_APPROVAL) {
       return res.status(400).json({ error: "INVALID_STATUS" });
     }
@@ -662,7 +658,10 @@ export const approveAssignedPrize = async (req: Request, res: Response) => {
     });
 
     if (approval.count === 0) {
-      return res.status(400).json({ error: "INVALID_STATUS" });
+      const current = await prisma.assignedPrize.findUnique({ where: { id } });
+      return current?.status === PrizeStatus.REDEEMED
+        ? res.json({ ...current, alreadyApproved: true })
+        : res.status(400).json({ error: "INVALID_STATUS" });
     }
 
     const updated = await prisma.assignedPrize.findUnique({
@@ -780,19 +779,9 @@ export const rejectAssignedPrize = async (req: Request, res: Response) => {
     const displayTitle = isStorePurchase ? title.substring(7).trim() : title; // Remove "STORE: " prefix
     
     // If it's a store purchase, we need to refund the tickets
-    let refundAmount = 0;
-    if (isStorePurchase) {
-      const storeItem = await prisma.storeItem.findFirst({
-        where: {
-          familyId: assignment.familyId,
-          title: displayTitle,
-        },
-      });
-      
-      if (storeItem) {
-        refundAmount = storeItem.cost;
-      }
-    }
+    const refundAmount = isStorePurchase
+      ? await storePurchaseRefundAmount(prisma, assignment, displayTitle)
+      : 0;
 
     const rejection = await prisma.assignedPrize.updateMany({
       where: {
@@ -819,13 +808,12 @@ export const rejectAssignedPrize = async (req: Request, res: Response) => {
     
     // Refund tickets if it's a store purchase
     if (isStorePurchase && refundAmount > 0) {
-      await prisma.user.update({
-        where: { id: assignment.userId },
-        data: {
-          ticketBalance: {
-            increment: refundAmount,
-          },
-        },
+      await changeTickets(prisma, {
+        userId: assignment.userId,
+        familyId: assignment.familyId,
+        amount: refundAmount,
+        reason: "STORE_REFUND",
+        refId: assignment.id,
       });
       
       // Add history event for refund

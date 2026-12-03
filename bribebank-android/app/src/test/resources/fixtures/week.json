@@ -1,0 +1,53 @@
+{
+  "userId": "cmx809ayg000v131vljr3u3ye",
+  "timezone": "America/Edmonton",
+  "start": "2026-11-30",
+  "end": "2026-12-06",
+  "earned": 50,
+  "spent": 22,
+  "tasksDone": 0,
+  "days": [
+    {
+      "date": "2026-11-30",
+      "earned": 0,
+      "spent": 0,
+      "tasksDone": 0
+    },
+    {
+      "date": "2026-12-01",
+      "earned": 0,
+      "spent": 0,
+      "tasksDone": 0
+    },
+    {
+      "date": "2026-12-02",
+      "earned": 0,
+      "spent": 0,
+      "tasksDone": 0
+    },
+    {
+      "date": "2026-12-03",
+      "earned": 50,
+      "spent": 22,
+      "tasksDone": 0
+    },
+    {
+      "date": "2026-12-04",
+      "earned": 0,
+      "spent": 0,
+      "tasksDone": 0
+    },
+    {
+      "date": "2026-12-05",
+      "earned": 0,
+      "spent": 0,
+      "tasksDone": 0
+    },
+    {
+      "date": "2026-12-06",
+      "earned": 0,
+      "spent": 0,
+      "tasksDone": 0
+    }
+  ]
+}

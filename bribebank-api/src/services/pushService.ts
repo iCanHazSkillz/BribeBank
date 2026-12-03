@@ -1,5 +1,6 @@
 import webpush from "web-push";
 import { prisma } from "../lib/prisma.js";
+import { sendFcmToUser } from "./fcmService.js";
 
 const subject = process.env.VAPID_SUBJECT || "mailto:noreply@example.com";
 const publicKeyEnv = process.env.VAPID_PUBLIC_KEY;
@@ -28,11 +29,41 @@ export type PushPayload = {
   [key: string]: any;
 };
 
-// Note: we keep the env values around only for truthiness checks
+/**
+ * Notification buttons the app may show for each push type. Each action maps to an
+ * idempotent endpoint, so tapping twice (or acting in the app as well) is harmless.
+ */
+export const PUSH_ACTIONS: Record<string, string[]> = {
+  TASK_COMPLETED: ["APPROVE", "SEND_BACK"],
+  REWARD_CLAIMED: ["APPROVE", "REJECT"],
+  STORE_PURCHASE: ["APPROVE", "REJECT"],
+};
+
+/** The FCM data message for a push: type, target id and allowed actions, plus the text. */
+export function fcmDataFor(payload: PushPayload): Record<string, unknown> {
+  const type = payload.type ?? "GENERAL";
+  return {
+    type,
+    title: payload.title,
+    body: payload.body,
+    tag: payload.tag,
+    familyId: payload.familyId,
+    targetId: payload.targetId ?? payload.assignmentId ?? payload.itemId ?? payload.templateId,
+    actions: (PUSH_ACTIONS[type] ?? []).join(","),
+  };
+}
+
+/** Sends to the user's Android devices (FCM) and any web-push subscriptions. Never throws. */
 export async function sendPushToUser(
   userId: string,
   payload: PushPayload
 ): Promise<void> {
+  try {
+    await sendFcmToUser(userId, fcmDataFor(payload));
+  } catch (err) {
+    console.error("[pushService] fcm error", err);
+  }
+
   if (!hasVapid) return;
 
   const subs = await prisma.pushSubscription.findMany({

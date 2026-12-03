@@ -27,3 +27,6 @@ tmp/
 /.idea/
 /.gradle/
 /.kotlin/
+
+# Firebase service account and other deployment secrets (see .env.example)
+/secrets/

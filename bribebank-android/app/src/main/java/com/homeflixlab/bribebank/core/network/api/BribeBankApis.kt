@@ -3,7 +3,6 @@ package com.homeflixlab.bribebank.core.network.api
 import com.homeflixlab.bribebank.core.network.model.AssignBountyRequest
 import com.homeflixlab.bribebank.core.network.model.AssignPrizeRequest
 import com.homeflixlab.bribebank.core.network.model.AssignedPrizeDto
-import com.homeflixlab.bribebank.core.network.model.AvatarInfoDto
 import com.homeflixlab.bribebank.core.network.model.BountyAssignmentDto
 import com.homeflixlab.bribebank.core.network.model.BountyDto
 import com.homeflixlab.bribebank.core.network.model.BountyRequest
@@ -51,7 +50,17 @@ import com.homeflixlab.bribebank.core.network.model.UpdateWheelResponse
 import com.homeflixlab.bribebank.core.network.model.UserDto
 import com.homeflixlab.bribebank.core.network.model.WheelConfigDto
 import com.homeflixlab.bribebank.core.network.model.WheelSegmentDto
+import com.homeflixlab.bribebank.core.network.model.FcmRegisterRequest
+import com.homeflixlab.bribebank.core.network.model.FcmUnregisterRequest
+import com.homeflixlab.bribebank.core.network.model.GoalResponseDto
+import com.homeflixlab.bribebank.core.network.model.HomeDto
+import com.homeflixlab.bribebank.core.network.model.InboxDto
+import com.homeflixlab.bribebank.core.network.model.MediaUploadDto
+import com.homeflixlab.bribebank.core.network.model.PreferencesDto
+import com.homeflixlab.bribebank.core.network.model.SetGoalRequest
+import com.homeflixlab.bribebank.core.network.model.WeekDto
 import kotlinx.serialization.json.JsonObject
+import okhttp3.RequestBody
 import retrofit2.http.Body
 import retrofit2.http.DELETE
 import retrofit2.http.GET
@@ -159,9 +168,6 @@ interface UserApi {
     /** Self-delete or parent deleting a member; may tear down the family (see API rules). */
     @DELETE("users/{id}")
     suspend fun deleteUser(@Path("id") userId: String)
-
-    @GET("users/{id}/avatar-info")
-    suspend fun avatarInfo(@Path("id") userId: String): AvatarInfoDto
 }
 
 /** Reward templates and assigned prizes. */
@@ -303,8 +309,9 @@ interface ActivityApi {
     @GET("families/{familyId}/history")
     suspend fun history(@Path("familyId") familyId: String, @Query("userId") userId: String? = null): List<HistoryEventDto>
 
+    /** `include=read` returns the whole 7-day window (read and unread); without it, unread only. */
     @GET("users/{userId}/notifications")
-    suspend fun notifications(@Path("userId") userId: String): List<NotificationDto>
+    suspend fun notifications(@Path("userId") userId: String, @Query("include") include: String? = "read"): List<NotificationDto>
 
     @POST("notifications/{id}/read")
     suspend fun markNotificationRead(@Path("id") id: String)
@@ -318,4 +325,35 @@ interface ActivityApi {
 
     @POST("templates/import")
     suspend fun importTemplates(@Body document: JsonObject): TemplateImportResultDto
+}
+
+/** API 2.0: one call per screen, preferences, goals, media and push tokens. */
+interface AppApi {
+    @GET("me/home")
+    suspend fun home(): HomeDto
+
+    /** Keys: `theme` (name or null = role default), `celebrations`. Only sent keys change. */
+    @PATCH("me/preferences")
+    suspend fun updatePreferences(@Body body: JsonObject): PreferencesDto
+
+    /** Parent only: tasks waiting for a check and reward claims, oldest first. */
+    @GET("families/{familyId}/inbox")
+    suspend fun inbox(@Path("familyId") familyId: String): InboxDto
+
+    /** Monday–Sunday week containing [start] (`YYYY-MM-DD`, default this week), family timezone. */
+    @GET("users/{userId}/week")
+    suspend fun week(@Path("userId") userId: String, @Query("start") start: String? = null): WeekDto
+
+    @PUT("users/{userId}/goal")
+    suspend fun setGoal(@Path("userId") userId: String, @Body body: SetGoalRequest): GoalResponseDto
+
+    /** Raw image body; `kind` is `TASK_PHOTO`, `AVATAR` or `STORE_ITEM`. */
+    @POST("media")
+    suspend fun uploadMedia(@Query("kind") kind: String, @Body image: RequestBody): MediaUploadDto
+
+    @POST("push/fcm/register")
+    suspend fun registerFcmToken(@Body body: FcmRegisterRequest)
+
+    @POST("push/fcm/unregister")
+    suspend fun unregisterFcmToken(@Body body: FcmUnregisterRequest)
 }

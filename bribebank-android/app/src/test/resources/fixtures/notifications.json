@@ -1,58 +1,51 @@
 [
   {
-    "id": "cmx5jyk7q004r9383hlo06dtc",
-    "userId": "cmx5jyj41002d9383sww2jc2o",
-    "message": "You spun the wheel and won: Ice cream!",
-    "isRead": false,
-    "createdAt": "2026-12-02T03:14:43.287Z"
-  },
-  {
-    "id": "cmx5jyjzt004f93834sknkbk7",
-    "userId": "cmx5jyj41002d9383sww2jc2o",
+    "id": "cmx809bnb002z131ve7d7ad5d",
+    "userId": "cmx809ayg000v131vljr3u3ye",
     "message": "New store item: \"Lego set\" (20 tickets)",
     "isRead": false,
-    "createdAt": "2026-12-02T03:14:43.001Z"
+    "createdAt": "2026-12-03T20:26:31.608Z"
   },
   {
-    "id": "cmx5jyjxi004b9383r61g64x4",
-    "userId": "cmx5jyj41002d9383sww2jc2o",
+    "id": "cmx809blh002v131v8i6ut58f",
+    "userId": "cmx809ayg000v131vljr3u3ye",
     "message": "Pat Parent gave you 50 tickets!",
     "isRead": false,
-    "createdAt": "2026-12-02T03:14:42.919Z"
+    "createdAt": "2026-12-03T20:26:31.541Z"
   },
   {
-    "id": "cmx5jyjt300429383c5wcdjf3",
-    "userId": "cmx5jyj41002d9383sww2jc2o",
+    "id": "cmx809bi3002k131vv78wep95",
+    "userId": "cmx809ayg000v131vljr3u3ye",
     "message": "Pat Parent assigned you a new task: Homework",
     "isRead": false,
-    "createdAt": "2026-12-02T03:14:42.759Z"
+    "createdAt": "2026-12-03T20:26:31.419Z"
   },
   {
-    "id": "cmx5jyjqt003v9383o0e6hi7t",
-    "userId": "cmx5jyj41002d9383sww2jc2o",
+    "id": "cmx809bh3002d131v0dq4la7r",
+    "userId": "cmx809ayg000v131vljr3u3ye",
     "message": "Pat Parent assigned you a new task: Make your bed",
     "isRead": false,
-    "createdAt": "2026-12-02T03:14:42.677Z"
+    "createdAt": "2026-12-03T20:26:31.383Z"
   },
   {
-    "id": "cmx5jyjpk003m93831jd3ydla",
-    "userId": "cmx5jyj41002d9383sww2jc2o",
+    "id": "cmx809bft0024131vtcgetsvm",
+    "userId": "cmx809ayg000v131vljr3u3ye",
     "message": "Task \"Take out trash\" was denied: Not enough effort / rushed: Bag still in the kitchen. Please try again!",
     "isRead": false,
-    "createdAt": "2026-12-02T03:14:42.633Z"
+    "createdAt": "2026-12-03T20:26:31.337Z"
   },
   {
-    "id": "cmx5jyjkf00379383v4x9vdfq",
-    "userId": "cmx5jyj41002d9383sww2jc2o",
+    "id": "cmx809bbt001p131vk5lditwt",
+    "userId": "cmx809ayg000v131vljr3u3ye",
     "message": "Pat Parent assigned you a new task: Take out trash",
     "isRead": false,
-    "createdAt": "2026-12-02T03:14:42.448Z"
+    "createdAt": "2026-12-03T20:26:31.194Z"
   },
   {
-    "id": "cmx5jyjbb002m9383jhnm3jbb",
-    "userId": "cmx5jyj41002d9383sww2jc2o",
+    "id": "cmx809b4f0014131ve05r6o7b",
+    "userId": "cmx809ayg000v131vljr3u3ye",
     "message": "Pat Parent gave you a new reward: Pick dinner",
     "isRead": false,
-    "createdAt": "2026-12-02T03:14:42.120Z"
+    "createdAt": "2026-12-03T20:26:30.927Z"
   }
 ]

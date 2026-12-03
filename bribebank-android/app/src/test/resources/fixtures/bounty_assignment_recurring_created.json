@@ -1,17 +1,17 @@
 {
-  "id": "cmx5jyjqk003r9383babj7bbl",
-  "familyId": "cmx5jyisr001r93833fj9mv8i",
-  "bountyId": "cmx5jyjem002t9383a90s42mb",
-  "userId": "cmx5jyj41002d9383sww2jc2o",
-  "assignedBy": "cmx5jyisu001t9383al69o6vm",
+  "id": "cmx809bgp0029131vnxzkudwr",
+  "familyId": "cmx809aln0009131vfo3jqkrb",
+  "bountyId": "cmx809b7k001b131vc700t0lj",
+  "userId": "cmx809ayg000v131vljr3u3ye",
+  "assignedBy": "cmx809alr000b131vshrzxwy1",
   "status": "OFFERED",
-  "assignedAt": "2026-12-02T03:14:42.668Z",
+  "assignedAt": "2026-12-03T20:26:31.369Z",
   "completedAt": null,
   "denialReason": null,
   "denialNotes": null,
   "deniedAt": null,
-  "recurrenceSeriesId": "cmx5jyjqh003p9383nyga2vc2",
-  "occurrenceStartAt": "2026-12-02T03:14:42.663Z",
+  "recurrenceSeriesId": "cmx809bgm0027131vv9cghmcw",
+  "occurrenceStartAt": "2026-12-03T20:26:31.364Z",
   "streakCountAtClose": null,
   "streakGenerationAtClose": null,
   "deadlineStartedAt": null,
@@ -19,8 +19,8 @@
   "deadlineWarningNotified": false,
   "photoUrl": null,
   "bounty": {
-    "id": "cmx5jyjem002t9383a90s42mb",
-    "familyId": "cmx5jyisr001r93833fj9mv8i",
+    "id": "cmx809b7k001b131vc700t0lj",
+    "familyId": "cmx809aln0009131vfo3jqkrb",
     "title": "Make your bed",
     "emoji": "🛏️",
     "rewardType": "TICKETS",
@@ -38,10 +38,10 @@
     "recurrenceWeekOfMonth": null,
     "recurrenceMonthOfYear": null,
     "streakEnabled": true,
-    "createdAt": "2026-12-02T03:14:42.238Z"
+    "createdAt": "2026-12-03T20:26:31.040Z"
   },
   "user": {
-    "id": "cmx5jyj41002d9383sww2jc2o",
+    "id": "cmx809ayg000v131vljr3u3ye",
     "displayName": "Casey Child",
     "role": "CHILD"
   }

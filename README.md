@@ -161,6 +161,8 @@ docker compose up -d
 - Frontend reads `VITE_API_URL` from build/runtime environment (`bribebank-frontend/config.ts`).
 - Backend CORS allowlist is currently hardcoded in `bribebank-api/src/server.ts`.
 - Backend `JWT_SECRET` and `DATABASE_URL` are loaded through backend env.
+- Uploaded photos, avatars and store images are files under `MEDIA_DIR` (Docker: `MEDIA_VOLUME_PATH` mounted at `/app/media`). Back it up together with the database.
+- Push to the Android app needs a Firebase service account: set `FCM_SERVICE_ACCOUNT_FILE` (see `.env.example`). Without it the API runs with app push turned off.
 - Password changes immediately invalidate old sessions by bumping a server-side `sessionVersion`.
 - Admin deep links support both `adminTab=manage` and legacy `adminTab=approvals` (mapped to Manage).
 - Recurring scheduling uses `family.timezone` when set; otherwise it falls back to container timezone (or UTC).

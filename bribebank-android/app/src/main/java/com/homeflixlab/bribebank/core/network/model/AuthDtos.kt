@@ -78,6 +78,10 @@ data class MeResponse(
     val avatarColor: String? = null,
     val avatarUrl: String? = null,
     val ticketBalance: Int = 0,
+    val createdAt: Instant? = null,
+    val theme: String? = null,
+    val celebrations: Boolean = true,
+    val goalStoreItemId: String? = null,
     val family: FamilySummaryDto? = null,
 )
 

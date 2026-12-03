@@ -1,16 +1,20 @@
 {
-  "id": "cmx5jyj41002d9383sww2jc2o",
-  "familyId": "cmx5jyisr001r93833fj9mv8i",
-  "username": "fixchild181281",
+  "id": "cmx809ayg000v131vljr3u3ye",
+  "familyId": "cmx809aln0009131vfo3jqkrb",
+  "username": "fixchild329590",
   "displayName": "Casey Child",
   "role": "CHILD",
   "avatarColor": "bg-teal-400",
   "avatarUrl": null,
   "ticketBalance": 0,
+  "createdAt": "2026-12-03T20:26:30.712Z",
+  "theme": null,
+  "celebrations": true,
+  "goalStoreItemId": null,
   "family": {
-    "id": "cmx5jyisr001r93833fj9mv8i",
+    "id": "cmx809aln0009131vfo3jqkrb",
     "name": "Fixture Family",
-    "joinCode": "P8S7UH",
-    "joinCodeExpiry": "2026-12-03T03:14:41.706Z"
+    "joinCode": "27JRL7",
+    "joinCodeExpiry": "2026-12-04T20:26:30.564Z"
   }
 }

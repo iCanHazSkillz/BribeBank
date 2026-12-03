@@ -24,7 +24,7 @@ export type SseEvent =
   | {
       type: "WALLET_UPDATE";
       familyId: string;
-      reason: "REWARD_ASSIGNED" | "REWARD_APPROVED" | "REWARD_REJECTED" | "TASK_ASSIGNED" | "TASK_VERIFIED" | "TASK_DENIED" | "TASK_REJECTED" | "TASK_ACCEPTED" | "TASK_CANCELLED" | "TASK_RECURRING_PAUSED" | "TASK_RECURRING_RESUMED" | "TASK_RECURRING_STOPPED" | "EARNED_TICKETS" | "RECEIVED_TICKETS" | "WHEEL_UPDATED" | "WHEEL_RESET" | "WHEEL_SPIN" | "CONVERSION_RATE_UPDATED" | "FAMILY_MEMBERS_UPDATED" | "FAMILY_SETTINGS_UPDATED";
+      reason: "REWARD_ASSIGNED" | "REWARD_APPROVED" | "REWARD_REJECTED" | "TASK_ASSIGNED" | "TASK_VERIFIED" | "TASK_DENIED" | "TASK_REJECTED" | "TASK_ACCEPTED" | "TASK_CANCELLED" | "TASK_RECURRING_PAUSED" | "TASK_RECURRING_RESUMED" | "TASK_RECURRING_STOPPED" | "EARNED_TICKETS" | "RECEIVED_TICKETS" | "WHEEL_UPDATED" | "WHEEL_RESET" | "WHEEL_SPIN" | "CONVERSION_RATE_UPDATED" | "FAMILY_MEMBERS_UPDATED" | "FAMILY_SETTINGS_UPDATED" | "GOAL_UPDATED";
       timestamp: number;
     }
   | {
@@ -60,5 +60,12 @@ export type SseEvent =
       itemId: string;
       assignmentId: string;
       newBalance: number;
+      timestamp: number;
+    }
+  | {
+      type: "GOAL_REACHED";
+      familyId: string;
+      userId: string;
+      storeItemId: string;
       timestamp: number;
     };

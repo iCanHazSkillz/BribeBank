@@ -1,7 +1,7 @@
 [
   {
-    "id": "cmx5jyjhg00309383a3hooff3",
-    "familyId": "cmx5jyisr001r93833fj9mv8i",
+    "id": "cmx809ba5001i131v79o184f9",
+    "familyId": "cmx809aln0009131vfo3jqkrb",
     "title": "Take out trash",
     "emoji": "🗑️",
     "rewardType": "CUSTOM",
@@ -19,12 +19,12 @@
     "recurrenceWeekOfMonth": null,
     "recurrenceMonthOfYear": null,
     "streakEnabled": false,
-    "createdAt": "2026-12-02T03:14:42.341Z",
+    "createdAt": "2026-12-03T20:26:31.133Z",
     "streakMilestones": []
   },
   {
-    "id": "cmx5jyjg7002x9383aqpo927s",
-    "familyId": "cmx5jyisr001r93833fj9mv8i",
+    "id": "cmx809b8t001f131v1y1nfaoh",
+    "familyId": "cmx809aln0009131vfo3jqkrb",
     "title": "Homework",
     "emoji": "📚",
     "rewardType": "CUSTOM",
@@ -42,12 +42,12 @@
     "recurrenceWeekOfMonth": null,
     "recurrenceMonthOfYear": null,
     "streakEnabled": false,
-    "createdAt": "2026-12-02T03:14:42.295Z",
+    "createdAt": "2026-12-03T20:26:31.085Z",
     "streakMilestones": []
   },
   {
-    "id": "cmx5jyjem002t9383a90s42mb",
-    "familyId": "cmx5jyisr001r93833fj9mv8i",
+    "id": "cmx809b7k001b131vc700t0lj",
+    "familyId": "cmx809aln0009131vfo3jqkrb",
     "title": "Make your bed",
     "emoji": "🛏️",
     "rewardType": "TICKETS",
@@ -65,22 +65,22 @@
     "recurrenceWeekOfMonth": null,
     "recurrenceMonthOfYear": null,
     "streakEnabled": true,
-    "createdAt": "2026-12-02T03:14:42.238Z",
+    "createdAt": "2026-12-03T20:26:31.040Z",
     "streakMilestones": [
       {
-        "id": "cmx5jyjep002u93831tmto6ce",
-        "bountyId": "cmx5jyjem002t9383a90s42mb",
+        "id": "cmx809b7n001c131v6qj2nq3i",
+        "bountyId": "cmx809b7k001b131vc700t0lj",
         "threshold": 3,
         "rewardType": "TICKETS",
         "rewardValue": "10",
-        "createdAt": "2026-12-02T03:14:42.241Z",
-        "updatedAt": "2026-12-02T03:14:42.241Z"
+        "createdAt": "2026-12-03T20:26:31.044Z",
+        "updatedAt": "2026-12-03T20:26:31.044Z"
       }
     ]
   },
   {
-    "id": "cmx5jyisz001z93839hiv5zlq",
-    "familyId": "cmx5jyisr001r93833fj9mv8i",
+    "id": "cmx809alw000h131vaqe2huja",
+    "familyId": "cmx809aln0009131vfo3jqkrb",
     "title": "Take Out Recycling (Fast Grab)",
     "emoji": "♻️",
     "rewardType": "CUSTOM",
@@ -98,12 +98,12 @@
     "recurrenceWeekOfMonth": null,
     "recurrenceMonthOfYear": null,
     "streakEnabled": false,
-    "createdAt": "2026-12-02T03:14:41.460Z",
+    "createdAt": "2026-12-03T20:26:30.260Z",
     "streakMilestones": []
   },
   {
-    "id": "cmx5jyisz001y9383g0zdhbzk",
-    "familyId": "cmx5jyisr001r93833fj9mv8i",
+    "id": "cmx809alw000g131v09x1t5gk",
+    "familyId": "cmx809aln0009131vfo3jqkrb",
     "title": "Laundry Fold + Put Away",
     "emoji": "🧺",
     "rewardType": "CUSTOM",
@@ -121,12 +121,12 @@
     "recurrenceWeekOfMonth": null,
     "recurrenceMonthOfYear": null,
     "streakEnabled": false,
-    "createdAt": "2026-12-02T03:14:41.460Z",
+    "createdAt": "2026-12-03T20:26:30.260Z",
     "streakMilestones": []
   },
   {
-    "id": "cmx5jyisz001x9383fc1brzuh",
-    "familyId": "cmx5jyisr001r93833fj9mv8i",
+    "id": "cmx809alw000f131v1lof784s",
+    "familyId": "cmx809aln0009131vfo3jqkrb",
     "title": "After-Dinner Kitchen Reset",
     "emoji": "🍽️",
     "rewardType": "TICKETS",
@@ -144,7 +144,7 @@
     "recurrenceWeekOfMonth": null,
     "recurrenceMonthOfYear": null,
     "streakEnabled": false,
-    "createdAt": "2026-12-02T03:14:41.460Z",
+    "createdAt": "2026-12-03T20:26:30.260Z",
     "streakMilestones": []
   }
 ]

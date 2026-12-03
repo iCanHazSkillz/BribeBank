@@ -1,0 +1,15 @@
+{
+  "goalStoreItemId": "cmx809c1t003l131vxnoxpdsf",
+  "goal": {
+    "storeItem": {
+      "id": "cmx809c1t003l131vxnoxpdsf",
+      "title": "Headphones",
+      "cost": 120,
+      "imageUrl": null,
+      "thumbUrl": null
+    },
+    "cost": 120,
+    "remaining": 92,
+    "reached": false
+  }
+}

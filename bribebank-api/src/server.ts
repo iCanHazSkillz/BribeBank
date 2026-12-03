@@ -14,6 +14,8 @@ import ticketRoutes from "./routes/tickets.js";
 import storeItemRoutes from "./routes/storeItems.js";
 import wheelRoutes from "./routes/wheel.js";
 import templateRoutes from "./routes/templates.js";
+import appRoutes from "./routes/app.js";
+import { migrateInlineMedia } from "./services/mediaService.js";
 import { startDeadlineMonitoring } from "./services/deadlineMonitor.js";
 import { startRecurrenceMonitoring } from "./services/recurrenceMonitor.js";
 
@@ -66,7 +68,10 @@ app.use(
     credentials: true,
   })
 );
-app.use(express.json({ limit: '25mb' })); // Increased limit for base64 images (avatars + task photos)
+// Images go through POST /media now; the large limit stays only for 1.x clients that still
+// send base64 data URLs (removed with the web app in M12).
+app.use(express.json({ limit: '25mb' }));
+app.use(appRoutes);
 app.use("/auth", authRoutes);
 app.use(rewardRoutes);
 app.use(bountyRoutes);
@@ -90,4 +95,7 @@ app.listen(config.port, () => {
     // Start deadline monitoring service
     startDeadlineMonitoring();
     startRecurrenceMonitoring();
+
+    // Move 1.x inline base64 images to media files (no-op once done).
+    migrateInlineMedia().catch((err) => console.error("[media] inline migration failed:", err));
 });

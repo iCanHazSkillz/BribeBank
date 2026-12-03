@@ -1,6 +1,6 @@
 {
-  "id": "cmx5jyjem002t9383a90s42mb",
-  "familyId": "cmx5jyisr001r93833fj9mv8i",
+  "id": "cmx809b7k001b131vc700t0lj",
+  "familyId": "cmx809aln0009131vfo3jqkrb",
   "title": "Make your bed",
   "emoji": "🛏️",
   "rewardType": "TICKETS",
@@ -18,16 +18,16 @@
   "recurrenceWeekOfMonth": null,
   "recurrenceMonthOfYear": null,
   "streakEnabled": true,
-  "createdAt": "2026-12-02T03:14:42.238Z",
+  "createdAt": "2026-12-03T20:26:31.040Z",
   "streakMilestones": [
     {
-      "id": "cmx5jyjep002u93831tmto6ce",
-      "bountyId": "cmx5jyjem002t9383a90s42mb",
+      "id": "cmx809b7n001c131v6qj2nq3i",
+      "bountyId": "cmx809b7k001b131vc700t0lj",
       "threshold": 3,
       "rewardType": "TICKETS",
       "rewardValue": "10",
-      "createdAt": "2026-12-02T03:14:42.241Z",
-      "updatedAt": "2026-12-02T03:14:42.241Z"
+      "createdAt": "2026-12-03T20:26:31.044Z",
+      "updatedAt": "2026-12-03T20:26:31.044Z"
     }
   ]
 }

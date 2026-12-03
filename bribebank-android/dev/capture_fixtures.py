@@ -63,6 +63,27 @@ class Api:
             sys.exit(f"{method} {path} -> {status} (expected {expect}): {raw[:300]!r}")
         return status, parsed
 
+    def upload(self, path, data, content_type, token, expect=None):
+        req = urllib.request.Request(self.base + path, data=data, method="POST")
+        req.add_header("Content-Type", content_type)
+        req.add_header("Authorization", f"Bearer {token}")
+        try:
+            with urllib.request.urlopen(req, timeout=30) as resp:
+                status, raw = resp.status, resp.read()
+        except urllib.error.HTTPError as e:
+            status, raw = e.code, e.read()
+        if expect is not None and status != expect:
+            sys.exit(f"POST {path} -> {status} (expected {expect}): {raw[:300]!r}")
+        return status, json.loads(raw)
+
+
+# A 2x2 PNG, enough for the server to re-encode as a JPEG.
+TINY_PNG = bytes.fromhex(
+    "89504e470d0a1a0a0000000d4948445200000002000000020802000000fdd49a73"
+    "0000001549444154789c63f8cfc0f09f8181e13f03c3ff0c0c00002e0605fe31b4f8a5"
+    "0000000049454e44ae426082"
+)
+
 
 def save(name, payload):
     os.makedirs(OUT_DIR, exist_ok=True)
@@ -124,8 +145,6 @@ def main():
     save("user_updated", updated)
     _, users = api.call("GET", f"/families/{family_id}/users", token=ptoken, expect=200)
     save("family_users", users)
-    _, avatar = api.call("GET", f"/users/{child_id}/avatar-info", token=ptoken, expect=200)
-    save("user_avatar_info", avatar)
 
     _, child_login = api.call("POST", "/auth/login", {"username": child_user, "password": child_pw}, expect=200)
     ctoken = child_login["token"]
@@ -241,6 +260,37 @@ def main():
     if notifications:
         _, read = api.call("POST", f"/notifications/{notifications[0]['id']}/read", token=ctoken, expect=200)
         save("notification_read", read)
+
+    # --- App 2.0 (mobile-shaped) -------------------------------------------------------
+    _, avatar_upload = api.upload("/media?kind=AVATAR", TINY_PNG, "image/png", ctoken, expect=201)
+    save("media_upload", avatar_upload)
+    api.call("PATCH", f"/users/{child_id}", {"avatarUrl": avatar_upload["url"]}, token=ctoken, expect=200)
+    _, photo = api.upload("/media?kind=TASK_PHOTO", TINY_PNG, "image/png", ctoken, expect=201)
+    api.call("POST", f"/bounty-assignments/{dba['id']}/complete", {"photoUrl": photo["url"]}, token=ctoken, expect=200)
+
+    _, goal_item = api.call("POST", f"/families/{family_id}/store-items", {
+        "title": "Headphones", "cost": 120, "description": "Wireless headphones",
+    }, token=ptoken, expect=201)
+    _, goal = api.call("PUT", f"/users/{child_id}/goal", {"storeItemId": goal_item["id"]}, token=ctoken, expect=200)
+    save("goal_set", goal)
+    _, prefs = api.call("PATCH", "/me/preferences", {"theme": "MATCHA", "celebrations": False}, token=ctoken, expect=200)
+    save("preferences", prefs)
+    _, child_me2 = api.call("GET", "/auth/me", token=ctoken, expect=200)
+    save("auth_me_child_v2", child_me2)
+
+    _, home_child = api.call("GET", "/me/home", token=ctoken, expect=200)
+    save("home_child", home_child)
+    _, home_parent = api.call("GET", "/me/home", token=ptoken, expect=200)
+    save("home_parent", home_parent)
+    _, week = api.call("GET", f"/users/{child_id}/week", token=ctoken, expect=200)
+    save("week", week)
+    _, inbox = api.call("GET", f"/families/{family_id}/inbox", token=ptoken, expect=200)
+    save("inbox", inbox)
+    _, all_notifications = api.call("GET", f"/users/{child_id}/notifications?include=read", token=ctoken, expect=200)
+    save("notifications_all", all_notifications)
+    status, fcm = api.call("POST", "/push/fcm/register",
+                           {"token": f"fixture-fcm-token-{uuid.uuid4()}", "deviceName": "Fixture phone"}, token=ctoken)
+    save("fcm_register", {"status": status, "body": {"id": "<id>"} if fcm else fcm})
 
     # --- Templates -----------------------------------------------------------------
     _, export_rewards = api.call("GET", "/templates/export?type=rewards", token=ptoken, expect=200)

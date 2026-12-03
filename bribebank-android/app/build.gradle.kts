@@ -90,6 +90,8 @@ dependencies {
     implementation(libs.okhttp)
     implementation(libs.okhttp.logging)
     implementation(libs.okhttp.sse)
+    implementation(libs.coil.compose)
+    implementation(libs.coil.network.okhttp)
 
     // Unit tests
     testImplementation(libs.junit)

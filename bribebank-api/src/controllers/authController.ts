@@ -3,6 +3,7 @@ import bcrypt from "bcryptjs";
 import jwt from "jsonwebtoken";
 import { config } from "../config.js";
 import { prisma } from "../lib/prisma.js";
+import { PUBLIC_USER_SELECT } from "../lib/userView.js";
 import { Prisma, PrizeType, Role } from "@prisma/client";
 import { assertParent, getRequestUser } from "../lib/authHelpers.js";
 import { verifyRecoveryKey } from "../lib/recoveryKey.js";
@@ -410,14 +411,7 @@ export const getMe = async (req: Request, res: Response) => {
         const user = await prisma.user.findUnique({
             where: { id: req.userId },
             select: {
-                id: true,
-                familyId: true,
-                username: true,
-                displayName: true,
-                role: true,
-                avatarColor: true,
-                avatarUrl: true,
-                ticketBalance: true,
+                ...PUBLIC_USER_SELECT,
                 family: {
                     select: { id: true, name: true, joinCode: true, joinCodeExpiry: true },
                 },

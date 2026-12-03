@@ -5,6 +5,7 @@ import com.homeflixlab.bribebank.core.model.BountyStatus
 import com.homeflixlab.bribebank.core.model.DenialReason
 import com.homeflixlab.bribebank.core.model.HistoryEvent
 import com.homeflixlab.bribebank.core.model.RecurrenceCadence
+import com.homeflixlab.bribebank.core.model.Week
 import java.time.DayOfWeek
 import java.time.Duration
 import java.time.Instant
@@ -126,6 +127,12 @@ object HomeFormat {
             "TASK_EXPIRED_RECURRING", "TASK_MISSED_FCFS" -> FeedLine("$who$t · missed", FeedKind.SENT_BACK)
             else -> FeedLine("$who$t", FeedKind.NEUTRAL)
         }
+    }
+
+    /** "3 tasks done · spent 25" under the weekly total. */
+    fun weekLine(week: Week): String {
+        val tasks = if (week.tasksDone == 1) "1 task done" else "${week.tasksDone} tasks done"
+        return if (week.spent > 0) "$tasks · spent ${week.spent}" else tasks
     }
 
     /** Monday of the week containing [today]. */

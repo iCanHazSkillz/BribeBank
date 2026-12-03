@@ -16,10 +16,28 @@ import { sendPushToUser } from "../services/pushService.js";
 import { SseEvent } from "../types/sseEvents";
 import { addHistoryEvent } from "../services/historyService.js";
 import { addNotification } from "../services/notificationService.js";
-import { processTaskPhoto } from "../lib/imageProcessor.js";
+import { deleteMediaByUrl, resolveImageInput } from "../services/mediaService.js";
+import { ASSIGNMENT_INCLUDE, enrichAssignments } from "../lib/assignmentView.js";
 import { computeInitialNextOccurrence } from "../services/recurrenceMonitor.js";
 import { RecurrenceConfig } from "../lib/recurrenceSchedule.js";
 import { getEffectiveTimezone } from "../lib/timezone.js";
+import {
+  announceGoalIfReached,
+  changeTickets,
+  combineTicketChanges,
+  type TicketChange,
+} from "../services/ticketLedger.js";
+
+/** Thrown inside a transaction when another request already moved the record on. */
+class AlreadyHandledError extends Error {}
+
+/** An assignment row without the relations a query included. */
+function stripAssignmentIncludes<T extends { bounty?: unknown; user?: unknown; recurrenceSeries?: unknown }>(
+  assignment: T,
+) {
+  const { bounty: _bounty, user: _user, recurrenceSeries: _series, ...row } = assignment;
+  return row;
+}
 
 type TaskLifecycleMetadata = {
   version: 1;
@@ -328,6 +346,8 @@ async function awardStreakMilestonesIfEligible(
     } | null;
     parentName: string;
     childName: string;
+    /** Ticket bonuses are appended here, for goal-reached detection after commit. */
+    ticketChanges?: TicketChange[];
   }
 ): Promise<
   Array<{
@@ -387,12 +407,14 @@ async function awardStreakMilestonesIfEligible(
         continue;
       }
 
-      await tx.user.update({
-        where: { id: assignment.userId },
-        data: {
-          ticketBalance: { increment: ticketsAwarded },
-        },
+      const change = await changeTickets(tx, {
+        userId: assignment.userId,
+        familyId: assignment.familyId,
+        amount: ticketsAwarded,
+        reason: "STREAK_BONUS",
+        refId: milestone.id,
       });
+      params.ticketChanges?.push(change);
 
       await tx.bountyStreakAward.create({
         data: {
@@ -966,55 +988,10 @@ export const getFamilyBountyAssignments = async (
     const assignments = await prisma.bountyAssignment.findMany({
       where: { familyId },
       orderBy: { assignedAt: "desc" },
-      include: {
-        bounty: true,
-        recurrenceSeries: {
-          select: {
-            id: true,
-            pausedAt: true,
-            autoResumeSkipAt: true,
-            currentStreak: true,
-            active: true,
-            nextOccurrenceAt: true,
-            currentAssignmentId: true,
-          },
-        },
-        user: {
-          select: {
-            id: true,
-            displayName: true,
-            role: true,
-          },
-        },
-      },
+      include: ASSIGNMENT_INCLUDE,
     });
 
-    // Fetch assigner details for each assignment
-    const enrichedAssignments = await Promise.all(
-      assignments.map(async (assignment) => {
-        const assigner = await prisma.user.findUnique({
-          where: { id: assignment.assignedBy },
-          select: { displayName: true },
-        });
-
-        return {
-          ...assignment,
-          assignerName: assigner?.displayName || 'Parent',
-          recurrenceSeriesId: assignment.recurrenceSeriesId,
-          seriesActive: !!assignment.recurrenceSeries?.active,
-          seriesPaused: !!assignment.recurrenceSeries?.pausedAt,
-          seriesPausedAt: assignment.recurrenceSeries?.pausedAt ?? null,
-          seriesAutoResumeSkipAt: assignment.recurrenceSeries?.autoResumeSkipAt ?? null,
-          currentStreak: assignment.recurrenceSeries?.currentStreak ?? 0,
-          streakEnabled: !!assignment.bounty?.streakEnabled,
-          isRecurring: !!assignment.bounty?.recurrenceEnabled,
-          nextOccurrenceAt: assignment.recurrenceSeries?.nextOccurrenceAt ?? null,
-          isCurrentOccurrence:
-            !!assignment.recurrenceSeries &&
-            assignment.recurrenceSeries.currentAssignmentId === assignment.id,
-        };
-      })
-    );
+    const enrichedAssignments = await enrichAssignments(assignments);
 
     return res.json(enrichedAssignments);
   } catch (err: any) {
@@ -1579,10 +1556,12 @@ export const completeAssignedBounty = async (req: Request, res: Response) => {
       return res.status(400).json({ error: "PHOTO_REQUIRED" });
     }
 
-    // Process photo if provided (resize and compress)
-    if (photoUrl && photoUrl.startsWith('data:image/')) {
-      photoUrl = await processTaskPhoto(photoUrl);
-    }
+    // A `/media/<id>` from POST /media, or (older clients) an inline data URL that is stored now.
+    photoUrl = await resolveImageInput(photoUrl, {
+      familyId: assignment.familyId,
+      uploaderId: user.id,
+      kind: "TASK_PHOTO",
+    });
 
     // Allow completion from IN_PROGRESS or DENIED (resubmission after denial)
     if (assignment.status !== BountyStatus.IN_PROGRESS && assignment.status !== BountyStatus.DENIED) {
@@ -1687,6 +1666,11 @@ export const completeAssignedBounty = async (req: Request, res: Response) => {
 
     broadcastToFamily(assignment.familyId, event);
 
+    // A redo replaces the earlier photo.
+    if (assignment.photoUrl && assignment.photoUrl !== photoUrl) {
+      await deleteMediaByUrl(assignment.photoUrl);
+    }
+
     return res.json(updated);
   } catch (err: any) {
     if (err && typeof err === "object" && "status" in err) {
@@ -1747,18 +1731,27 @@ export const verifyAssignedBounty = async (req: Request, res: Response) => {
         .json({ error: "CANNOT_VERIFY_OWN_TASK" });
     }
     
+    // Idempotent: approving twice (in the app and from a notification) is a no-op.
+    if (existingAssignment.status === BountyStatus.VERIFIED) {
+      return res.json({ assignment: stripAssignmentIncludes(existingAssignment), alreadyVerified: true });
+    }
     if (existingAssignment.status !== BountyStatus.COMPLETED) {
       return res.status(400).json({ error: "INVALID_STATUS" });
     }
 
-    // 1) Mark bounty assignment VERIFIED
-    const updatedAssignment = await prisma.bountyAssignment.update({
-      where: { id },
-      data: {
-        status: BountyStatus.VERIFIED,
-        completedAt: existingAssignment.completedAt ?? new Date(),
-      },
-    });
+    // 1) Mark the assignment VERIFIED inside the reward transaction, only if it is still
+    //    COMPLETED, so two concurrent approvals can't both pay out.
+    const markVerified = async (tx: Prisma.TransactionClient) => {
+      const flipped = await tx.bountyAssignment.updateMany({
+        where: { id, status: BountyStatus.COMPLETED },
+        data: {
+          status: BountyStatus.VERIFIED,
+          completedAt: existingAssignment.completedAt ?? new Date(),
+        },
+      });
+      if (flipped.count === 0) throw new AlreadyHandledError();
+      return tx.bountyAssignment.findUniqueOrThrow({ where: { id } });
+    };
 
     const parentName = parent.displayName || parent.username || "Parent";
     const childName = child.displayName || child.username || "Child";
@@ -1772,16 +1765,18 @@ export const verifyAssignedBounty = async (req: Request, res: Response) => {
         return res.status(400).json({ error: "INVALID_TICKET_AMOUNT" });
       }
 
-      const streakRewards = await prisma.$transaction(async (tx) => {
-        // Update child's ticket balance
-        await tx.user.update({
-          where: { id: child.id },
-          data: {
-            ticketBalance: {
-              increment: ticketAmount,
-            },
-          },
-        });
+      const { updatedAssignment, streakRewards, ticketChanges } = await prisma.$transaction(async (tx) => {
+        const updatedAssignment = await markVerified(tx);
+
+        const ticketChanges = [
+          await changeTickets(tx, {
+            userId: child.id,
+            familyId: existingAssignment.familyId,
+            amount: ticketAmount,
+            reason: "TASK_REWARD",
+            refId: existingAssignment.id,
+          }),
+        ];
 
         // Log task verification
         await addHistoryEvent(
@@ -1833,7 +1828,7 @@ export const verifyAssignedBounty = async (req: Request, res: Response) => {
           tx
         );
 
-        return awardStreakMilestonesIfEligible(tx, {
+        const streakRewards = await awardStreakMilestonesIfEligible(tx, {
           assignment: {
             id: existingAssignment.id,
             familyId: existingAssignment.familyId,
@@ -1852,8 +1847,11 @@ export const verifyAssignedBounty = async (req: Request, res: Response) => {
           series: existingAssignment.recurrenceSeries,
           parentName,
           childName,
+          ticketChanges,
         });
+        return { updatedAssignment, streakRewards, ticketChanges };
       });
+      await announceGoalIfReached(combineTicketChanges(ticketChanges));
 
       // Send push notification
       try {
@@ -1925,6 +1923,8 @@ export const verifyAssignedBounty = async (req: Request, res: Response) => {
 
     // 4) Transaction: create prize, log history, notify child
     const createdPrize = await prisma.$transaction(async (tx) => {
+      const updatedAssignment = await markVerified(tx);
+      const ticketChanges: TicketChange[] = [];
       const prize = await tx.assignedPrize.create({
         data: {
           familyId: existingAssignment.familyId,
@@ -2009,10 +2009,12 @@ export const verifyAssignedBounty = async (req: Request, res: Response) => {
         series: existingAssignment.recurrenceSeries,
         parentName,
         childName,
+        ticketChanges,
       });
 
-      return { prize, streakRewards };
+      return { prize, streakRewards, updatedAssignment, ticketChanges };
     });
+    await announceGoalIfReached(combineTicketChanges(createdPrize.ticketChanges));
 
     // --- PUSH NOTIFICATION (fixed) ---
     try {
@@ -2041,11 +2043,22 @@ export const verifyAssignedBounty = async (req: Request, res: Response) => {
 
     // 4) Return updated assignment + created reward snapshot
     return res.json({
-      assignment: updatedAssignment,
+      assignment: createdPrize.updatedAssignment,
       prize: createdPrize.prize,
       streakRewards: createdPrize.streakRewards,
     });
-  } catch (err) {
+  } catch (err: any) {
+    if (err instanceof AlreadyHandledError) {
+      // Lost a race with another approval or a denial: report what happened instead.
+      const current = await prisma.bountyAssignment.findUnique({ where: { id } });
+      if (current?.status === BountyStatus.VERIFIED) {
+        return res.json({ assignment: current, alreadyVerified: true });
+      }
+      return res.status(400).json({ error: "INVALID_STATUS" });
+    }
+    if (err && typeof err === "object" && "status" in err) {
+      return res.status(err.status).json({ error: err.error });
+    }
     console.error("verifyAssignedBounty error:", err);
     return res.status(500).json({ error: "INTERNAL_SERVER_ERROR" });
   }
@@ -2099,6 +2112,10 @@ export const denyAssignedBounty = async (req: Request, res: Response) => {
         .json({ error: "CANNOT_DENY_OWN_TASK" });
     }
 
+    // Idempotent: sending back twice (in the app and from a notification) is a no-op.
+    if (existingAssignment.status === BountyStatus.DENIED) {
+      return res.json({ assignment: stripAssignmentIncludes(existingAssignment), alreadyDenied: true });
+    }
     if (existingAssignment.status !== BountyStatus.COMPLETED) {
       return res.status(400).json({ error: "INVALID_STATUS" });
     }
@@ -2106,9 +2123,10 @@ export const denyAssignedBounty = async (req: Request, res: Response) => {
     let updatedAssignment;
     
     if (allowResubmit) {
-      // Update bounty assignment to DENIED status (child can resubmit)
-      updatedAssignment = await prisma.bountyAssignment.update({
-        where: { id },
+      // Update bounty assignment to DENIED status (child can resubmit), only if it is still
+      // COMPLETED so a concurrent approval wins cleanly.
+      const flipped = await prisma.bountyAssignment.updateMany({
+        where: { id, status: BountyStatus.COMPLETED },
         data: {
           status: BountyStatus.DENIED,
           denialReason,
@@ -2116,12 +2134,21 @@ export const denyAssignedBounty = async (req: Request, res: Response) => {
           deniedAt: new Date(),
         },
       });
+      updatedAssignment = await prisma.bountyAssignment.findUnique({ where: { id } });
+      if (flipped.count === 0) {
+        return updatedAssignment?.status === BountyStatus.DENIED
+          ? res.json({ assignment: updatedAssignment, alreadyDenied: true })
+          : res.status(400).json({ error: "INVALID_STATUS" });
+      }
     } else {
       // Delete the assignment entirely (task cancelled, no resubmit)
-      updatedAssignment = existingAssignment;
-      await prisma.bountyAssignment.delete({
-        where: { id },
+      updatedAssignment = stripAssignmentIncludes(existingAssignment);
+      const removed = await prisma.bountyAssignment.deleteMany({
+        where: { id, status: BountyStatus.COMPLETED },
       });
+      if (removed.count === 0) {
+        return res.status(400).json({ error: "INVALID_STATUS" });
+      }
       if (existingAssignment.recurrenceSeriesId) {
         await prisma.bountyRecurrenceSeries.update({
           where: { id: existingAssignment.recurrenceSeriesId },
@@ -2226,7 +2253,10 @@ export const denyAssignedBounty = async (req: Request, res: Response) => {
       assignment: updatedAssignment,
       denialReason: fullMessage,
     });
-  } catch (err) {
+  } catch (err: any) {
+    if (err && typeof err === "object" && "status" in err) {
+      return res.status(err.status).json({ error: err.error });
+    }
     console.error("denyAssignedBounty error:", err);
     return res.status(500).json({ error: "INTERNAL_SERVER_ERROR" });
   }

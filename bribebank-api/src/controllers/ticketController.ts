@@ -6,6 +6,7 @@ import { SseEvent } from "../types/sseEvents.js";
 import { addHistoryEvent } from "../services/historyService.js";
 import { addNotification } from "../services/notificationService.js";
 import { sendPushToUser } from "../services/pushService.js";
+import { announceGoalIfReached, changeTickets } from "../services/ticketLedger.js";
 
 /**
  * POST /users/:userId/tickets
@@ -43,15 +44,15 @@ export const giveTickets = async (req: Request, res: Response) => {
     assertParent(caller);
 
     // Update ticket balance
-    const updatedUser = await prisma.user.update({
-      where: { id: userId },
-      data: {
-        ticketBalance: {
-          increment: amount,
-        },
-      },
-      select: { id: true, ticketBalance: true, displayName: true },
+    const change = await changeTickets(prisma, {
+      userId,
+      familyId: targetUser.familyId,
+      amount,
+      reason: "GIFT",
+      refId: caller.id,
     });
+    const updatedUser = { ticketBalance: change.balanceAfter };
+    await announceGoalIfReached(change);
 
     // Add history event
     await addHistoryEvent({

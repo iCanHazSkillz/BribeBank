@@ -1,5 +1,9 @@
 package com.homeflixlab.bribebank.feature.parent
 
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
+import com.homeflixlab.bribebank.core.network.MediaUrls
+import coil3.compose.AsyncImage
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -136,7 +140,8 @@ fun ParentInboxScreen() {
                             if (task.denial != null) "2nd try" else null,
                         ).joinToString(" · "),
                         points = HomeFormat.points(task),
-                        photo = task.bounty?.requiresPhoto == true,
+                        photo = task.bounty?.requiresPhoto == true || task.photoUrl != null,
+                        photoUrl = task.photoUrl,
                         primary = "Approve",
                         secondary = "Send back",
                         onAction = { home.actions.message(COMING_REVIEW) },
@@ -178,6 +183,7 @@ private fun InboxCard(
     subtitle: String,
     points: String?,
     photo: Boolean,
+    photoUrl: String? = null,
     primary: String,
     secondary: String,
     onAction: () -> Unit,
@@ -198,11 +204,16 @@ private fun InboxCard(
                     .padding(top = 12.dp)
                     .fillMaxWidth()
                     .height(150.dp)
-                    .background(colors.surfaceHigh, MaterialTheme.shapes.medium)
+                    .clip(MaterialTheme.shapes.medium)
+                    .background(colors.surfaceHigh)
                     .clearAndSetSemantics { contentDescription = "Photo proof" },
                 contentAlignment = Alignment.Center,
             ) {
+                // The icon stays visible while the photo loads, and if there is none yet.
                 Icon(Icons.Rounded.Image, contentDescription = null, tint = colors.muted, modifier = Modifier.size(34.dp))
+                MediaUrls.model(photoUrl)?.let { model ->
+                    AsyncImage(model = model, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                }
             }
         }
         Row(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {

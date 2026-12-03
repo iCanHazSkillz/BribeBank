@@ -1,6 +1,16 @@
 package com.homeflixlab.bribebank.core.network
 
+import com.homeflixlab.bribebank.core.model.AppTheme
 import com.homeflixlab.bribebank.core.model.BountyStatus
+import com.homeflixlab.bribebank.core.model.Preferences
+import com.homeflixlab.bribebank.core.network.model.GoalResponseDto
+import com.homeflixlab.bribebank.core.network.model.HomeDto
+import com.homeflixlab.bribebank.core.network.model.InboxDto
+import com.homeflixlab.bribebank.core.network.model.MediaUploadDto
+import com.homeflixlab.bribebank.core.network.model.PreferencesDto
+import com.homeflixlab.bribebank.core.network.model.WeekDto
+import java.time.DayOfWeek
+import java.time.LocalDate
 import com.homeflixlab.bribebank.core.model.DenialReason
 import com.homeflixlab.bribebank.core.model.PrizeStatus
 import com.homeflixlab.bribebank.core.model.PrizeType
@@ -64,6 +74,68 @@ class FixtureMappingTest {
         val child = decode<MeResponse>("auth_me_child").toDomain()
         assertEquals(Role.CHILD, child.user.role)
         assertEquals("bg-teal-400", child.user.avatarColor)
+        // New accounts: role-default theme, win animations on, no goal.
+        assertNull(child.user.theme)
+        assertTrue(child.user.celebrations)
+        assertNull(child.user.goalStoreItemId)
+
+        // After setting preferences, an avatar and a goal (API 2.0).
+        val later = decode<MeResponse>("auth_me_child_v2").toDomain().user
+        assertEquals(AppTheme.MATCHA, later.theme)
+        assertFalse(later.celebrations)
+        assertNotNull(later.goalStoreItemId)
+        assertTrue(MediaUrls.isServerMedia(later.avatarUrl))
+    }
+
+    @Test fun `kid home`() {
+        val home = decode<HomeDto>("home_child").toDomain()
+        assertEquals("America/Edmonton", home.timezone)
+        assertEquals(50, home.today.earned)
+        assertEquals(22, home.today.spent)
+        assertEquals(LocalDate.parse("2026-12-03"), home.today.date)
+        val goal = home.goal!!
+        assertEquals("Headphones", goal.title)
+        assertEquals(120, goal.cost)
+        assertEquals(goal.cost - 28, goal.remaining)
+        assertTrue(home.tasks.isNotEmpty())
+        assertTrue(home.tasks.none { it.status == BountyStatus.VERIFIED })
+        assertEquals(BountyStatus.DENIED, home.tasks.first().status) // redos first
+        assertTrue(home.rewards.isNotEmpty())
+        assertEquals(RecurrenceCadence.WEEKLY, home.streaks.single().cadence)
+        assertTrue(home.kids.isEmpty())
+    }
+
+    @Test fun `parent home, inbox and week`() {
+        val home = decode<HomeDto>("home_parent").toDomain()
+        assertEquals(3, home.inboxCount)
+        val kid = home.kids.single()
+        assertEquals("Casey Child", kid.displayName)
+        assertEquals(3, kid.waitingCount)
+        assertTrue(MediaUrls.isServerMedia(kid.avatarUrl))
+        assertNull(home.goal)
+
+        val inbox = decode<InboxDto>("inbox").toDomain()
+        assertEquals(3, inbox.count)
+        val task = inbox.tasks.single()
+        assertEquals(BountyStatus.COMPLETED, task.status)
+        assertEquals(task.photoUrl + "?size=thumb", task.photoThumbUrl)
+        val store = inbox.claims.single { it.isStorePurchase }
+        assertEquals(20, store.ticketCost)
+        assertNull(inbox.claims.single { !it.isStorePurchase }.ticketCost)
+
+        val week = decode<WeekDto>("week").toDomain()
+        assertEquals(DayOfWeek.MONDAY, week.start.dayOfWeek)
+        assertEquals(7, week.days.size)
+        assertEquals(week.earned, week.days.sumOf { it.earned })
+        assertEquals(50, week.earned)
+    }
+
+    @Test fun `preferences, goal and media`() {
+        assertEquals(Preferences(AppTheme.MATCHA, celebrations = false), decode<PreferencesDto>("preferences").toDomain())
+        assertNotNull(decode<GoalResponseDto>("goal_set").goal)
+        val upload = decode<MediaUploadDto>("media_upload").toDomain()
+        assertTrue(MediaUrls.isServerMedia(upload.url))
+        assertEquals(upload.url + "?size=thumb", upload.thumbUrl)
     }
 
     @Test fun `family users`() {

@@ -48,6 +48,7 @@ Frontend mirror: `bribebank-frontend/types/sseEvents.ts`
   - `WHEEL_UPDATED`, `WHEEL_RESET`, `WHEEL_SPIN`
   - `CONVERSION_RATE_UPDATED`
   - `FAMILY_MEMBERS_UPDATED`, `FAMILY_SETTINGS_UPDATED`
+  - `GOAL_UPDATED` (a kid's savings goal was set or cleared)
 
 ### `TICKETS_GIVEN`
 - Trigger: parent grants tickets.
@@ -76,6 +77,15 @@ Frontend mirror: `bribebank-frontend/types/sseEvents.ts`
   - `itemId`
   - `assignmentId`
   - `newBalance`
+  - `timestamp`
+
+### `GOAL_REACHED`
+- Trigger: a ticket change takes a kid from below their goal item's cost to at or above it (also pushed to the kid).
+- Required fields:
+  - `type`: `GOAL_REACHED`
+  - `familyId`
+  - `userId`
+  - `storeItemId`
   - `timestamp`
 
 ## History Metadata Conventions (activity feed)

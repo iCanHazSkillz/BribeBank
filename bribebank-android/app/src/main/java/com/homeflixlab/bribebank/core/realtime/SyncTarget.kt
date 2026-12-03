@@ -15,6 +15,15 @@ enum class SyncTarget {
     WHEEL,
     HISTORY,
     NOTIFICATIONS,
+
+    /** `GET /me/home`: today's delta, goal, streaks (kid) or per-kid summaries (parent). */
+    HOME,
+
+    /** The kid's current week recap (`/users/:id/week`); no-op for parents. */
+    WEEK,
+
+    /** The parent's inbox (`/families/:id/inbox`); no-op for kids. */
+    INBOX,
     ;
 
     companion object {
@@ -24,7 +33,15 @@ enum class SyncTarget {
          * Which data an event invalidates. The web app reloads everything on every event; the
          * native app refreshes only what changed. Unknown events fall back to everything.
          */
-        fun forEvent(event: RealtimeEvent): Set<SyncTarget> = when (event) {
+        fun forEvent(event: RealtimeEvent): Set<SyncTarget> = withAggregates(slicesFor(event))
+
+        /** Slices that summarise others (home, week, inbox) go stale whenever their inputs do. */
+        private val AGGREGATE_INPUTS = setOf(PROFILE, MEMBERS, ASSIGNED_REWARDS, BOUNTY_ASSIGNMENTS, NOTIFICATIONS)
+
+        private fun withAggregates(targets: Set<SyncTarget>): Set<SyncTarget> =
+            if (targets.any { it in AGGREGATE_INPUTS }) targets + setOf(HOME, WEEK, INBOX) else targets
+
+        private fun slicesFor(event: RealtimeEvent): Set<SyncTarget> = when (event) {
             RealtimeEvent.Connected -> ALL // (re)connected: anything may have been missed
 
             is RealtimeEvent.ChildAction -> when (event.subtype) {
@@ -44,7 +61,10 @@ enum class SyncTarget {
 
             is RealtimeEvent.TicketsGiven -> setOf(PROFILE, MEMBERS, HISTORY, NOTIFICATIONS)
 
-            is RealtimeEvent.StoreItemChanged -> setOf(STORE_ITEMS)
+            // The goal card shows the item's title, price and picture.
+            is RealtimeEvent.StoreItemChanged -> setOf(STORE_ITEMS, HOME)
+
+            is RealtimeEvent.GoalReached -> setOf(HOME)
 
             // Deducts tickets and creates a pending reward for the child.
             is RealtimeEvent.StorePurchase -> setOf(PROFILE, MEMBERS, ASSIGNED_REWARDS, HISTORY, NOTIFICATIONS)
@@ -66,6 +86,7 @@ enum class SyncTarget {
             reason.startsWith("WHEEL_") || reason == "CONVERSION_RATE_UPDATED" -> setOf(WHEEL)
             reason == "FAMILY_SETTINGS_UPDATED" -> setOf(WHEEL, PROFILE)
             reason == "FAMILY_MEMBERS_UPDATED" -> setOf(MEMBERS, PROFILE)
+            reason == "GOAL_UPDATED" -> setOf(MEMBERS, PROFILE, HOME)
             else -> ALL
         }
     }

@@ -1,20 +1,20 @@
 {
   "segments": [
     {
-      "id": "cmx5jyk5h004n93836qnub08r",
-      "familyId": "cmx5jyisr001r93833fj9mv8i",
+      "id": "cmx809br8003a131vrcxf8jzv",
+      "familyId": "cmx809aln0009131vfo3jqkrb",
       "label": "Ice cream",
       "color": "#F59E0B",
       "prob": 0.3,
-      "createdAt": "2026-12-02T03:14:43.206Z"
+      "createdAt": "2026-12-03T20:26:31.748Z"
     },
     {
-      "id": "cmx5jyk5z004p9383e4bpqnyd",
-      "familyId": "cmx5jyisr001r93833fj9mv8i",
+      "id": "cmx809bro003c131vwvb0rtpp",
+      "familyId": "cmx809aln0009131vfo3jqkrb",
       "label": "Try again",
       "color": "#6B7280",
       "prob": 0.7,
-      "createdAt": "2026-12-02T03:14:43.223Z"
+      "createdAt": "2026-12-03T20:26:31.764Z"
     }
   ],
   "spinCost": 2

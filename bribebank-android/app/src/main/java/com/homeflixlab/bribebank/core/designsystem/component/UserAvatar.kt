@@ -27,9 +27,11 @@ import androidx.compose.ui.semantics.semantics
 import com.homeflixlab.bribebank.core.designsystem.theme.Accent
 import com.homeflixlab.bribebank.core.designsystem.theme.BribeBankTheme
 import com.homeflixlab.bribebank.core.designsystem.theme.DisplayFontFamily
+import com.homeflixlab.bribebank.core.network.MediaUrls
+import coil3.compose.AsyncImage
 
 /**
- * Round avatar: the user's photo (base64 data URL from the API) when set, otherwise their
+ * Round avatar: the user's photo (a `/media/` path from the API) when set, otherwise their
  * initial on [accent]. [ring] draws the v2 "gap + colored ring" around it.
  */
 @Composable
@@ -41,7 +43,9 @@ fun UserAvatar(
     size: Dp = 40.dp,
     ring: Color? = null,
 ) {
+    // Data URLs only appear in an offline snapshot saved by an older version.
     val bitmap = remember(avatarUrl) { avatarUrl?.let(::decodeDataUrl) }
+    val model = remember(avatarUrl) { MediaUrls.model(avatarUrl, thumb = true) }
     val ringModifier = if (ring != null) {
         Modifier
             .border(2.dp, ring, CircleShape)
@@ -58,6 +62,7 @@ fun UserAvatar(
                 modifier = Modifier.size(size).clip(CircleShape),
             )
         } else {
+            // The initial shows until the photo loads, and stays if it can't.
             Box(Modifier.size(size).background(accent.container, CircleShape), contentAlignment = Alignment.Center) {
                 Text(
                     text = name.trim().firstOrNull()?.uppercase() ?: "?",
@@ -66,6 +71,14 @@ fun UserAvatar(
                     fontWeight = FontWeight.ExtraBold,
                     fontSize = (size.value * 0.44f).sp,
                 )
+                if (model != null) {
+                    AsyncImage(
+                        model = model,
+                        contentDescription = name,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.size(size).clip(CircleShape),
+                    )
+                }
             }
         }
     }

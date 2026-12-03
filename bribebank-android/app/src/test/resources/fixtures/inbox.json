@@ -1,0 +1,111 @@
+{
+  "count": 3,
+  "tasks": [
+    {
+      "id": "cmx809bhv002g131vp14yrnk4",
+      "familyId": "cmx809aln0009131vfo3jqkrb",
+      "bountyId": "cmx809b8t001f131v1y1nfaoh",
+      "userId": "cmx809ayg000v131vljr3u3ye",
+      "assignedBy": "cmx809alr000b131vshrzxwy1",
+      "status": "COMPLETED",
+      "assignedAt": "2026-12-03T20:26:31.412Z",
+      "completedAt": "2026-12-03T20:26:32.079Z",
+      "denialReason": null,
+      "denialNotes": null,
+      "deniedAt": null,
+      "recurrenceSeriesId": null,
+      "occurrenceStartAt": null,
+      "streakCountAtClose": null,
+      "streakGenerationAtClose": null,
+      "deadlineStartedAt": "2026-12-03T20:26:31.443Z",
+      "deadlineExpiresAt": "2026-12-04T00:26:31.443Z",
+      "deadlineWarningNotified": false,
+      "photoUrl": "/media/7f65d5c1bd1304b16e66be718b9f0c4c",
+      "bounty": {
+        "id": "cmx809b8t001f131v1y1nfaoh",
+        "familyId": "cmx809aln0009131vfo3jqkrb",
+        "title": "Homework",
+        "emoji": "📚",
+        "rewardType": "CUSTOM",
+        "rewardValue": "$2",
+        "themeColor": null,
+        "rewardTemplateId": null,
+        "isFCFS": true,
+        "deadlineHours": 4,
+        "requiresPhoto": true,
+        "recurrenceEnabled": false,
+        "recurrenceCadence": null,
+        "recurrencePattern": null,
+        "recurrenceDayOfWeek": null,
+        "recurrenceDayOfMonth": null,
+        "recurrenceWeekOfMonth": null,
+        "recurrenceMonthOfYear": null,
+        "streakEnabled": false,
+        "createdAt": "2026-12-03T20:26:31.085Z"
+      },
+      "recurrenceSeries": null,
+      "user": {
+        "id": "cmx809ayg000v131vljr3u3ye",
+        "displayName": "Casey Child",
+        "role": "CHILD"
+      },
+      "assignerName": "Pat Parent",
+      "seriesActive": false,
+      "seriesPaused": false,
+      "seriesPausedAt": null,
+      "seriesAutoResumeSkipAt": null,
+      "currentStreak": 0,
+      "streakEnabled": false,
+      "isRecurring": false,
+      "nextOccurrenceAt": null,
+      "isCurrentOccurrence": false,
+      "photoThumbUrl": "/media/7f65d5c1bd1304b16e66be718b9f0c4c?size=thumb"
+    }
+  ],
+  "rewards": [
+    {
+      "id": "cmx809b460010131v5ylm2xwd",
+      "familyId": "cmx809aln0009131vfo3jqkrb",
+      "templateId": "cmx809b32000x131vl4yicaht",
+      "userId": "cmx809ayg000v131vljr3u3ye",
+      "assignedBy": "Pat Parent",
+      "status": "PENDING_APPROVAL",
+      "assignedAt": "2026-12-03T20:26:30.917Z",
+      "claimedAt": "2026-12-03T20:26:30.944Z",
+      "redeemedAt": null,
+      "title": "Pick dinner",
+      "emoji": "🍕",
+      "description": "Choose tonight's dinner",
+      "type": "FOOD",
+      "themeColor": "bg-amber-100 text-amber-800 border-amber-200",
+      "user": {
+        "id": "cmx809ayg000v131vljr3u3ye",
+        "displayName": "Casey Child"
+      },
+      "isStorePurchase": false,
+      "ticketCost": null
+    },
+    {
+      "id": "cmx809boi0032131v76my618k",
+      "familyId": "cmx809aln0009131vfo3jqkrb",
+      "templateId": null,
+      "userId": "cmx809ayg000v131vljr3u3ye",
+      "assignedBy": "store_system",
+      "status": "PENDING_APPROVAL",
+      "assignedAt": "2026-12-03T20:26:31.650Z",
+      "claimedAt": "2026-12-03T20:26:31.649Z",
+      "redeemedAt": null,
+      "title": "STORE: Lego set",
+      "emoji": "🛍️",
+      "description": "Bought from store. Link: https://example.com/lego",
+      "type": "PRIVILEGE",
+      "themeColor": "bg-teal-100 text-teal-800 border-teal-200",
+      "user": {
+        "id": "cmx809ayg000v131vljr3u3ye",
+        "displayName": "Casey Child"
+      },
+      "isStorePurchase": true,
+      "ticketCost": 20
+    }
+  ]
+}
