@@ -1,5 +1,16 @@
 package com.homeflixlab.bribebank.feature.home
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.ListItem
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import com.homeflixlab.bribebank.core.realtime.RealtimeStatus
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -58,34 +69,40 @@ import com.homeflixlab.bribebank.core.model.Family
 import com.homeflixlab.bribebank.core.model.Role
 import com.homeflixlab.bribebank.core.model.User
 
-/** A bottom-navigation destination; [milestone] marks tabs whose content lands later. */
-private data class HomeTab(val label: String, val icon: ImageVector, val title: String, val milestone: String)
+enum class HomeTabId { ASSIGN, MANAGE, CREATE, STORE, FAMILY, REWARDS, TASKS, CHILD_STORE, HISTORY }
+
+/** A bottom-navigation destination; [milestone] marks when its full screen lands. */
+private data class HomeTab(val id: HomeTabId, val label: String, val icon: ImageVector, val title: String, val milestone: String)
 
 /** Mirrors the web AdminView tabs. */
 private val parentTabs = listOf(
-    HomeTab("Assign", Icons.AutoMirrored.Filled.Send, "Assign rewards & tasks", "M6"),
-    HomeTab("Manage", Icons.Filled.CheckCircle, "Activity & approvals", "M6"),
-    HomeTab("Create", Icons.Filled.AddCircle, "Create templates", "M7"),
-    HomeTab("Store", Icons.Filled.ShoppingBag, "Store & wheel", "M7"),
-    HomeTab("Family", Icons.Filled.FamilyRestroom, "Family & settings", "M8"),
+    HomeTab(HomeTabId.ASSIGN, "Assign", Icons.AutoMirrored.Filled.Send, "Assign rewards & tasks", "M6"),
+    HomeTab(HomeTabId.MANAGE, "Manage", Icons.Filled.CheckCircle, "Activity & approvals", "M6"),
+    HomeTab(HomeTabId.CREATE, "Create", Icons.Filled.AddCircle, "Create templates", "M7"),
+    HomeTab(HomeTabId.STORE, "Store", Icons.Filled.ShoppingBag, "Store & wheel", "M7"),
+    HomeTab(HomeTabId.FAMILY, "Family", Icons.Filled.FamilyRestroom, "Family & settings", "M8"),
 )
 
 /** Mirrors the web WalletView tabs. */
 private val childTabs = listOf(
-    HomeTab("Rewards", Icons.Filled.Wallet, "My rewards", "M4"),
-    HomeTab("Tasks", Icons.Filled.TaskAlt, "My tasks", "M4"),
-    HomeTab("Store", Icons.Filled.ShoppingBag, "Store & prizes", "M5"),
-    HomeTab("History", Icons.Filled.History, "History", "M4"),
+    HomeTab(HomeTabId.REWARDS, "Rewards", Icons.Filled.Wallet, "My rewards", "M4"),
+    HomeTab(HomeTabId.TASKS, "Tasks", Icons.Filled.TaskAlt, "My tasks", "M4"),
+    HomeTab(HomeTabId.CHILD_STORE, "Store", Icons.Filled.ShoppingBag, "Store & prizes", "M5"),
+    HomeTab(HomeTabId.HISTORY, "History", Icons.Filled.History, "History", "M4"),
 )
 
 @Composable
 fun HomeRoute(onOpenSettings: () -> Unit, viewModel: HomeViewModel = hiltViewModel()) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val previews by viewModel.previews.collectAsStateWithLifecycle()
     val currentUser = uiState.currentUser ?: return
     HomeShell(
         currentUser = currentUser,
         offline = uiState.offline,
         needsLocalNetworkPermission = uiState.needsLocalNetworkPermission,
+        realtime = uiState.realtime,
+        refreshing = uiState.refreshing,
+        previews = previews,
         onRetry = viewModel::refresh,
         onOpenSettings = onOpenSettings,
         onLogout = viewModel::logout,
@@ -101,6 +118,9 @@ fun HomeShell(
     onOpenSettings: () -> Unit,
     onLogout: () -> Unit,
     needsLocalNetworkPermission: Boolean = false,
+    realtime: RealtimeStatus = RealtimeStatus.DISCONNECTED,
+    refreshing: Boolean = false,
+    previews: Map<HomeTabId, List<PreviewRow>> = emptyMap(),
 ) {
     val user = currentUser.user
     val tabs = if (user.isParent) parentTabs else childTabs
@@ -115,7 +135,10 @@ fun HomeShell(
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         UserAvatar(user.displayName, user.avatarColor, user.avatarUrl, size = 36.dp)
                         Column {
-                            Text(user.displayName, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Text(user.displayName, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                LiveDot(realtime)
+                            }
                             currentUser.family?.name?.let {
                                 Text(it, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
@@ -161,7 +184,10 @@ fun HomeShell(
                     LocalNetworkPermissionCard(onGranted = onRetry, modifier = Modifier.padding(12.dp))
                 offline -> OfflineBanner(onRetry)
             }
-            PlaceholderTab(tabs[selected.coerceIn(tabs.indices)])
+            val tab = tabs[selected.coerceIn(tabs.indices)]
+            PullToRefreshBox(isRefreshing = refreshing, onRefresh = onRetry, modifier = Modifier.fillMaxSize()) {
+                TabPreview(tab, previews[tab.id].orEmpty())
+            }
         }
     }
 
@@ -206,21 +232,60 @@ private fun OfflineBanner(onRetry: () -> Unit) {
     }
 }
 
+/** Green = live updates, amber = connecting, grey = not connected. */
 @Composable
-private fun PlaceholderTab(tab: HomeTab) {
-    Column(
-        Modifier.fillMaxSize().padding(32.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center,
-    ) {
-        Icon(tab.icon, contentDescription = null, modifier = Modifier.size(56.dp), tint = MaterialTheme.colorScheme.primary)
-        Text(tab.title, style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(top = 16.dp))
-        Text(
-            "Coming in milestone ${tab.milestone}.",
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            textAlign = TextAlign.Center,
-        )
+private fun LiveDot(status: RealtimeStatus) {
+    val (color, label) = when (status) {
+        RealtimeStatus.CONNECTED -> BribeBankTheme.extendedColors.success to "Live updates on"
+        RealtimeStatus.CONNECTING -> BribeBankTheme.extendedColors.warning to "Connecting for live updates"
+        RealtimeStatus.DISCONNECTED -> MaterialTheme.colorScheme.outline to "Live updates off"
+    }
+    Box(
+        Modifier
+            .size(8.dp)
+            .background(color, CircleShape)
+            .semantics { contentDescription = label },
+    )
+}
+
+/**
+ * Interim content: the tab's live data as a simple list, so realtime sync is visible before the
+ * real screens land (M4–M8).
+ */
+@Composable
+private fun TabPreview(tab: HomeTab, rows: List<PreviewRow>) {
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 16.dp)) {
+        item {
+            Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Icon(tab.icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                    Text(tab.title, style = MaterialTheme.typography.titleLarge)
+                }
+                Text(
+                    "Preview of live data. Full screen coming in milestone ${tab.milestone}.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+        if (rows.isEmpty()) {
+            item {
+                Text(
+                    "Nothing here yet.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth().padding(32.dp),
+                )
+            }
+        }
+        items(rows) { row ->
+            ListItem(
+                leadingContent = { Text(row.leading, style = MaterialTheme.typography.titleLarge) },
+                headlineContent = { Text(row.title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                supportingContent = row.subtitle?.let { { Text(it, maxLines = 1, overflow = TextOverflow.Ellipsis) } },
+            )
+        }
     }
 }
 

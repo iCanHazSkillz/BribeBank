@@ -68,6 +68,8 @@ object NetworkModule {
                     HttpLoggingInterceptor().apply {
                         level = HttpLoggingInterceptor.Level.BASIC
                         redactHeader("Authorization")
+                        // The realtime stream (GET /events?token=...) carries the JWT in the URL.
+                        redactQueryParams("token")
                     },
                 )
             }

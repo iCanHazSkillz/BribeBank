@@ -1,12 +1,20 @@
+@file:UseSerializers(InstantSerializer::class)
+
 package com.homeflixlab.bribebank.core.model
 
+import com.homeflixlab.bribebank.core.network.InstantSerializer
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.UseSerializers
 import java.time.Instant
 
 /** What completing a task (or reaching a streak milestone) earns. */
+@Serializable
 enum class RewardKind { CUSTOM, TICKETS }
 
+@Serializable
 enum class BountyStatus { OFFERED, IN_PROGRESS, COMPLETED, VERIFIED, DENIED, UNKNOWN }
 
+@Serializable
 enum class DenialReason {
     NOT_COMPLETED_ADEQUATELY,
     TOO_OLD_NO_LONGER_REQUIRED,
@@ -17,11 +25,14 @@ enum class DenialReason {
     UNKNOWN,
 }
 
+@Serializable
 enum class RecurrenceCadence { DAILY, WEEKLY, MONTHLY, YEARLY }
 
+@Serializable
 enum class RecurrencePattern { DAY_OF_WEEK, DAY_OF_MONTH }
 
 /** Recurring schedule of a task template. Field meaning follows the API (see BountyDto). */
+@Serializable
 data class Recurrence(
     val cadence: RecurrenceCadence,
     val pattern: RecurrencePattern?,
@@ -34,6 +45,7 @@ data class Recurrence(
     val monthOfYear: Int?,
 )
 
+@Serializable
 data class StreakMilestone(
     val id: String?,
     val threshold: Int,
@@ -41,6 +53,7 @@ data class StreakMilestone(
     val rewardValue: String,
 )
 
+@Serializable
 data class BountyTemplate(
     val id: String,
     val familyId: String,
@@ -65,6 +78,7 @@ data class BountyTemplate(
 }
 
 /** Input for creating/updating a task template. Recurring tasks cannot have a deadline (server rule). */
+@Serializable
 data class BountyTemplateDraft(
     val title: String,
     val emoji: String,
@@ -94,9 +108,11 @@ data class BountyTemplateDraft(
     }
 }
 
+@Serializable
 data class Denial(val reason: DenialReason, val notes: String?, val deniedAt: Instant?)
 
 /** Recurring-series state attached to an assignment. */
+@Serializable
 data class SeriesInfo(
     val id: String,
     val active: Boolean,
@@ -109,6 +125,7 @@ data class SeriesInfo(
     val isCurrentOccurrence: Boolean,
 )
 
+@Serializable
 data class BountyAssignment(
     val id: String,
     val familyId: String,

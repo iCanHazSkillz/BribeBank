@@ -1,5 +1,8 @@
 package com.homeflixlab.bribebank.core.model
 
+import kotlinx.serialization.Serializable
+
+@Serializable
 data class StoreItem(
     val id: String,
     val familyId: String,
@@ -10,6 +13,7 @@ data class StoreItem(
     val description: String?,
 )
 
+@Serializable
 data class StoreItemDraft(
     val title: String,
     val cost: Int,
@@ -18,8 +22,10 @@ data class StoreItemDraft(
     val description: String?,
 )
 
+@Serializable
 data class PurchaseResult(val newBalance: Int, val assignmentId: String?)
 
+@Serializable
 data class WheelSegment(
     val id: String,
     val label: String,
@@ -29,10 +35,13 @@ data class WheelSegment(
     val probability: Double,
 )
 
+@Serializable
 data class WheelSegmentDraft(val label: String, val color: String, val probability: Double)
 
+@Serializable
 enum class TimezoneSource { FAMILY, CONTAINER_DEFAULT, UNKNOWN }
 
+@Serializable
 data class WheelConfig(
     val spinCost: Int,
     /** Tickets per $1. */
@@ -41,6 +50,7 @@ data class WheelConfig(
     val timezoneSource: TimezoneSource,
 )
 
+@Serializable
 data class SpinResult(
     val won: Boolean,
     val prize: String,

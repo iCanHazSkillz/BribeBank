@@ -90,7 +90,16 @@ Original M2 scope:
 - Secure token storage, `/auth/me` bootstrap, and routing by role (parent → Admin shell, child → Wallet shell).
 - Logout and stale-session handling.
 
-**M3 — Data layer + realtime**
+**M3 — Data layer + realtime** ✅ *(done 2026-12-02)*
+- *Done:* `RealtimeClient` (okhttp-sse on `GET /events`): exponential backoff with jitter (1s→30s); stops and signs out on 401 / `SESSION_STALE`; 60s read timeout against the server's 25s keep-alive; token redacted from debug HTTP logs.
+- *Done:* tolerant `RealtimeEvent` parser (the server emits more types than `sseEvents.ts` declares; unknown → full refresh) and `SyncTarget.forEvent()`, which refreshes only what each event invalidates (the web reloads everything).
+- *Done:* `FamilyDataRepository`: one StateFlow `Slice` per data set (members, reward/task templates and assignments, store, wheel+settings, history, notifications), keeping cached data on errors; history scoped by role; 7-day notification window as on web; `mutate()` for M4+.
+- *Done:* `FamilySync`: connected only while signed in **and** in the foreground; full refresh on becoming visible and on every reconnect; event bursts batched (300 ms).
+- *Done:* encrypted offline snapshot (no-backup storage, photo proofs excluded) instead of Room: same offline-start benefit with far less code. Deleted on sign-out.
+- *Done:* live-status dot in the top bar, pull-to-refresh, and interim data previews in the tabs (replaced by the real screens in M4–M8).
+- *Done:* 102 unit tests, plus opt-in live tests (contract + realtime) against the Docker API.
+
+Original M3 scope:
 - Repositories with in-memory and Room-backed `StateFlow`s.
 - Lifecycle-aware SSE client with backoff and reconnect.
 - Map events to targeted refreshes, mirroring `bribebank-api/src/types/sseEvents.ts`: `WALLET_UPDATE` reasons, `TEMPLATE_UPDATE`, `TICKETS_GIVEN`, store events, `CHILD_ACTION`.

@@ -1,11 +1,19 @@
+@file:UseSerializers(InstantSerializer::class)
+
 package com.homeflixlab.bribebank.core.model
 
+import com.homeflixlab.bribebank.core.network.InstantSerializer
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.UseSerializers
 import java.time.Instant
 
+@Serializable
 enum class PrizeType { FOOD, ACTIVITY, PRIVILEGE, UNKNOWN }
 
+@Serializable
 enum class PrizeStatus { AVAILABLE, PENDING_APPROVAL, REDEEMED, UNKNOWN }
 
+@Serializable
 data class RewardTemplate(
     val id: String,
     val familyId: String,
@@ -18,6 +26,7 @@ data class RewardTemplate(
 )
 
 /** Input for creating/updating a reward template. */
+@Serializable
 data class RewardTemplateDraft(
     val title: String,
     val emoji: String,
@@ -27,6 +36,7 @@ data class RewardTemplateDraft(
 )
 
 /** A reward card in a child's wallet (snapshot of the template at assignment time). */
+@Serializable
 data class AssignedReward(
     val id: String,
     val familyId: String,
