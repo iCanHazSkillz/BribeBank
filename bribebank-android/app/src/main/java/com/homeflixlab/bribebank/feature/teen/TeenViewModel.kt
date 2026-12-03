@@ -226,6 +226,7 @@ class TeenViewModel @Inject constructor(
                 "SERIES_PAUSED" -> "this one's paused for now"
                 "PHOTO_REQUIRED" -> "this one needs a photo"
                 "INVALID_STATUS" -> "that already changed. here's the latest"
+                "TASK_TAKEN" -> "too slow. someone else grabbed it"
                 "NOT_FOUND" -> "that's gone. someone else may have grabbed it"
                 "INSUFFICIENT_TICKETS" -> "not enough tickets yet"
                 "INVALID_IMAGE" -> "that photo didn't work. try another one"

@@ -1324,7 +1324,33 @@ export const acceptAssignedBounty = async (req: Request, res: Response) => {
     let fcfsLoserUserIds: string[] = [];
 
     const updated = await prisma.$transaction(async (tx) => {
-      // If FCFS, preload the other OFFERED assignments so we can notify losers
+      // First-come-first-served: kids tapping "grab it" at the same moment queue up on the
+      // template row, so exactly one wins and nobody deadlocks.
+      if (bounty.isFCFS) {
+        await tx.$queryRaw`SELECT id FROM "Bounty" WHERE id = ${bounty.id} FOR UPDATE`;
+      }
+
+      // Claim this offer only if it is still on offer (it may have just been taken).
+      const now = new Date();
+      const deadlineExpiresAt = bounty.deadlineHours
+        ? new Date(now.getTime() + bounty.deadlineHours * 3600000)
+        : undefined;
+      const claimed = await tx.bountyAssignment.updateMany({
+        where: { id, status: BountyStatus.OFFERED },
+        data: {
+          status: BountyStatus.IN_PROGRESS,
+          deadlineStartedAt: bounty.deadlineHours ? now : undefined,
+          deadlineExpiresAt,
+        },
+      });
+      if (claimed.count === 0) {
+        const still = await tx.bountyAssignment.findUnique({ where: { id }, select: { id: true } });
+        throw still
+          ? { status: 400, error: "INVALID_STATUS" as const }
+          : { status: 409, error: "TASK_TAKEN" as const };
+      }
+
+      // If FCFS, the other kids' offers go away (and they're told who got it).
       if (bounty.isFCFS) {
         const others = await tx.bountyAssignment.findMany({
           where: {
@@ -1370,26 +1396,12 @@ export const acceptAssignedBounty = async (req: Request, res: Response) => {
           }
 
           await tx.bountyAssignment.deleteMany({
-            where: { id: { in: others.map((o) => o.id) } },
+            where: { id: { in: others.map((o) => o.id) }, status: BountyStatus.OFFERED },
           });
         }
       }
 
-      // Calculate deadline expiration if bounty has a deadline
-      const now = new Date();
-      let deadlineExpiresAt: Date | undefined;
-      if (bounty.deadlineHours) {
-        deadlineExpiresAt = new Date(now.getTime() + bounty.deadlineHours * 3600000);
-      }
-
-      const updatedAssignment = await tx.bountyAssignment.update({
-        where: { id },
-        data: { 
-          status: BountyStatus.IN_PROGRESS,
-          deadlineStartedAt: bounty.deadlineHours ? now : undefined,
-          deadlineExpiresAt: deadlineExpiresAt,
-        },
-      });
+      const updatedAssignment = await tx.bountyAssignment.findUniqueOrThrow({ where: { id } });
 
       await addHistoryEvent(
         {

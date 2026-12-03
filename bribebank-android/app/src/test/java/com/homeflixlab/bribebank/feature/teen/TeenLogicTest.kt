@@ -37,6 +37,7 @@ class TeenLogicTest {
     @Test fun `errors read like the rest of the app`() {
         assertEquals("this one's paused for now", TeenViewModel.errorText(ApiError.Http(409, "SERIES_PAUSED")))
         assertEquals("that's gone. someone else may have grabbed it", TeenViewModel.errorText(ApiError.Http(404, "NOT_FOUND")))
+        assertEquals("too slow. someone else grabbed it", TeenViewModel.errorText(ApiError.Http(409, "TASK_TAKEN")))
         assertEquals("you're offline. try again when you're back", TeenViewModel.errorText(ApiError.Network(IOException())))
         assertEquals("something went wrong. try again", TeenViewModel.errorText(ApiError.Http(500, null)))
     }
