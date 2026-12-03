@@ -438,10 +438,7 @@ fun ShopScreen() {
         WheelSpinDialog(
             spin = spin,
             balance = me.ticketBalance,
-            onSpinAgain = {
-                teen.closeSpin()
-                data.wheel?.let(teen::spin)
-            },
+            onSpinAgain = { data.wheel?.let(teen::spin) },
             onClose = teen::closeSpin,
         )
     }

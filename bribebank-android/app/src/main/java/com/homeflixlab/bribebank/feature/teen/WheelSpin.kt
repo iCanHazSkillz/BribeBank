@@ -47,6 +47,9 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.homeflixlab.bribebank.core.designsystem.component.BrandButton
 import com.homeflixlab.bribebank.core.designsystem.component.BrandButtonStyle
+import com.homeflixlab.bribebank.core.designsystem.component.TicketChip
+import androidx.compose.foundation.layout.offset
+import androidx.compose.ui.draw.alpha
 import com.homeflixlab.bribebank.core.designsystem.component.rememberBrandHaptics
 import com.homeflixlab.bribebank.core.designsystem.theme.Accent
 import com.homeflixlab.bribebank.core.designsystem.theme.BrandTextStyles
@@ -83,6 +86,14 @@ fun WheelSpinDialog(
     val result = spin.result
     val done = result != null && !rotation.isRunning
 
+    // Each spin: a tick, and the "−cost" floats up from the ticket chip.
+    val pop = remember { Animatable(1f) }
+    LaunchedEffect(spin.spins) {
+        haptics.tick()
+        pop.snapTo(0f)
+        if (!reduceMotion) pop.animateTo(1f, tween(1100)) else pop.snapTo(1f)
+    }
+
     LaunchedEffect(result) {
         if (result == null) {
             // Free spin while waiting for the server (a few hundred ms).
@@ -106,7 +117,29 @@ fun WheelSpinDialog(
                 .padding(20.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Text("PRIZE WHEEL", style = BrandTextStyles.overline, color = colors.streak.content, modifier = Modifier.padding(top = 12.dp))
+            Box(Modifier.fillMaxWidth().padding(top = 4.dp)) {
+                Text(
+                    "PRIZE WHEEL",
+                    style = BrandTextStyles.overline,
+                    color = colors.streak.content,
+                    modifier = Modifier.align(Alignment.CenterStart),
+                )
+                Box(Modifier.align(Alignment.CenterEnd)) {
+                    TicketChip(spin.balance, accent = Accent(colors.streak.content, colors.streak.container))
+                    if (pop.value < 1f) {
+                        Text(
+                            "\u2212${spin.cost}",
+                            style = BrandTextStyles.points,
+                            color = colors.streak.content,
+                            modifier = Modifier
+                                .align(Alignment.BottomCenter)
+                                .offset(y = (28 - 36 * pop.value).dp)
+                                .alpha(1f - pop.value)
+                                .clearAndSetSemantics { },
+                        )
+                    }
+                }
+            }
             Spacer(Modifier.weight(1f))
             Wheel(
                 segments = spin.segments,

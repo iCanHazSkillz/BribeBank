@@ -63,8 +63,17 @@ data class TeenUiState(
     val deleting: Boolean = false,
 )
 
-/** The wheel as it was when the spin started, and the server's result once it arrives. */
-data class SpinUi(val segments: List<WheelSegment>, val cost: Int, val result: SpinResult? = null)
+/**
+ * The wheel while it's up. [balance] drops by [cost] the moment a spin starts (then takes the
+ * server's figure), and [spins] counts spins in this session so the "−cost" pop replays.
+ */
+data class SpinUi(
+    val segments: List<WheelSegment>,
+    val cost: Int,
+    val balance: Int,
+    val spins: Int = 1,
+    val result: SpinResult? = null,
+)
 
 /**
  * Kid actions: start/grab, done (with photo proof), use and cancel rewards, and the win moment.
@@ -202,17 +211,33 @@ class TeenViewModel @Inject constructor(
         result
     }
 
-    /** Starts a spin: the wheel turns right away and lands where the server says. */
+    /**
+     * Starts a spin: the wheel turns right away and lands where the server says. "Spin again"
+     * calls this with the wheel already up, which restarts it in place (no close and reopen).
+     */
     fun spin(wheel: WheelState) {
-        if (_ui.value.spin != null) return
+        val open = _ui.value.spin
+        if (open != null && open.result == null) return // already spinning
         viewModelScope.launch {
             val user = me.first() ?: return@launch
-            _ui.update { it.copy(spin = SpinUi(wheel.segments, wheel.config.spinCost)) }
+            val cost = wheel.config.spinCost
+            _ui.update {
+                val before = it.spin?.result?.newBalance ?: user.ticketBalance
+                it.copy(
+                    spin = SpinUi(
+                        segments = it.spin?.segments ?: wheel.segments,
+                        cost = cost,
+                        balance = before - cost,
+                        spins = (it.spin?.spins ?: 0) + 1,
+                    ),
+                )
+            }
             when (val result = economy.spin(user.familyId, user.id)) {
                 is ApiResult.Success -> {
-                    _ui.update { it.copy(spin = it.spin?.copy(result = result.data)) }
-                    // The spend is not a win: move the baseline so the win moment stays quiet.
-                    seenBalances.setSeenBalance(user.id, result.data.newBalance)
+                    _ui.update { it.copy(spin = it.spin?.copy(result = result.data, balance = result.data.newBalance)) }
+                    // Leave the win baseline alone: setting it here, before the profile refreshes,
+                    // made the old (higher) balance look like a +cost win for a moment. A lower
+                    // balance moves the baseline down by itself (see init).
                 }
                 is ApiResult.Failure -> {
                     _ui.update { it.copy(spin = null) }
