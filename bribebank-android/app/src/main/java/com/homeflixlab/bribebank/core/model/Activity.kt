@@ -1,7 +1,13 @@
+@file:UseSerializers(InstantSerializer::class)
+
 package com.homeflixlab.bribebank.core.model
 
+import com.homeflixlab.bribebank.core.network.InstantSerializer
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.UseSerializers
 import java.time.Instant
 
+@Serializable
 data class HistoryEvent(
     val id: String,
     val familyId: String,
@@ -16,6 +22,7 @@ data class HistoryEvent(
     val timestamp: Instant,
 )
 
+@Serializable
 data class AppNotification(
     val id: String,
     val userId: String,
@@ -24,4 +31,5 @@ data class AppNotification(
     val timestamp: Instant,
 )
 
+@Serializable
 data class TemplateImportResult(val imported: Int, val errors: List<String>, val message: String?)
