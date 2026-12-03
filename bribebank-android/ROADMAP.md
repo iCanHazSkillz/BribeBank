@@ -5,42 +5,73 @@ BribeBank today is a self-hosted family rewards app:
 - **`bribebank-api`**: Node/Express/TypeScript + Prisma/Postgres, JWT auth with `sessionVersion`, SSE (`GET /events?token=`), Web Push (VAPID), WebAuthn passkeys, and server-side monitors for deadlines and recurrence.
 - **`bribebank-frontend`**: a React 19 PWA of about 15k lines. Most of it is in 3 files: `AdminView.tsx` (6.1k lines), `WalletView.tsx` (3.0k) and `storageService.ts` (2.8k, the API client and model mapping). It ships to Android today as a TWA (`com.homeflixlab.bribebank.twa`).
 
-Goal: build a native Kotlin/Compose Android client, step by step, in `bribebank-android/` of this repo (AGP 9.5.3, Kotlin 2.4.21, Compose BOM 2026.02, compileSdk/targetSdk 37, minSdk 35). It ships as **BribeBank 2.0**.
+Goal: build a native Kotlin/Compose Android client, step by step, in `bribebank-android/` of this repo (AGP 9.5.3, Kotlin 2.4.21, Compose BOM 2026.02, compileSdk/targetSdk 37, minSdk 35). It ships as **BribeBank 2.0**. It is a **mobile-first product**, not a port of the web UI. Most kid users are teenage girls on their own phones, so the kid side has to be engaging without being childish.
 
 **Repo & release workflow**
-- Development happens on the `dev` branch. Each milestone gets its own branch (`android/m1-api-client`, …), merged into `dev` through a PR so CI runs.
+- Development happens on the `dev` branch. Each milestone gets its own branch (`android/m4-design-system`, …), merged into `dev` through a squash-merged PR so CI runs.
 - `master` stays the deployable 1.x line. Hotfixes land on `master`, then `master` is merged into `dev`.
-- v2.0.0 release (after M12): PR `dev` → `master`, tag `v2.0.0`, and a GitHub Release with the signed APK/AAB.
+- v2.0.0 release (after M12): PR `dev` → `master`, tag `v2.0.0`, and a GitHub Release with the signed APK/AAB. The API 2.0 server and the app ship together.
 
 **Decisions made**
-- Keep the existing Node API (option 1). It only gets small, additive changes.
-- The web frontend (`bribebank-frontend`) is **kept permanently**: 2.0 ships two clients on one API. Every API change must stay backward compatible with the web app (e.g. FCM is added *alongside* web-push).
-- Push uses FCM, added to the API.
+- Keep the existing Node/Express/Prisma API and extend it.
+- **The web app is dropped** (decided 2026-12-02, after M3). Android becomes the only client:
+  - The API can change in breaking ways when that serves the app (M5).
+  - `bribebank-frontend`, web-push/VAPID and the TWA are removed at 2.0 (M12).
+  - *(This replaces the earlier "keep the web app permanently" decision.)*
+- **Mobile-first redesign** (decided 2026-12-03). The approved v2 "Bold" direction is on the design canvas: https://claude.ai/artifact/J1EbGCGAeqD3bBbzC6eJeZ (page "v2 · Bold"). Screens in M4–M10 follow it. The v1 "clean/neutral" mockups were rejected as sterile.
+- Each kid has their own phone, so there is no shared-device profile switching. Personal wallet, push and widgets come first.
+- Push uses FCM, with notifications you can act on directly (M10).
 - Keep **minSdk 35**. The S21 FE launched on Android 12 but is eligible for Android 15/16 (One UI 7+). Check Settings → About on the family's device first. If it is stuck below 15, drop minSdk to 34.
-- Application ID / namespace: **`com.homeflixlab.bribebank`**. It installs alongside the TWA during the transition.
+- Application ID / namespace: **`com.homeflixlab.bribebank`**.
 
-## Answer: native-feature limitations of keeping the Node API
+## Design direction (v2 "Bold")
+- **Kid side** ("teen"): dark **Midnight** theme by default.
+  - Color blocks of lime `#D7FA5A`, lilac `#C4B0FF`, coral `#FF7B6E` and pink `#FFA3D7` on ink `#131018`.
+  - Big numbers in **Bricolage Grotesque**; body text in **Inter**. Both fonts are bundled, not downloaded.
+  - Floating pill bottom bar: Today · Shop · Activity · Me.
+  - Casual, slightly playful copy ("Don't fumble it"), a few tilted badges, and no emoji or cartoon art.
+- **Parent side**: the same brand in the calmer, light **Sorbet** theme (cream `#FBF1EA`, ink `#1C1820`, coral actions). Bottom bar: Inbox · Kids · Library, with family settings behind the profile picture. Each kid has their own color across the parent screens.
+- **Themes**: Midnight, Sorbet, Matcha and Cloud, chosen per user under Me → "pick your vibe". Material dynamic color is dropped: the brand identity matters more than the wallpaper.
+- **What makes it engaging**:
+  - a savings goal (heart a store item; progress bar on Today)
+  - the "win moment": a full-screen "+10", with an "unlock" when a goal becomes affordable; can be turned off
+  - streaks shown as progress toward a bonus
+  - a weekly recap ("your week +42")
+  - widgets and notifications in the same style
+- **Motion & haptics** on wins, approvals and swipes, following the system "remove animations" setting. Every color pair passes WCAG AA (4.5:1 for text).
+
+## Native features and the API
 There are no hard blockers. Mobile clients aren't subject to CORS, and recurrence and deadline logic already runs on the server, so the app needs no on-device scheduling. These items need work:
 
 | Native feature | Constraint | Fix |
 |---|---|---|
-| Push when app closed | The API only does Web Push | Add an FCM token table, endpoints, and a firebase-admin send path in `pushService.ts` (M9) |
-| Passkeys (Credential Manager) | The API verifies only the web origin | Accept the `android:apk-key-hash:<sha256>` origin in `quickLoginController.ts`, and add the `get_login_creds` relation to `assetlinks.json`. Needs a public HTTPS domain (M10) |
-| Realtime in background | Android won't keep SSE open while the app is in the background | SSE runs in the foreground only (lifecycle-aware); FCM covers the background |
-| Offline use | The API has no delta-sync endpoints | Room as a read cache: last-known state is viewable offline, and writes need the network |
-| Photos and avatars | Stored as base64 `TEXT`, with size and processing rules in `lib/imageProcessor.ts` | Compress on device to match. A multipart upload endpoint is optional later |
-| Biometric quick login | The web app keeps a PIN-encrypted device token (PBKDF2 + AES-GCM in `storageService.ts`) | Wrap the same server device token with a Keystore key gated by BiometricPrompt. The API needs no change |
-| LAN self-hosting over HTTP | Android blocks cleartext traffic | Make the server URL configurable in-app, and add a debug-only network security config |
+| Push when app closed | The API only does Web Push | FCM token table, endpoints and firebase-admin sends, with action buttons in the payload (M5 API, M10 app) |
+| Actionable notifications | Approve/Done from the notification shade | Notification actions call the API through a `BroadcastReceiver` + WorkManager, with no UI (M10) |
+| Passkeys (Credential Manager) | The API verifies only the web origin | Accept the `android:apk-key-hash:<sha256>` origin and publish `assetlinks.json`. Needs a public HTTPS domain (M11) |
+| Realtime in background | Android won't keep SSE open while the app is in the background | SSE in the foreground only (done in M3); FCM covers the background |
+| Offline use | No delta-sync endpoints | Encrypted family snapshot (done in M3); writes need the network |
+| Photos and avatars | Stored as base64 `TEXT` in Postgres | Multipart upload to server disk, served by URL; existing rows migrated (M5) |
+| Biometric quick login | The web keeps a PIN-encrypted device token | Wrap the server device token with a Keystore key gated by BiometricPrompt (M11) |
+| LAN self-hosting over HTTP | Android blocks cleartext traffic and, on 17+, LAN access | Configurable server URL, debug cleartext, `ACCESS_LOCAL_NETWORK` flow (done in M0/M2) |
 
 ## Target architecture
-- **UI**: Jetpack Compose + Material 3 (light/dark plus brand palette; optional dynamic color), Navigation 3, adaptive layouts.
+- **UI**: Jetpack Compose + Material 3 components re-themed with the BribeBank design system (`core/designsystem`): four themes, brand type scale, shapes and components. Navigation 3, edge-to-edge, predictive back.
 - **State**: MVVM with ViewModels exposing `StateFlow`; Kotlin coroutines and Flow.
 - **DI**: Hilt.
 - **Network**: Retrofit + OkHttp + kotlinx.serialization. `okhttp-sse` for `/events`. An auth interceptor attaches the bearer token. On 401 `SESSION_STALE`, the app forces a logout.
-- **Persistence**: DataStore (prefs, server URL, theme). Keystore/Tink-encrypted token storage. Room as a read cache.
-- **Platform**: Firebase Messaging, Credential Manager (passkeys), BiometricPrompt, Photo Picker + camera `TakePicture`, androidx `emojipicker`, Storage Access Framework for template import/export, Glance widget.
-- **Modules**: start with a single `:app` module, organized by feature (`core/{model,network,data,designsystem}`, `feature/{auth,wallet,store,wheel,admin/*,settings}`). Split into Gradle modules only if build times grow.
-- **Testing**: JUnit, Turbine, MockWebServer (fixtures captured from the real API), Compose UI tests.
+- **Persistence**: DataStore (prefs, server URL, theme). Keystore-encrypted session and family snapshot (M2/M3); no Room.
+- **Platform**:
+  - Firebase Messaging with notification actions
+  - Glance widgets
+  - CameraX or `TakePicture` + Photo Picker for photo proof
+  - Credential Manager (passkeys), BiometricPrompt
+  - Storage Access Framework / share sheet for template import/export
+  - haptics (`HapticFeedback` / `VibrationEffect` primitives)
+- **Modules**: a single `:app` module, organized by feature (`core/{model,network,data,realtime,designsystem}`, `feature/{auth,teen/*,parent/*,settings}`). Split into Gradle modules only if build times grow.
+- **Testing**:
+  - JUnit, Turbine, MockWebServer (fixtures captured from the real API), Compose UI tests
+  - screenshot tests of the design-system components in all four themes
+  - API: vitest
 
 Dropped from the web app:
 - PWA install prompt, `PwaDebug`, service worker, and the `/version.json` update flow. Play In-App Updates replaces them.
@@ -104,72 +135,127 @@ Original M3 scope:
 - Lifecycle-aware SSE client with backoff and reconnect.
 - Map events to targeted refreshes, mirroring `bribebank-api/src/types/sseEvents.ts`: `WALLET_UPDATE` reasons, `TEMPLATE_UPDATE`, `TICKETS_GIVEN`, store events, `CHILD_ACTION`.
 
-**M4 — Child wallet** (from `WalletView.tsx`, `PrizeCard.tsx`, `DeadlineDisplay.tsx`)
-- Reward wallet: claim and cancel.
-- Task workflow: accept, complete, resubmit after denial (showing denial reason and notes).
-- Photo-proof capture and compression.
-- Deadline countdowns.
-- Recurring cards with streaks and the paused-series lockout.
-- Ticket balance, history, notifications (read / read-all), self-delete with typed `DELETE`.
+> **Re-planned 2026-12-03 (after M3).** M0–M3 (foundation, API client, auth, data and realtime) carry over unchanged. M4 onward is rebuilt around the v2 mobile-first design and the web-app removal. The old plan (child wallet / child economy / parent Assign-Manage-Create-Family tabs mirroring the web) is in git history.
 
-**M5 — Child economy**
-- Store browsing and purchases.
-- Wheel spin: Compose Canvas animation driven by the server spin result, with the spin cost shown.
+**M4 — Design system & app shells**
+- *Theme*:
+  - `BribeBankTheme` with the four themes (Midnight, Sorbet, Matcha, Cloud), each a full token set: background, surfaces, ink and muted text, accent blocks with their "on" colors, and the kid's color.
+  - Defaults: Midnight for kids, Sorbet for parents. Theme choice kept in DataStore (synced to the server in M5).
+  - Bundled Bricolage Grotesque + Inter.
+  - Type scale with display numbers (the 168/104/72/64 sp hero numbers).
+  - Shape scale (20–36 dp radii).
+- *Components* (each with previews and screenshot tests in all 4 themes):
+  - floating pill nav bar
+  - hero balance block, color-block card, task row with points + check button
+  - ticket chip, tilted "sticker" badge
+  - progress bar and streak strip
+  - segmented pill tabs, chips, avatar with ring, extended FAB, bottom sheet, snackbar
+  - the win-moment overlay scaffold
+- *Shells*:
+  - Kids: Today · Shop · Activity · Me.
+  - Parents: Inbox · Kids · Library, plus a profile sheet.
+  - Each tab keeps its own back stack (Nav3 multiple back stacks). These replace the M2/M3 interim tabs and previews.
+- *Restyle*: welcome, sign-in, sign-up, join, recovery key, server setup and settings in the new brand. The old `TailwindPalette` dark theme is retired. Template colors are mapped onto the accent set.
+- *Motion & haptics* helpers, honoring the system animator duration scale (reduce motion).
+- **Demo**: both shells navigable on the phone with real data in placeholder layouts, and a theme switch that changes everything live.
 
-**M6 — Parent: Assign & Manage**
-- Assign tab: rewards, bounties and tickets to one or more children.
-- Manage feed: lifecycle cards parsed from `HistoryEvent.metadata`. Port the logic from `lib/rewardLifecycleMetadata.ts` and `historyService.ts`.
-- Card actions: approve/reject claims, verify/deny tasks (reason enum + notes), view photo proof, pause/resume a series, cancel.
-- Deep-link targets for tabs, including `adminTab=manage|approvals`.
+**M5 — API 2.0 (mobile-shaped, breaking allowed)**
+- *Aggregates*:
+  - `GET /me/home`: balance, today's tasks, rewards, goal, streaks.
+  - `GET /families/:id/inbox`: pending task verifications and reward claims, with thumbnails.
+  - `GET /users/:id/week`: earned, spent and per-day totals for the recap.
+- *Goals*: `User.goalStoreItemId` plus `PUT /users/:id/goal`; a goal-reached event in SSE/push.
+- *Preferences*: `User.theme` and `User.celebrations`; `PATCH /me/preferences`.
+- *Media*:
+  - Multipart upload for photo proof and avatars (`POST /media`). Files go to a server volume with size/type limits, are served with auth, and get thumbnails.
+  - Migrate the existing base64 `TEXT` columns, then drop them.
+- *Push*: `FcmToken` model, `POST /push/fcm/register|unregister`, firebase-admin sender. The payload carries the type, target id and allowed actions. Action endpoints are idempotent (approve twice = no-op).
+- *Cleanup*: remove the web-only `storageService` quirks the app doesn't need (e.g. the 7-day notification window moves to the server). Update `docs/agent/contracts-*.md`.
+- *App side*: the M1/M3 network models, fixtures (`dev/capture_fixtures.py`) and `FamilyDataRepository` switch to the new endpoints.
+- **Tests**: vitest for every new route, migration and push path; the Android live contract test runs against API 2.0.
 
-**M7 — Parent: Create & Configure**
-- Reward template CRUD.
-- Bounty template CRUD, including:
-  - recurrence editor (cadence, pattern, day/week/month selectors)
-  - streak milestones
-  - deadline hours, photo requirement, FCFS, theme color
-  - emoji picker
-- Template export/import through SAF and the share sheet. Port `lib/templateValidator.ts` to Kotlin.
-- Store item CRUD, wheel segments (edit/reset), ticket conversion rate, family timezone.
+**M6 — Teen: Today & tasks**
+- *Today*:
+  - "hey <name>" header
+  - hero balance with "+N today"
+  - savings-goal progress, streak strip
+  - "on your list" with points and one-tap done; redo tasks highlighted with the parent's reason
+- *Task sheet*:
+  - details, deadline countdown, streak milestones
+  - photo proof: camera first, gallery second; compressed on device, uploaded via M5
+  - submit and resubmit after a denial
+  - accept for first-come-first-served tasks; paused-series lockout
+- *Rewards*: "ready to use" and "waiting" rewards on Today: claim/use and cancel.
+- *Win moment*: shown on the next app open or live (SSE) when a task is approved or tickets are given. Big "+N" and the new balance; when the goal becomes affordable, a "goal unlocked" card with Get it / Keep saving. Haptic on show.
 
-**M8 — Parent: Users, Family, Account**
-- User CRUD: avatar color or photo, password change.
-- Join-code regeneration and sharing.
-- Recovery key status and regeneration (shown once).
-- Self-delete and family teardown, following the existing rules.
+**M7 — Teen: Shop, Activity & Me**
+- *Shop*:
+  - balance chip
+  - wheel card, with a Canvas wheel spin animation driven by the server result
+  - store grid with cost, Buy, "N to go"
+  - heart to set or change the goal; purchases confirmed in a bottom sheet
+- *Activity*: the "your week" recap card (M5 `/week`) and a day-grouped feed merging history and notifications, with ± amounts, unread state and mark-all-read.
+- *Me*:
+  - avatar (photo or color), handle, all-time earned
+  - theme picker ("pick your vibe"), win-animation toggle, notification settings
+  - server info, sign out, and self-delete with typed confirmation
 
-**M9 — Push (FCM)**
-- *API*:
-  - Prisma migration adding an `FcmToken` model.
-  - `POST /push/fcm/register|unregister` endpoints.
-  - `pushService.sendPushToUser` fans out to both web-push and FCM; add a firebase-admin dependency and env vars.
+**M8 — Parent: Inbox & Review**
+- *Inbox*: one feed of everything waiting on a parent (task verifications with photo thumbnails, reward claims), with filter chips. Swipe right to approve, left to send back. "Earlier today" shows what was handled and by which parent.
+- *Review*:
+  - full photo with pinch-zoom
+  - previous attempt and your earlier note
+  - send-back reasons as chips plus an optional note
+  - "Approve · +N"
+- *Give*: an extended FAB from any parent tab opens a sheet for tickets, reward or task → pick kids → confirm.
+- Realtime: the badge count and list update live (M3 sync).
+
+**M9 — Parent: Kids & Library**
+- *Kids*: a color block per kid with balance, open tasks, streak and goal, plus inline quick-give (stepper + Give). "Add a kid" card shares the join code (share sheet).
+- *One kid*: color header with the balance and Tickets / Reward / Task actions, then tabs:
+  - Tasks: status labels; pause/resume/cancel a series
+  - Rewards
+  - History
+  - Overflow menu: edit, avatar, password, remove.
+- *Library*: search, then tabs Tasks / Rewards / Store / Wheel:
+  - template CRUD with points tiles and "Assign" → kid picker
+  - task editor: recurrence (cadence, days), streak milestones, deadline hours, photo requirement, first-come-first-served, kid color; the validation rules from M1's `BountyTemplateDraft`
+  - store items and wheel segments CRUD; ticket conversion rate
+  - template import/export via SAF and the share sheet (port `lib/templateValidator.ts`)
+- *Family* (behind the profile picture): family name, timezone, join-code regeneration, recovery key status/regeneration (shown once), other parents, family teardown.
+
+**M10 — Push, notifications & widgets**
 - *App*:
-  - `FirebaseMessagingService` and token sync through WorkManager.
-  - Notification channels and the `POST_NOTIFICATIONS` permission.
-  - Notification taps deep-link into the M6 targets.
+  - `FirebaseMessagingService`, token sync via WorkManager, channels (approvals, deadlines, wins, tickets), `POST_NOTIFICATIONS` request at a meaningful moment
+  - notification actions: parents Approve / Review; kids Done / Remind me / Get it. Actions run in the background with an idempotent retry; taps deep-link to the right screen.
+- *Glance widgets*: kid balance + goal (lime block), streak (coral), kid to-do list; parent "N waiting" + open inbox. They refresh on push and on app data changes.
+- App shortcuts (kids: "Mark a task done", "Shop"; parents: "Inbox", "Give tickets").
 
-**M10 — Quick login**
-- Biometric unlock: a server device token wrapped by a Keystore key, using the existing `/auth/device-token/*` routes.
-- Passkeys through Credential Manager. *API*: add the Android origin to the WebAuthn expected origins, then update `assetlinks.json` for the new package and signing cert.
+**M11 — Quick login**
+- Biometric unlock: the server device token wrapped by a Keystore key, using the existing `/auth/device-token/*` routes.
+- Passkeys through Credential Manager. *API*: add the Android origin to the WebAuthn expected origins and publish `assetlinks.json` for the release signing cert (needs a public HTTPS domain).
 
-**M11 — Native extras**
-- Glance home-screen widget: child ticket balance and open tasks; parent pending approvals.
-- App shortcuts, predictive back, tablet two-pane layouts for Manage, optional dynamic color.
+**M12 — Retire the web & release 2.0**
+- *Remove*:
+  - `bribebank-frontend/`, its build/deploy files and CI
+  - web-push/VAPID code and env vars
+  - the TWA wrapper (`com.homeflixlab.bribebank.twa`)
+  - Update `docker-compose*.yml` (API + Postgres + media volume only), `README.md` and the docs.
+- *Harden*: R8 rules, baseline profile, accessibility pass (TalkBack, contrast in all themes, font scaling), crash reporting, strict mode clean.
+- *Ship*:
+  - release signing; Play internal testing track; In-App Updates
+  - a migration note for families on 1.x (same accounts and data; install the app, sign in)
+  - PR `dev` → `master`, tag `v2.0.0`, GitHub Release
 
-**M12 — Hardening & release**
-- R8 rules, baseline profile, accessibility pass, crash reporting.
-- Release signing; Play internal testing track; In-App Updates.
-- Parity checklist sign-off, then retire the TWA wrapper (`com.homeflixlab.bribebank.twa`). The web app itself stays.
-
-## Files to port from (reference, not modify, unless noted)
-- API contract: `docs/agent/contracts-rest.md`, `docs/agent/contracts-events.md`, `bribebank-api/src/routes/*`, `bribebank-api/src/controllers/*`, `bribebank-api/prisma/schema.prisma`
-- Client mapping and logic: `bribebank-frontend/services/storageService.ts`, `types.ts`, `types/sseEvents.ts`, `lib/templateValidator.ts`
-- UI behavior: `components/AdminView.tsx`, `WalletView.tsx`, `LoginView.tsx`, `App.tsx`
-- **API files modified** (M9/M10 only): `prisma/schema.prisma` plus a new migration, `src/services/pushService.ts`, `src/routes/push.ts`, `src/controllers/pushController.ts`, `src/controllers/quickLoginController.ts`, `bribebank-frontend/public/.well-known/assetlinks.json`, `.env.example`, and docs under `docs/agent/`.
+## Files to port from (reference)
+- Design: the v2 canvas (link above) is the source for layout, color, type and copy tone.
+- API contract: `docs/agent/contracts-rest.md`, `docs/agent/contracts-events.md`, `bribebank-api/src/routes/*`, `bribebank-api/src/controllers/*`, `bribebank-api/prisma/schema.prisma`.
+- Behavior and business rules (not layout): `bribebank-frontend/components/WalletView.tsx`, `AdminView.tsx`, `lib/rewardLifecycleMetadata.ts`, `historyService.ts`, `lib/templateValidator.ts`, `lib/imageProcessor.ts`.
+- **API files modified** (M5, M10, M11): `prisma/schema.prisma` + migrations, new routes/controllers for home/inbox/week/goal/preferences/media/FCM, `src/services/pushService.ts`, `src/controllers/quickLoginController.ts`, `.env.example`, `docs/agent/`.
 
 ## Verification (per milestone)
-1. From `bribebank-android/`: `./gradlew assembleDebug testDebugUnitTest`; repository and mapper tests against MockWebServer fixtures.
+1. From `bribebank-android/`: `./gradlew assembleDebug testDebugUnitTest`; repository and mapper tests against MockWebServer fixtures; screenshot tests for design-system changes.
 2. Run the API locally (`docker compose -f bribebank-android/dev/docker-compose.yml up -d --build`) and point the app at `http://localhost:3040` (USB + `adb reverse`) or `http://10.0.2.2:3040` (emulator).
-3. Parity check: do the same flow in the web app and the native app; check the resulting DB state and history entries.
-4. Realtime check (M3+): parent on one device or emulator, child on another. Actions should appear on both sides through SSE, or through FCM when the app is backgrounded (M9+).
-5. API changes: run the existing `vitest` suite (`npm test` in `bribebank-api`) and add tests for the new FCM and passkey-origin paths.
+3. Design check: compare each new screen on the phone with its v2 artboard (layout, theme tokens, copy tone), in both the kid and parent themes.
+4. Realtime check (M3+): parent on one device or emulator, kid on another. Actions should appear on both sides through SSE, or through FCM when the app is backgrounded (M10+).
+5. API changes: `npm test` in `bribebank-api`, with new tests for every route and migration; the live contract test (`BRIBEBANK_LIVE_API`) is updated to API 2.0.

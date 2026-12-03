@@ -60,7 +60,7 @@ The app supports real-time updates through SSE and web push notifications.
 
 ### Android app (`bribebank-android`) — 2.0, in development
 - Native Kotlin + Jetpack Compose (Material 3), Navigation 3, Hilt
-- Retrofit / OkHttp against the same `bribebank-api` as the web app
+- Retrofit / OkHttp against `bribebank-api`
 - Milestone plan: [`bribebank-android/ROADMAP.md`](bribebank-android/ROADMAP.md)
 
 ### Deployment
@@ -69,7 +69,7 @@ The app supports real-time updates through SSE and web push notifications.
 
 ## Android App (2.0, in development)
 
-The native Android client is developed on the `dev` branch and will ship as BribeBank 2.0. The web app stays supported alongside it.
+The native Android client is developed on the `dev` branch and will ship as BribeBank 2.0, a mobile-first redesign. It replaces the web app and the TWA, which are retired at 2.0 (see the roadmap).
 
 - **Open:** in Android Studio, open the `bribebank-android/` folder (not the repo root).
 - **Build & test:** `cd bribebank-android && ./gradlew assembleDebug testDebugUnitTest`
