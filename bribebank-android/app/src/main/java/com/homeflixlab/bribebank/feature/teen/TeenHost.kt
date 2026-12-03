@@ -17,6 +17,7 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.homeflixlab.bribebank.core.designsystem.component.BrandButton
 import com.homeflixlab.bribebank.core.designsystem.component.BrandButtonStyle
+import com.homeflixlab.bribebank.core.designsystem.component.WIN_AUTO_DISMISS_MILLIS
 import com.homeflixlab.bribebank.core.designsystem.component.WinMoment
 import com.homeflixlab.bribebank.core.designsystem.theme.BrandTextStyles
 import com.homeflixlab.bribebank.core.designsystem.theme.BribeBankTheme
@@ -47,6 +48,8 @@ private fun WinScreen(win: Win, teen: TeenViewModel) {
         headline = win.headline,
         body = "you have ${win.newBalance} tickets now",
         onDismiss = teen::dismissWin,
+        // A goal-unlocked win asks a question (Get it / Keep saving), so it waits for an answer.
+        autoDismissMillis = if (goal == null) WIN_AUTO_DISMISS_MILLIS else null,
         bottom = goal?.let {
             {
                 val colors = BribeBankTheme.colors

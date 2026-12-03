@@ -1,5 +1,9 @@
 package com.homeflixlab.bribebank.core.designsystem.component
 
+import kotlinx.coroutines.delay
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.platform.LocalAccessibilityManager
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
@@ -47,6 +51,9 @@ import com.homeflixlab.bribebank.core.designsystem.theme.BribeBankTheme
  * shapes sit around it; both skip the motion when animations are off. [bottom] holds e.g. the
  * "goal unlocked" card. Content (wording, when to show it) is decided by M6.
  */
+/** How long a win moment stays up before closing itself. */
+const val WIN_AUTO_DISMISS_MILLIS = 3_500L
+
 @Composable
 fun WinMoment(
     overline: String,
@@ -55,12 +62,26 @@ fun WinMoment(
     body: String?,
     onDismiss: () -> Unit,
     accent: Accent = BribeBankTheme.colors.win,
+    /** Closes itself after this long (stretched for accessibility settings); null waits for a tap. */
+    autoDismissMillis: Long? = WIN_AUTO_DISMISS_MILLIS,
     bottom: (@Composable ColumnScope.() -> Unit)? = null,
 ) {
     val colors = BribeBankTheme.colors
     val reduceMotion = BribeBankTheme.reduceMotion
     val haptics = rememberBrandHaptics()
     val scale = remember { Animatable(if (reduceMotion) 1f else 0.6f) }
+    val accessibility = LocalAccessibilityManager.current
+    val currentOnDismiss by rememberUpdatedState(onDismiss)
+    if (autoDismissMillis != null) {
+        LaunchedEffect(autoDismissMillis) {
+            // TalkBack and "time to take action" settings get the longer timeout they ask for.
+            val timeout = accessibility?.calculateRecommendedTimeoutMillis(
+                autoDismissMillis, containsIcons = true, containsText = true, containsControls = true,
+            ) ?: autoDismissMillis
+            delay(timeout)
+            currentOnDismiss()
+        }
+    }
     LaunchedEffect(Unit) {
         haptics.celebrate()
         if (!reduceMotion) scale.animateTo(1f, spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessLow))
