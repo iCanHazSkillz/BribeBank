@@ -3,9 +3,13 @@ package com.homeflixlab.bribebank.feature.setup
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.homeflixlab.bribebank.core.data.settings.AppSettingsRepository
+import com.homeflixlab.bribebank.core.network.LocalAddresses
+import com.homeflixlab.bribebank.core.network.LocalNetworkPermission
 import com.homeflixlab.bribebank.core.network.ServerProbe
 import com.homeflixlab.bribebank.core.network.ServerUrl
+import com.homeflixlab.bribebank.di.IoDispatcher
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -19,11 +23,14 @@ import javax.inject.Inject
 sealed interface ConnectionStatus {
     data object Idle : ConnectionStatus
     data object Checking : ConnectionStatus
+
+    /** The address is on the local network and Android 17+ needs ACCESS_LOCAL_NETWORK; the UI asks for it. */
+    data object NeedsLocalNetworkPermission : ConnectionStatus
     /** Check failed. [canSaveAnyway] lets the user keep an address that is temporarily offline. */
     data class Failed(val reason: FailureReason, val canSaveAnyway: Boolean) : ConnectionStatus
 }
 
-enum class FailureReason { EMPTY, INVALID_URL, UNREACHABLE, NOT_BRIBEBANK, CLEARTEXT_BLOCKED, TLS_ERROR }
+enum class FailureReason { EMPTY, INVALID_URL, UNREACHABLE, NOT_BRIBEBANK, CLEARTEXT_BLOCKED, TLS_ERROR, LOCAL_NETWORK_DENIED }
 
 data class ServerSetupUiState(
     val input: String = "",
@@ -34,6 +41,8 @@ data class ServerSetupUiState(
 class ServerSetupViewModel @Inject constructor(
     private val settingsRepository: AppSettingsRepository,
     private val probe: ServerProbe,
+    private val localNetwork: LocalNetworkPermission,
+    @IoDispatcher private val ioDispatcher: CoroutineDispatcher,
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(ServerSetupUiState())
@@ -66,6 +75,10 @@ class ServerSetupViewModel @Inject constructor(
         _uiState.update { it.copy(input = valid.normalized, status = ConnectionStatus.Checking) }
 
         viewModelScope.launch {
+            if (!localNetwork.isGranted() && LocalAddresses.resolvesToLocalNetwork(valid.url.host, ioDispatcher)) {
+                _uiState.update { it.copy(status = ConnectionStatus.NeedsLocalNetworkPermission) }
+                return@launch
+            }
             when (probe.probe(valid.url)) {
                 ServerProbe.Result.Online -> save(valid.normalized)
                 is ServerProbe.Result.NotBribeBank -> fail(FailureReason.NOT_BRIBEBANK, canSaveAnyway = false)
@@ -74,6 +87,11 @@ class ServerSetupViewModel @Inject constructor(
                 is ServerProbe.Result.Unreachable -> fail(FailureReason.UNREACHABLE, canSaveAnyway = true)
             }
         }
+    }
+
+    /** Result of the system permission dialog requested for [ConnectionStatus.NeedsLocalNetworkPermission]. */
+    fun onLocalNetworkPermissionResult(granted: Boolean) {
+        if (granted) connect() else fail(FailureReason.LOCAL_NETWORK_DENIED, canSaveAnyway = false)
     }
 
     /** Save an address whose check failed only because it could not be reached right now. */

@@ -50,6 +50,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.homeflixlab.bribebank.core.designsystem.component.LocalNetworkPermissionCard
 import com.homeflixlab.bribebank.core.designsystem.component.UserAvatar
 import com.homeflixlab.bribebank.core.designsystem.theme.BribeBankTheme
 import com.homeflixlab.bribebank.core.model.CurrentUser
@@ -84,6 +85,7 @@ fun HomeRoute(onOpenSettings: () -> Unit, viewModel: HomeViewModel = hiltViewMod
     HomeShell(
         currentUser = currentUser,
         offline = uiState.offline,
+        needsLocalNetworkPermission = uiState.needsLocalNetworkPermission,
         onRetry = viewModel::refresh,
         onOpenSettings = onOpenSettings,
         onLogout = viewModel::logout,
@@ -98,6 +100,7 @@ fun HomeShell(
     onRetry: () -> Unit,
     onOpenSettings: () -> Unit,
     onLogout: () -> Unit,
+    needsLocalNetworkPermission: Boolean = false,
 ) {
     val user = currentUser.user
     val tabs = if (user.isParent) parentTabs else childTabs
@@ -153,7 +156,11 @@ fun HomeShell(
         },
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
-            if (offline) OfflineBanner(onRetry)
+            when {
+                needsLocalNetworkPermission ->
+                    LocalNetworkPermissionCard(onGranted = onRetry, modifier = Modifier.padding(12.dp))
+                offline -> OfflineBanner(onRetry)
+            }
             PlaceholderTab(tabs[selected.coerceIn(tabs.indices)])
         }
     }

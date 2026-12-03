@@ -7,9 +7,13 @@ import com.homeflixlab.bribebank.core.data.auth.SessionState
 import com.homeflixlab.bribebank.core.data.auth.SignOutReason
 import com.homeflixlab.bribebank.core.data.settings.AppSettingsRepository
 import com.homeflixlab.bribebank.core.network.ApiResult
+import com.homeflixlab.bribebank.core.network.LocalAddresses
+import com.homeflixlab.bribebank.core.network.LocalNetworkPermission
 import com.homeflixlab.bribebank.core.network.ServerConfig
 import com.homeflixlab.bribebank.core.network.ServerProbe
+import com.homeflixlab.bribebank.di.IoDispatcher
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -33,6 +37,8 @@ data class LoginUiState(
     val signOutReason: SignOutReason? = null,
     val serverLabel: String? = null,
     val serverStatus: ServerStatus = ServerStatus.CHECKING,
+    /** Android 17+ blocks the LAN server until the user grants local network access. */
+    val needsLocalNetworkPermission: Boolean = false,
 )
 
 @HiltViewModel
@@ -41,6 +47,8 @@ class LoginViewModel @Inject constructor(
     private val settingsRepository: AppSettingsRepository,
     private val serverConfig: ServerConfig,
     private val probe: ServerProbe,
+    private val localNetwork: LocalNetworkPermission,
+    @IoDispatcher private val ioDispatcher: CoroutineDispatcher,
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(LoginUiState())
@@ -67,8 +75,14 @@ class LoginViewModel @Inject constructor(
                 url.encodedPath.removeSuffix("/").takeIf { it.isNotEmpty() }?.let(::append)
             }
             _uiState.update { it.copy(serverLabel = label, serverStatus = ServerStatus.CHECKING) }
-            val online = probe.probe(url) == ServerProbe.Result.Online
-            _uiState.update { it.copy(serverStatus = if (online) ServerStatus.ONLINE else ServerStatus.OFFLINE) }
+            val blocked = !localNetwork.isGranted() && LocalAddresses.resolvesToLocalNetwork(url.host, ioDispatcher)
+            val online = !blocked && probe.probe(url) == ServerProbe.Result.Online
+            _uiState.update {
+                it.copy(
+                    serverStatus = if (online) ServerStatus.ONLINE else ServerStatus.OFFLINE,
+                    needsLocalNetworkPermission = blocked,
+                )
+            }
         }
     }
 

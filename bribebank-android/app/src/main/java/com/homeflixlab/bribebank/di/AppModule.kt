@@ -10,7 +10,9 @@ import com.homeflixlab.bribebank.core.data.auth.SecretCipher
 import com.homeflixlab.bribebank.core.data.auth.SessionStore
 import com.homeflixlab.bribebank.core.data.settings.AppSettingsRepository
 import com.homeflixlab.bribebank.core.data.settings.DataStoreAppSettingsRepository
+import com.homeflixlab.bribebank.core.network.AndroidLocalNetworkPermission
 import com.homeflixlab.bribebank.core.network.AuthTokenProvider
+import com.homeflixlab.bribebank.core.network.LocalNetworkPermission
 import dagger.Binds
 import dagger.Module
 import dagger.Provides
@@ -81,6 +83,9 @@ abstract class DataBindingsModule {
 
     @Binds
     abstract fun bindSecretCipher(impl: KeystoreSecretCipher): SecretCipher
+
+    @Binds
+    abstract fun bindLocalNetworkPermission(impl: AndroidLocalNetworkPermission): LocalNetworkPermission
 
     /** The network layer reads the session token from the persistent session store. */
     @Binds

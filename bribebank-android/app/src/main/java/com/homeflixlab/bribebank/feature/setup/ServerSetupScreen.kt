@@ -34,6 +34,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.tooling.preview.Preview
@@ -42,6 +43,8 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.homeflixlab.bribebank.core.designsystem.component.BrandGradientBackground
 import com.homeflixlab.bribebank.core.designsystem.component.BrandMark
+import com.homeflixlab.bribebank.core.designsystem.component.openAppSettings
+import com.homeflixlab.bribebank.core.designsystem.component.rememberLocalNetworkPermissionRequest
 import com.homeflixlab.bribebank.core.designsystem.theme.BribeBankTheme
 
 @Composable
@@ -53,6 +56,12 @@ fun ServerSetupRoute(
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     LaunchedEffect(viewModel) { viewModel.connected.collect { onConnected() } }
+
+    // Android 17+: a LAN server needs the local network permission before we can probe it.
+    val requestLocalNetwork = rememberLocalNetworkPermissionRequest(viewModel::onLocalNetworkPermissionResult)
+    LaunchedEffect(uiState.status) {
+        if (uiState.status == ConnectionStatus.NeedsLocalNetworkPermission) requestLocalNetwork()
+    }
 
     ServerSetupScreen(
         uiState = uiState,
@@ -73,7 +82,9 @@ fun ServerSetupScreen(
     onSaveAnyway: () -> Unit,
     onBack: () -> Unit,
 ) {
-    val checking = uiState.status is ConnectionStatus.Checking
+    val checking = uiState.status is ConnectionStatus.Checking ||
+        uiState.status is ConnectionStatus.NeedsLocalNetworkPermission
+    val context = LocalContext.current
     val failure = uiState.status as? ConnectionStatus.Failed
 
     BrandGradientBackground {
@@ -143,6 +154,12 @@ fun ServerSetupScreen(
                             Text("Connect")
                         }
                     }
+                    if (failure?.reason == FailureReason.LOCAL_NETWORK_DENIED) {
+                        TextButton(
+                            onClick = { openAppSettings(context) },
+                            modifier = Modifier.align(Alignment.CenterHorizontally),
+                        ) { Text("Open app settings") }
+                    }
                     if (failure?.canSaveAnyway == true) {
                         TextButton(onClick = onSaveAnyway, modifier = Modifier.align(Alignment.CenterHorizontally)) {
                             Text("Use this address anyway")
@@ -161,6 +178,8 @@ private fun FailureReason.message(): String = when (this) {
     FailureReason.NOT_BRIBEBANK -> "A server answered, but it isn't a BribeBank API."
     FailureReason.CLEARTEXT_BLOCKED -> "This build requires HTTPS. Use an https:// address."
     FailureReason.TLS_ERROR -> "Secure connection failed (certificate problem)."
+    FailureReason.LOCAL_NETWORK_DENIED ->
+        "This server is on your local network. Allow BribeBank to access nearby devices / local network in app settings."
 }
 
 @Preview

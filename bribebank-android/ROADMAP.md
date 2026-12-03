@@ -82,7 +82,7 @@ Original M1 scope:
 - *Done:* restoring a session never waits on the network. If the server is unreachable, the saved profile is shown with an "Offline" banner. Only a 401 signs out, with a reason (password changed / expired / server changed).
 - *Done:* role routing into parent (Assign/Manage/Create/Store/Family) and child (Rewards/Tasks/Store/History) shells, matching the web tabs; sign-out; Settings account section; changing servers signs out.
 - *Done:* last username prefilled; autofill hints for password managers; keyboard Next/Go flow through every form.
-- *Fixed during device testing:* IME "Next" was swallowed and the password eye toggle stole focus; sign-in completion could be cancelled by the screen change (username not saved). All covered by regression tests.
+- *Fixed during device testing:* Android 17 local network protection blocked LAN servers (e.g. `192.168.x.x`). The app now declares `ACCESS_LOCAL_NETWORK` and requests it when the server resolves to a private address; loopback is exempt. IME "Next" was swallowed and the password eye toggle stole focus; sign-in completion could be cancelled by the screen change (username not saved). All covered by regression tests.
 - *Differences from web:* new parent passwords need 8+ characters (the API only enforces this on reset); an offline start no longer signs the user out.
 
 Original M2 scope:

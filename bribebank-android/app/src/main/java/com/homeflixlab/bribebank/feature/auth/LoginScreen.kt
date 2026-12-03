@@ -37,6 +37,7 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.homeflixlab.bribebank.core.data.auth.SignOutReason
+import com.homeflixlab.bribebank.core.designsystem.component.LocalNetworkPermissionCard
 import com.homeflixlab.bribebank.core.designsystem.theme.BribeBankTheme
 
 @Composable
@@ -61,6 +62,7 @@ fun LoginRoute(
         onJoinFamily = onJoinFamily,
         onForgotPassword = onForgotPassword,
         onOpenSettings = onOpenSettings,
+        onLocalNetworkGranted = viewModel::checkServer,
     )
 }
 
@@ -74,6 +76,7 @@ fun LoginScreen(
     onJoinFamily: () -> Unit,
     onForgotPassword: () -> Unit,
     onOpenSettings: () -> Unit,
+    onLocalNetworkGranted: () -> Unit = {},
 ) {
     val focusManager = LocalFocusManager.current
     AuthLayout(
@@ -85,6 +88,7 @@ fun LoginScreen(
         },
     ) {
         ServerChip(uiState.serverLabel, uiState.serverStatus, onClick = onOpenSettings)
+        if (uiState.needsLocalNetworkPermission) LocalNetworkPermissionCard(onGranted = onLocalNetworkGranted)
         uiState.signOutReason?.let { SignOutNotice(it) }
         AuthErrorBanner(uiState.error)
 

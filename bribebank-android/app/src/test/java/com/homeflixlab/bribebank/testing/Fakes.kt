@@ -4,6 +4,7 @@ import com.homeflixlab.bribebank.core.data.auth.SecretCipher
 import com.homeflixlab.bribebank.core.data.settings.AppSettings
 import com.homeflixlab.bribebank.core.data.settings.AppSettingsRepository
 import com.homeflixlab.bribebank.core.model.ThemeMode
+import com.homeflixlab.bribebank.core.network.LocalNetworkPermission
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
 
@@ -24,4 +25,8 @@ class FakeSecretCipher : SecretCipher {
         check(!failDecrypt) { "key lost" }
         return ciphertext.reversedArray()
     }
+}
+
+class FakeLocalNetworkPermission(var granted: Boolean = true) : LocalNetworkPermission {
+    override fun isGranted(): Boolean = granted
 }
