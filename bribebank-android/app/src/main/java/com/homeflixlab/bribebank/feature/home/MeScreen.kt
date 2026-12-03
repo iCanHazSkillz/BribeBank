@@ -1,5 +1,23 @@
 package com.homeflixlab.bribebank.feature.home
 
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.material.icons.rounded.DeleteForever
+import androidx.compose.material.icons.rounded.PhotoCamera
+import androidx.compose.material.icons.rounded.PhotoLibrary
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.ui.draw.clip
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.homeflixlab.bribebank.core.designsystem.component.BlockCard
+import com.homeflixlab.bribebank.core.designsystem.component.BrandButton
+import com.homeflixlab.bribebank.core.designsystem.component.BrandButtonStyle
+import com.homeflixlab.bribebank.core.designsystem.theme.Accent
+import com.homeflixlab.bribebank.feature.teen.LocalTeen
+import com.homeflixlab.bribebank.feature.teen.rememberPhotoCapture
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -62,7 +80,13 @@ fun MeScreen() {
     val colors = BribeBankTheme.colors
     var confirmLogout by rememberSaveable { mutableStateOf(false) }
     var previewWin by rememberSaveable { mutableStateOf(false) }
+    var avatarMenu by rememberSaveable { mutableStateOf(false) }
+    var confirmDelete by rememberSaveable { mutableStateOf(false) }
     val accent = MemberColors.accentFor(me, home.data.members, colors)
+    // Kid-only actions; parents get theirs in M9.
+    val teen = LocalTeen.current
+    val teenUi = teen?.ui?.collectAsStateWithLifecycle()?.value
+    val capture = rememberPhotoCapture { uri -> teen?.changeAvatar(uri) }
 
     LazyColumn(Modifier.fillMaxSize(), contentPadding = homeContentPadding(top = 8)) {
         if (me.isParent) {
@@ -81,7 +105,17 @@ fun MeScreen() {
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(18.dp),
             ) {
-                UserAvatar(me.displayName, me.avatarUrl, accent, size = 72.dp, ring = colors.hero.container, modifier = Modifier.rotate(-4f))
+                Box(contentAlignment = Alignment.Center) {
+                    val avatarModifier = if (teen != null) {
+                        Modifier
+                            .clip(CircleShape)
+                            .clickable(onClickLabel = "Change photo") { avatarMenu = true }
+                    } else {
+                        Modifier
+                    }
+                    UserAvatar(me.displayName, me.avatarUrl, accent, size = 72.dp, ring = colors.hero.container, modifier = avatarModifier.rotate(-4f))
+                    if (teenUi?.avatarBusy == true) CircularProgressIndicator(Modifier.size(32.dp), color = colors.hero.container)
+                }
                 Column(Modifier.weight(1f)) {
                     Text(me.displayName.lowercase(), style = MaterialTheme.typography.headlineLarge, color = colors.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     val family = home.ui.currentUser?.family?.name
@@ -102,6 +136,17 @@ fun MeScreen() {
                             color = colors.muted,
                         )
                     }
+                }
+            }
+        }
+        home.data.home?.stats?.let { stats ->
+            item {
+                Row(
+                    Modifier.padding(horizontal = 16.dp).fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    StatBlock("earned, all time", stats.allTimeEarned.toString(), colors.hero, Modifier.weight(1f))
+                    StatBlock(if (stats.tasksDone == 1) "task done" else "tasks done", stats.tasksDone.toString(), colors.win, Modifier.weight(1f))
                 }
             }
         }
@@ -133,10 +178,35 @@ fun MeScreen() {
                 })
                 SettingRow(Icons.Rounded.Dns, "Server & app", subtitle = "Server address and app info", onClick = home.actions.openSettings)
                 SettingRow(Icons.AutoMirrored.Rounded.Logout, "Sign out", onClick = { confirmLogout = true })
+                if (teen != null) {
+                    SettingRow(
+                        Icons.Rounded.DeleteForever,
+                        "Delete my account",
+                        subtitle = "Removes you and your history from the family",
+                        onClick = { confirmDelete = true },
+                    )
+                }
             }
         }
     }
 
+    if (avatarMenu && teen != null) {
+        AvatarSheet(
+            hasPhoto = me.avatarUrl != null,
+            onTakePhoto = { avatarMenu = false; capture.takePhoto() },
+            onChoose = { avatarMenu = false; capture.chooseFromGallery() },
+            onRemove = { avatarMenu = false; teen.removeAvatar() },
+            onDismiss = { avatarMenu = false },
+        )
+    }
+    if (confirmDelete && teen != null) {
+        DeleteAccountDialog(
+            username = me.username,
+            deleting = teenUi?.deleting == true,
+            onDelete = teen::deleteAccount,
+            onDismiss = { confirmDelete = false },
+        )
+    }
     if (previewWin) {
         WinMoment(
             overline = "approved",
@@ -224,4 +294,66 @@ private fun SettingRow(
             trailing?.invoke()
         }
     }
+}
+
+@Composable
+private fun StatBlock(label: String, value: String, accent: Accent, modifier: Modifier = Modifier) {
+    BlockCard(modifier = modifier, accent = accent, shape = MaterialTheme.shapes.large, contentPadding = PaddingValues(14.dp)) {
+        Text(value, style = MaterialTheme.typography.headlineLarge)
+        Text(label, style = MaterialTheme.typography.labelMedium)
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun AvatarSheet(
+    hasPhoto: Boolean,
+    onTakePhoto: () -> Unit,
+    onChoose: () -> Unit,
+    onRemove: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val colors = BribeBankTheme.colors
+    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = colors.surface, contentColor = colors.ink) {
+        Column(
+            Modifier.padding(horizontal = 20.dp).navigationBarsPadding().padding(bottom = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Text("your photo", style = MaterialTheme.typography.headlineSmall)
+            BrandButton("Take a photo", onTakePhoto, Modifier.fillMaxWidth(), icon = Icons.Rounded.PhotoCamera)
+            BrandButton("Choose from gallery", onChoose, Modifier.fillMaxWidth(), style = BrandButtonStyle.Outline, icon = Icons.Rounded.PhotoLibrary)
+            if (hasPhoto) BrandButton("Remove photo", onRemove, Modifier.fillMaxWidth(), style = BrandButtonStyle.Outline)
+        }
+    }
+}
+
+/** Deleting can't be undone, so the kid types their username to confirm. */
+@Composable
+private fun DeleteAccountDialog(username: String, deleting: Boolean, onDelete: () -> Unit, onDismiss: () -> Unit) {
+    val colors = BribeBankTheme.colors
+    var typed by rememberSaveable { mutableStateOf("") }
+    val matches = typed.trim().equals(username, ignoreCase = true)
+    AlertDialog(
+        onDismissRequest = { if (!deleting) onDismiss() },
+        title = { Text("Delete your account?") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text("Your tickets, rewards and history go too. This can't be undone. Type $username to confirm.")
+                OutlinedTextField(
+                    value = typed,
+                    onValueChange = { typed = it },
+                    singleLine = true,
+                    label = { Text("Username") },
+                    enabled = !deleting,
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDelete, enabled = matches && !deleting) {
+                Text(if (deleting) "Deleting…" else "Delete forever", color = if (matches) colors.danger else colors.muted)
+            }
+        },
+        dismissButton = { TextButton(onClick = onDismiss, enabled = !deleting) { Text("Keep my account") } },
+        containerColor = colors.surface,
+    )
 }

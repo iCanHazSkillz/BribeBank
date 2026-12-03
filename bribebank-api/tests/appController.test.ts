@@ -5,8 +5,8 @@ const { prismaMock, assertFamilyMemberMock, broadcastMock } = vi.hoisted(() => (
   prismaMock: {
     user: { findUnique: vi.fn(), findMany: vi.fn(), update: vi.fn() },
     notification: { count: vi.fn() },
-    ticketTransaction: { findMany: vi.fn() },
-    bountyAssignment: { findMany: vi.fn(), groupBy: vi.fn() },
+    ticketTransaction: { findMany: vi.fn(), findFirst: vi.fn(), aggregate: vi.fn() },
+    bountyAssignment: { findMany: vi.fn(), groupBy: vi.fn(), count: vi.fn() },
     assignedPrize: { findMany: vi.fn(), groupBy: vi.fn() },
     bountyRecurrenceSeries: { findMany: vi.fn() },
     historyEvent: { findMany: vi.fn() },
@@ -26,7 +26,16 @@ vi.mock("../src/lib/authHelpers.js", () => ({
 }));
 vi.mock("../src/realtime/eventBus.js", () => ({ broadcastToFamily: broadcastMock }));
 
-import { getHome, getInbox, getWeek, setGoal, thumbUrl, updatePreferences } from "../src/controllers/appController.js";
+import {
+  allTimeStats,
+  getHome,
+  getInbox,
+  getWeek,
+  setGoal,
+  thumbUrl,
+  ticketsInTitle,
+  updatePreferences,
+} from "../src/controllers/appController.js";
 
 function mockRes() {
   const res: any = {};
@@ -43,6 +52,10 @@ const parent = { id: "dad", familyId: "fam", role: Role.PARENT };
 beforeEach(() => {
   vi.clearAllMocks();
   prismaMock.user.findMany.mockResolvedValue([]);
+  prismaMock.bountyAssignment.count.mockResolvedValue(0);
+  prismaMock.ticketTransaction.findFirst.mockResolvedValue(null);
+  prismaMock.ticketTransaction.aggregate.mockResolvedValue({ _sum: { amount: null } });
+  prismaMock.historyEvent.findMany.mockResolvedValue([]);
 });
 
 describe("PATCH /me/preferences", () => {
@@ -242,5 +255,25 @@ describe("thumbUrl", () => {
     expect(thumbUrl("/media/0123456789abcdef0123456789abcdef")).toBe("/media/0123456789abcdef0123456789abcdef?size=thumb");
     expect(thumbUrl("https://example.com/x.jpg")).toBe("https://example.com/x.jpg");
     expect(thumbUrl(null)).toBeNull();
+  });
+});
+
+describe("all-time stats", () => {
+  it("reads amounts out of 1.x history titles", () => {
+    expect(ticketsInTitle("50 Tickets")).toBe(50);
+    expect(ticketsInTitle("Refunded 25 tickets")).toBe(25);
+    expect(ticketsInTitle("1 Ticket")).toBe(1);
+    expect(ticketsInTitle("Clean your room")).toBeNull();
+  });
+
+  it("adds ledger earnings to history earnings from before the ledger, without refunds", async () => {
+    prismaMock.bountyAssignment.count.mockResolvedValue(12);
+    prismaMock.ticketTransaction.findFirst.mockResolvedValue({ createdAt: new Date("2026-12-01T00:00:00Z") });
+    prismaMock.ticketTransaction.aggregate.mockResolvedValue({ _sum: { amount: 40 } });
+    prismaMock.historyEvent.findMany.mockResolvedValue([
+      { title: "10 Tickets" }, { title: "5 Tickets" }, { title: "Refunded 25 tickets" },
+    ]);
+    expect(await allTimeStats("kid")).toEqual({ tasksDone: 12, allTimeEarned: 55 });
+    expect(prismaMock.historyEvent.findMany.mock.calls[0][0].where.createdAt).toEqual({ lt: new Date("2026-12-01T00:00:00Z") });
   });
 });

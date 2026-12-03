@@ -89,6 +89,7 @@ Frontend mirror: `bribebank-frontend/types/sseEvents.ts`
   - `timestamp`
 
 ## History Metadata Conventions (activity feed)
+- Wheel spins: every spin is recorded, `WHEEL_SPIN_WON` (title = prize) or `WHEEL_SPIN_LOST`, with metadata `{ "lifecycleType": "WHEEL", "ticketCost": n }`.
 - Activity feed lifecycle cards are derived from `HistoryEvent.metadata` JSON (not SSE payloads).
 - Current lifecycle metadata types:
   - `TASK` (`lifecycleType: "TASK"`) keyed by `bountyAssignmentId`
