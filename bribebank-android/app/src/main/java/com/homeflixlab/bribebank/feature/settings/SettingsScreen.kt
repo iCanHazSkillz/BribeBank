@@ -1,6 +1,14 @@
 package com.homeflixlab.bribebank.feature.settings
 
 import androidx.compose.foundation.clickable
+import androidx.compose.material.icons.automirrored.filled.Logout
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import com.homeflixlab.bribebank.core.designsystem.component.UserAvatar
+import com.homeflixlab.bribebank.core.model.CurrentUser
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -45,10 +53,13 @@ fun SettingsRoute(
     viewModel: SettingsViewModel = hiltViewModel(),
 ) {
     val settings by viewModel.settings.collectAsStateWithLifecycle()
+    val account by viewModel.account.collectAsStateWithLifecycle()
     SettingsScreen(
         settings = settings,
+        account = account,
         onBack = onBack,
         onChangeServer = onChangeServer,
+        onLogout = viewModel::logout,
         onThemeModeChange = viewModel::setThemeMode,
         onDynamicColorChange = viewModel::setDynamicColor,
     )
@@ -58,11 +69,14 @@ fun SettingsRoute(
 @Composable
 fun SettingsScreen(
     settings: AppSettings,
+    account: CurrentUser?,
     onBack: () -> Unit,
     onChangeServer: () -> Unit,
+    onLogout: () -> Unit,
     onThemeModeChange: (ThemeMode) -> Unit,
     onDynamicColorChange: (Boolean) -> Unit,
 ) {
+    var confirmServerChange by rememberSaveable { mutableStateOf(false) }
     Scaffold(
         topBar = {
             TopAppBar(
@@ -81,6 +95,26 @@ fun SettingsScreen(
                 .padding(padding)
                 .verticalScroll(rememberScrollState()),
         ) {
+            if (account != null) {
+                SectionHeader("Account")
+                ListItem(
+                    leadingContent = {
+                        UserAvatar(account.user.displayName, account.user.avatarColor, account.user.avatarUrl)
+                    },
+                    headlineContent = { Text(account.user.displayName) },
+                    supportingContent = {
+                        val role = if (account.user.isParent) "Parent" else "Child"
+                        Text(listOfNotNull("@${account.user.username}", role, account.family?.name).joinToString(" · "))
+                    },
+                )
+                ListItem(
+                    leadingContent = { Icon(Icons.AutoMirrored.Filled.Logout, null) },
+                    headlineContent = { Text("Sign out") },
+                    modifier = Modifier.clickable(onClick = onLogout),
+                )
+                HorizontalDivider(Modifier.padding(vertical = 8.dp))
+            }
+
             SectionHeader("Appearance")
             ListItem(
                 leadingContent = { Icon(Icons.Filled.Palette, null) },
@@ -114,7 +148,9 @@ fun SettingsScreen(
                 headlineContent = { Text("Server address") },
                 supportingContent = { Text(settings.serverUrl ?: "Not set") },
                 trailingContent = { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null) },
-                modifier = Modifier.clickable(onClick = onChangeServer),
+                modifier = Modifier.clickable {
+                    if (account != null) confirmServerChange = true else onChangeServer()
+                },
             )
             HorizontalDivider(Modifier.padding(vertical = 8.dp))
 
@@ -125,6 +161,18 @@ fun SettingsScreen(
                 supportingContent = { Text("${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})") },
             )
         }
+    }
+
+    if (confirmServerChange) {
+        AlertDialog(
+            onDismissRequest = { confirmServerChange = false },
+            title = { Text("Change server?") },
+            text = { Text("Switching to a different server signs you out of this one.") },
+            confirmButton = {
+                TextButton(onClick = { confirmServerChange = false; onChangeServer() }) { Text("Continue") }
+            },
+            dismissButton = { TextButton(onClick = { confirmServerChange = false }) { Text("Cancel") } },
+        )
     }
 }
 
@@ -150,8 +198,10 @@ private fun SettingsScreenPreview() {
     BribeBankTheme {
         SettingsScreen(
             settings = AppSettings(serverUrl = "https://bribebank.example.com"),
+            account = null,
             onBack = {},
             onChangeServer = {},
+            onLogout = {},
             onThemeModeChange = {},
             onDynamicColorChange = {},
         )

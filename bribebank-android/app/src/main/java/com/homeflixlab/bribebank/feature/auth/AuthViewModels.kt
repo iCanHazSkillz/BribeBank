@@ -1,0 +1,279 @@
+package com.homeflixlab.bribebank.feature.auth
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.homeflixlab.bribebank.core.data.auth.SessionRepository
+import com.homeflixlab.bribebank.core.data.auth.SessionState
+import com.homeflixlab.bribebank.core.data.auth.SignOutReason
+import com.homeflixlab.bribebank.core.data.settings.AppSettingsRepository
+import com.homeflixlab.bribebank.core.network.ApiResult
+import com.homeflixlab.bribebank.core.network.LocalAddresses
+import com.homeflixlab.bribebank.core.network.LocalNetworkPermission
+import com.homeflixlab.bribebank.core.network.ServerConfig
+import com.homeflixlab.bribebank.core.network.ServerProbe
+import com.homeflixlab.bribebank.di.IoDispatcher
+import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import javax.inject.Inject
+
+// ---- Sign in -------------------------------------------------------------------------------
+
+enum class ServerStatus { CHECKING, ONLINE, OFFLINE }
+
+data class LoginUiState(
+    val username: String = "",
+    val password: String = "",
+    val submitting: Boolean = false,
+    val error: String? = null,
+    /** Why the previous session ended, shown once above the form. */
+    val signOutReason: SignOutReason? = null,
+    val serverLabel: String? = null,
+    val serverStatus: ServerStatus = ServerStatus.CHECKING,
+    /** Android 17+ blocks the LAN server until the user grants local network access. */
+    val needsLocalNetworkPermission: Boolean = false,
+)
+
+@HiltViewModel
+class LoginViewModel @Inject constructor(
+    private val sessionRepository: SessionRepository,
+    private val settingsRepository: AppSettingsRepository,
+    private val serverConfig: ServerConfig,
+    private val probe: ServerProbe,
+    private val localNetwork: LocalNetworkPermission,
+    @IoDispatcher private val ioDispatcher: CoroutineDispatcher,
+) : ViewModel() {
+
+    private val _uiState = MutableStateFlow(LoginUiState())
+    val uiState: StateFlow<LoginUiState> = _uiState.asStateFlow()
+    private var probeJob: Job? = null
+
+    init {
+        viewModelScope.launch {
+            val lastUsername = settingsRepository.settings.first().lastUsername
+            val reason = (sessionRepository.state.value as? SessionState.SignedOut)?.reason
+            _uiState.update {
+                it.copy(username = if (it.username.isEmpty()) lastUsername.orEmpty() else it.username, signOutReason = reason)
+            }
+        }
+    }
+
+    fun checkServer() {
+        probeJob?.cancel()
+        probeJob = viewModelScope.launch {
+            val url = serverConfig.baseUrl.filterNotNull().first()
+            val label = buildString {
+                append(url.host)
+                if (url.port != 80 && url.port != 443) append(":").append(url.port)
+                url.encodedPath.removeSuffix("/").takeIf { it.isNotEmpty() }?.let(::append)
+            }
+            _uiState.update { it.copy(serverLabel = label, serverStatus = ServerStatus.CHECKING) }
+            val blocked = !localNetwork.isGranted() && LocalAddresses.resolvesToLocalNetwork(url.host, ioDispatcher)
+            val online = !blocked && probe.probe(url) == ServerProbe.Result.Online
+            _uiState.update {
+                it.copy(
+                    serverStatus = if (online) ServerStatus.ONLINE else ServerStatus.OFFLINE,
+                    needsLocalNetworkPermission = blocked,
+                )
+            }
+        }
+    }
+
+    fun onUsernameChange(value: String) = _uiState.update { it.copy(username = value, error = null) }
+    fun onPasswordChange(value: String) = _uiState.update { it.copy(password = value, error = null) }
+
+    fun submit() {
+        val state = _uiState.value
+        if (state.submitting) return
+        if (state.username.isBlank() || state.password.isEmpty()) {
+            _uiState.update { it.copy(error = "Username and password are required.") }
+            return
+        }
+        _uiState.update { it.copy(submitting = true, error = null, signOutReason = null) }
+        viewModelScope.launch {
+            val result = sessionRepository.login(state.username, state.password)
+            // On success the session state switches the whole app to the signed-in flow.
+            _uiState.update {
+                when (result) {
+                    is ApiResult.Success -> it.copy(submitting = false, password = "")
+                    is ApiResult.Failure -> it.copy(submitting = false, error = result.error.toAuthMessage())
+                }
+            }
+        }
+    }
+}
+
+// ---- Create family (parent sign-up) ---------------------------------------------------------
+
+data class RegisterUiState(
+    val familyName: String = "",
+    val displayName: String = "",
+    val username: String = "",
+    val password: String = "",
+    val confirmPassword: String = "",
+    val submitting: Boolean = false,
+    val error: String? = null,
+)
+
+@HiltViewModel
+class RegisterViewModel @Inject constructor(
+    private val sessionRepository: SessionRepository,
+) : ViewModel() {
+
+    private val _uiState = MutableStateFlow(RegisterUiState())
+    val uiState: StateFlow<RegisterUiState> = _uiState.asStateFlow()
+
+    fun update(transform: (RegisterUiState) -> RegisterUiState) = _uiState.update { transform(it).copy(error = null) }
+
+    fun submit() {
+        val s = _uiState.value
+        if (s.submitting) return
+        val error = when {
+            listOf(s.familyName, s.displayName, s.username, s.password).any { it.isBlank() } -> "All fields are required."
+            s.username.trim().contains(' ') -> "Usernames can't contain spaces."
+            s.password.length < MIN_PASSWORD_LENGTH -> "Password must be at least $MIN_PASSWORD_LENGTH characters."
+            s.password != s.confirmPassword -> "Passwords do not match."
+            else -> null
+        }
+        if (error != null) {
+            _uiState.update { it.copy(error = error) }
+            return
+        }
+        _uiState.update { it.copy(submitting = true, error = null) }
+        viewModelScope.launch {
+            val result = sessionRepository.registerParent(s.familyName, s.displayName, s.username, s.password)
+            _uiState.update {
+                when (result) {
+                    is ApiResult.Success -> it.copy(submitting = false)
+                    is ApiResult.Failure -> it.copy(submitting = false, error = result.error.toAuthMessage())
+                }
+            }
+        }
+    }
+}
+
+// ---- Join a family with a code (child sign-up) ----------------------------------------------
+
+data class JoinFamilyUiState(
+    val joinCode: String = "",
+    val displayName: String = "",
+    val username: String = "",
+    val password: String = "",
+    val submitting: Boolean = false,
+    val error: String? = null,
+)
+
+@HiltViewModel
+class JoinFamilyViewModel @Inject constructor(
+    private val sessionRepository: SessionRepository,
+) : ViewModel() {
+
+    private val _uiState = MutableStateFlow(JoinFamilyUiState())
+    val uiState: StateFlow<JoinFamilyUiState> = _uiState.asStateFlow()
+
+    fun update(transform: (JoinFamilyUiState) -> JoinFamilyUiState) = _uiState.update { transform(it).copy(error = null) }
+
+    /** Join codes are 6 letters/digits; normalize as the user types. */
+    fun onJoinCodeChange(value: String) = update { state ->
+        state.copy(joinCode = value.uppercase().filter { it.isLetterOrDigit() }.take(JOIN_CODE_LENGTH))
+    }
+
+    fun submit() {
+        val s = _uiState.value
+        if (s.submitting) return
+        val error = when {
+            listOf(s.joinCode, s.displayName, s.username, s.password).any { it.isBlank() } -> "All fields are required."
+            s.joinCode.length != JOIN_CODE_LENGTH -> "Join codes are $JOIN_CODE_LENGTH characters."
+            s.username.trim().contains(' ') -> "Usernames can't contain spaces."
+            else -> null
+        }
+        if (error != null) {
+            _uiState.update { it.copy(error = error) }
+            return
+        }
+        _uiState.update { it.copy(submitting = true, error = null) }
+        viewModelScope.launch {
+            val result = sessionRepository.joinFamily(s.joinCode, s.displayName, s.username, s.password)
+            _uiState.update {
+                when (result) {
+                    is ApiResult.Success -> it.copy(submitting = false)
+                    is ApiResult.Failure -> it.copy(submitting = false, error = result.error.toAuthMessage())
+                }
+            }
+        }
+    }
+
+    companion object {
+        const val JOIN_CODE_LENGTH = 6
+    }
+}
+
+// ---- Forgot parent password (family recovery key) -------------------------------------------
+
+data class ForgotPasswordUiState(
+    val username: String = "",
+    val recoveryKey: String = "",
+    val newPassword: String = "",
+    val confirmPassword: String = "",
+    val submitting: Boolean = false,
+    val error: String? = null,
+    /** The rotated family recovery key after a successful reset (shown once). */
+    val newRecoveryKey: String? = null,
+)
+
+@HiltViewModel
+class ForgotPasswordViewModel @Inject constructor(
+    private val sessionRepository: SessionRepository,
+    settingsRepository: AppSettingsRepository,
+) : ViewModel() {
+
+    private val _uiState = MutableStateFlow(ForgotPasswordUiState())
+    val uiState: StateFlow<ForgotPasswordUiState> = _uiState.asStateFlow()
+
+    init {
+        viewModelScope.launch {
+            val last = settingsRepository.settings.first().lastUsername
+            if (last != null) _uiState.update { if (it.username.isEmpty()) it.copy(username = last) else it }
+        }
+    }
+
+    fun update(transform: (ForgotPasswordUiState) -> ForgotPasswordUiState) = _uiState.update { transform(it).copy(error = null) }
+
+    fun submit() {
+        val s = _uiState.value
+        if (s.submitting) return
+        val error = when {
+            listOf(s.username, s.recoveryKey, s.newPassword, s.confirmPassword).any { it.isBlank() } -> "All fields are required."
+            s.newPassword.length < MIN_PASSWORD_LENGTH -> "New password must be at least $MIN_PASSWORD_LENGTH characters."
+            s.newPassword != s.confirmPassword -> "Passwords do not match."
+            else -> null
+        }
+        if (error != null) {
+            _uiState.update { it.copy(error = error) }
+            return
+        }
+        _uiState.update { it.copy(submitting = true, error = null) }
+        viewModelScope.launch {
+            val result = sessionRepository.resetForgottenPassword(s.username, s.recoveryKey, s.newPassword)
+            _uiState.update {
+                when (result) {
+                    is ApiResult.Success -> it.copy(
+                        submitting = false,
+                        newRecoveryKey = result.data.key,
+                        recoveryKey = "",
+                        newPassword = "",
+                        confirmPassword = "",
+                    )
+                    is ApiResult.Failure -> it.copy(submitting = false, error = result.error.toAuthMessage())
+                }
+            }
+        }
+    }
+}

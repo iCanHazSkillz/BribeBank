@@ -24,14 +24,18 @@ class FakeTokenProvider(var token: String? = null) : AuthTokenProvider {
 }
 
 /** The production network stack (same Json, interceptors, Retrofit config) pointed at [baseUrl]. */
-class TestNetwork(baseUrl: () -> HttpUrl?, val tokens: FakeTokenProvider = FakeTokenProvider()) {
+class TestNetwork(
+    baseUrl: () -> HttpUrl?,
+    val tokens: FakeTokenProvider = FakeTokenProvider(),
+    provider: AuthTokenProvider = tokens,
+) {
     val json: Json = NetworkFactory.createJson()
     val sessionEvents = SessionEventBus()
     val caller = ApiCaller(json)
 
     val client: OkHttpClient = OkHttpClient.Builder()
         .addInterceptor(BaseUrlInterceptor(baseUrl))
-        .addInterceptor(AuthInterceptor(tokens, sessionEvents))
+        .addInterceptor(AuthInterceptor(provider, sessionEvents))
         .build()
 
     val retrofit: Retrofit = NetworkFactory.createRetrofit(client, json)

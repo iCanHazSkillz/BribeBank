@@ -51,6 +51,7 @@ import com.homeflixlab.bribebank.core.network.model.ForgotPasswordRequest
 import com.homeflixlab.bribebank.core.network.model.GiveTicketsRequest
 import com.homeflixlab.bribebank.core.network.model.JoinFamilyRequest
 import com.homeflixlab.bribebank.core.network.model.LoginRequest
+import com.homeflixlab.bribebank.core.network.model.MeResponse
 import com.homeflixlab.bribebank.core.network.model.PasswordChangeRequest
 import com.homeflixlab.bribebank.core.network.model.PauseSeriesRequest
 import com.homeflixlab.bribebank.core.network.model.PurchaseRequest
@@ -94,6 +95,9 @@ class AuthRemoteDataSource @Inject constructor(
         call { SessionToken(api.joinFamily(JoinFamilyRequest(joinCode, username, password, displayName)).token) }
 
     suspend fun me(): ApiResult<CurrentUser> = call { api.me().toDomain() }
+
+    /** Raw `/auth/me` payload, for persisting the profile alongside the session. */
+    suspend fun profile(): ApiResult<MeResponse> = call { api.me() }
 
     suspend fun regenerateJoinCode(): ApiResult<JoinCode> = call { api.regenerateJoinCode().toDomain() }
 
