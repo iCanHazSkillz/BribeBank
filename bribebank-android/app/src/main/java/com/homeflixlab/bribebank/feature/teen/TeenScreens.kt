@@ -1,5 +1,8 @@
 package com.homeflixlab.bribebank.feature.teen
 
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -277,18 +280,25 @@ private fun WheelCard(prizes: Int, spinCost: Int, onSpin: () -> Unit, modifier: 
     val slices = listOf(colors.background, colors.hero.container, colors.win.container, colors.recap.container)
     BlockCard(modifier = modifier.fillMaxWidth().height(176.dp), accent = accent, contentPadding = PaddingValues(0.dp)) {
         Box(Modifier.fillMaxSize()) {
+            // requiredSize: the wheel is larger than the card (it bleeds off the edge), so it must
+            // not be squeezed to the card's height, or the slices become an oval inside the ring.
             Canvas(
                 Modifier
-                    .size(220.dp)
+                    .requiredSize(220.dp)
                     .align(Alignment.CenterEnd)
                     .offset(x = 70.dp, y = (-20).dp)
                     .clearAndSetSemantics { },
             ) {
+                val ring = 6.dp.toPx()
+                // Slices and ring share one square, with the ring centred on the slices' edge.
+                val radius = size.minDimension / 2 - ring / 2
+                val topLeft = Offset(center.x - radius, center.y - radius)
+                val square = Size(radius * 2, radius * 2)
                 val sweep = 360f / 8
                 repeat(8) { i ->
-                    drawArc(slices[i % slices.size], startAngle = i * sweep, sweepAngle = sweep, useCenter = true)
+                    drawArc(slices[i % slices.size], startAngle = i * sweep, sweepAngle = sweep, useCenter = true, topLeft = topLeft, size = square)
                 }
-                drawCircle(accent.content, radius = size.minDimension / 2, style = androidx.compose.ui.graphics.drawscope.Stroke(width = 6.dp.toPx()))
+                drawCircle(accent.content, radius = radius, style = androidx.compose.ui.graphics.drawscope.Stroke(width = ring))
                 drawCircle(accent.content, radius = 18.dp.toPx())
             }
             Column(Modifier.padding(20.dp).fillMaxHeight()) {
