@@ -5,7 +5,7 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
-import com.homeflixlab.bribebank.core.model.ThemeMode
+import com.homeflixlab.bribebank.core.model.AppTheme
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import javax.inject.Inject
@@ -15,8 +15,10 @@ import javax.inject.Singleton
 data class AppSettings(
     /** Normalized API base URL, e.g. `https://bribebank.example.com` or `http://192.168.1.20:3040`. */
     val serverUrl: String? = null,
-    val themeMode: ThemeMode = ThemeMode.DARK,
-    val dynamicColor: Boolean = false,
+    /** Chosen look; null = the default for the signed-in role ([AppTheme.defaultFor]). */
+    val theme: AppTheme? = null,
+    /** Full-screen win animations (the user can turn them off under Me). */
+    val celebrations: Boolean = true,
     /** Last username that signed in on this device, to prefill the sign-in form. */
     val lastUsername: String? = null,
 )
@@ -24,8 +26,8 @@ data class AppSettings(
 interface AppSettingsRepository {
     val settings: Flow<AppSettings>
     suspend fun setServerUrl(url: String?)
-    suspend fun setThemeMode(mode: ThemeMode)
-    suspend fun setDynamicColor(enabled: Boolean)
+    suspend fun setTheme(theme: AppTheme?)
+    suspend fun setCelebrations(enabled: Boolean)
     suspend fun setLastUsername(username: String?)
 }
 
@@ -36,18 +38,16 @@ class DataStoreAppSettingsRepository @Inject constructor(
 
     private object Keys {
         val SERVER_URL = stringPreferencesKey("server_url")
-        val THEME_MODE = stringPreferencesKey("theme_mode")
-        val DYNAMIC_COLOR = booleanPreferencesKey("dynamic_color")
+        val THEME = stringPreferencesKey("app_theme")
+        val CELEBRATIONS = booleanPreferencesKey("celebrations")
         val LAST_USERNAME = stringPreferencesKey("last_username")
     }
 
     override val settings: Flow<AppSettings> = dataStore.data.map { prefs ->
         AppSettings(
             serverUrl = prefs[Keys.SERVER_URL],
-            themeMode = prefs[Keys.THEME_MODE]
-                ?.let { runCatching { ThemeMode.valueOf(it) }.getOrNull() }
-                ?: ThemeMode.DARK,
-            dynamicColor = prefs[Keys.DYNAMIC_COLOR] ?: false,
+            theme = prefs[Keys.THEME]?.let { runCatching { AppTheme.valueOf(it) }.getOrNull() },
+            celebrations = prefs[Keys.CELEBRATIONS] ?: true,
             lastUsername = prefs[Keys.LAST_USERNAME],
         )
     }
@@ -58,12 +58,14 @@ class DataStoreAppSettingsRepository @Inject constructor(
         }
     }
 
-    override suspend fun setThemeMode(mode: ThemeMode) {
-        dataStore.edit { it[Keys.THEME_MODE] = mode.name }
+    override suspend fun setTheme(theme: AppTheme?) {
+        dataStore.edit { prefs ->
+            if (theme == null) prefs.remove(Keys.THEME) else prefs[Keys.THEME] = theme.name
+        }
     }
 
-    override suspend fun setDynamicColor(enabled: Boolean) {
-        dataStore.edit { it[Keys.DYNAMIC_COLOR] = enabled }
+    override suspend fun setCelebrations(enabled: Boolean) {
+        dataStore.edit { it[Keys.CELEBRATIONS] = enabled }
     }
 
     override suspend fun setLastUsername(username: String?) {

@@ -28,7 +28,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -53,12 +52,14 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
-import com.homeflixlab.bribebank.core.designsystem.component.BrandGradientBackground
+import com.homeflixlab.bribebank.core.designsystem.component.BrandBackground
+import com.homeflixlab.bribebank.core.designsystem.component.TileIconButton
+import com.homeflixlab.bribebank.core.designsystem.theme.BribeBankTheme
 import com.homeflixlab.bribebank.core.designsystem.component.BrandMark
 
 /**
- * Shared frame for the sign-in screens: brand gradient, logo, and a card holding the form,
- * like the web login view. Scrolls and stays above the keyboard.
+ * Shared frame for the sign-in screens: themed background, logo, title and a card holding the
+ * form. Scrolls and stays above the keyboard.
  */
 @Composable
 fun AuthLayout(
@@ -67,7 +68,7 @@ fun AuthLayout(
     topEnd: @Composable () -> Unit = {},
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    BrandGradientBackground {
+    BrandBackground {
         Column(
             modifier = Modifier
                 .safeDrawingPadding()
@@ -80,18 +81,21 @@ fun AuthLayout(
         ) {
             Box(Modifier.fillMaxWidth().height(48.dp)) {
                 if (onBack != null) {
-                    FilledTonalIconButton(onClick = onBack, modifier = Modifier.align(Alignment.CenterStart)) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
-                    }
+                    TileIconButton(Icons.AutoMirrored.Filled.ArrowBack, "Back", onClick = onBack, modifier = Modifier.align(Alignment.CenterStart))
                 }
                 Box(Modifier.align(Alignment.CenterEnd)) { topEnd() }
             }
-            BrandMark(logoSize = 88.dp, subtitle = title)
-            Spacer(Modifier.height(24.dp))
+            BrandMark(logoSize = 72.dp)
+            Text(
+                title,
+                style = MaterialTheme.typography.headlineSmall,
+                color = BribeBankTheme.colors.muted,
+                modifier = Modifier.padding(top = 4.dp),
+            )
+            Spacer(Modifier.height(20.dp))
             Card(
-                shape = RoundedCornerShape(24.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
-                elevation = CardDefaults.cardElevation(defaultElevation = 8.dp),
+                shape = MaterialTheme.shapes.extraLarge,
+                colors = CardDefaults.cardColors(containerColor = BribeBankTheme.colors.surface),
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Column(

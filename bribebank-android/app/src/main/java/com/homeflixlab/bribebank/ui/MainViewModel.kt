@@ -6,6 +6,7 @@ import com.homeflixlab.bribebank.core.data.auth.SessionRepository
 import com.homeflixlab.bribebank.core.data.auth.SessionState
 import com.homeflixlab.bribebank.core.data.settings.AppSettings
 import com.homeflixlab.bribebank.core.data.settings.AppSettingsRepository
+import com.homeflixlab.bribebank.core.model.AppTheme
 import com.homeflixlab.bribebank.core.model.Role
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.SharingStarted
@@ -25,7 +26,11 @@ sealed interface AppFlow {
 
 sealed interface MainUiState {
     data object Loading : MainUiState
-    data class Ready(val settings: AppSettings, val flow: AppFlow) : MainUiState
+    data class Ready(val settings: AppSettings, val flow: AppFlow) : MainUiState {
+        /** The user's pick, else the role default (kids Midnight, parents Sorbet; Midnight before sign-in). */
+        val theme: AppTheme
+            get() = settings.theme ?: AppTheme.defaultFor(isParent = (flow as? AppFlow.SignedIn)?.role == Role.PARENT)
+    }
 }
 
 /** Activity-level state: theme plus which flow to show (server setup, sign-in, or home). */

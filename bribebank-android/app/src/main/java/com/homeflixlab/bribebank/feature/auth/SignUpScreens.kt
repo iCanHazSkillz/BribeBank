@@ -181,12 +181,12 @@ private fun RecoveryKeyResult(key: String, onDone: () -> Unit) {
         }
     }
     Surface(
-        color = BribeBankTheme.extendedColors.success.copy(alpha = 0.15f),
+        color = BribeBankTheme.colors.success.copy(alpha = 0.15f),
         shape = RoundedCornerShape(16.dp),
         modifier = Modifier.fillMaxWidth(),
     ) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text("Password reset successful", style = MaterialTheme.typography.titleMedium, color = BribeBankTheme.extendedColors.success)
+            Text("Password reset successful", style = MaterialTheme.typography.titleMedium, color = BribeBankTheme.colors.success)
             Text("Your family has a new recovery key. It is shown only once:", style = MaterialTheme.typography.bodyMedium)
             SelectionContainer {
                 Text(key, fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.titleMedium)
@@ -198,7 +198,7 @@ private fun RecoveryKeyResult(key: String, onDone: () -> Unit) {
             Text(
                 "Store it somewhere safe, like a password manager. The old key no longer works.",
                 style = MaterialTheme.typography.bodySmall,
-                color = BribeBankTheme.extendedColors.warning,
+                color = BribeBankTheme.colors.warning,
             )
         }
     }

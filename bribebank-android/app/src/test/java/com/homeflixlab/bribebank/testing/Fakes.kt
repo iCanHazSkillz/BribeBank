@@ -3,7 +3,7 @@ package com.homeflixlab.bribebank.testing
 import com.homeflixlab.bribebank.core.data.auth.SecretCipher
 import com.homeflixlab.bribebank.core.data.settings.AppSettings
 import com.homeflixlab.bribebank.core.data.settings.AppSettingsRepository
-import com.homeflixlab.bribebank.core.model.ThemeMode
+import com.homeflixlab.bribebank.core.model.AppTheme
 import com.homeflixlab.bribebank.core.network.LocalNetworkPermission
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
@@ -12,8 +12,8 @@ class FakeSettingsRepository(initial: AppSettings = AppSettings()) : AppSettings
     val state = MutableStateFlow(initial)
     override val settings = state
     override suspend fun setServerUrl(url: String?) = state.update { it.copy(serverUrl = url) }
-    override suspend fun setThemeMode(mode: ThemeMode) = state.update { it.copy(themeMode = mode) }
-    override suspend fun setDynamicColor(enabled: Boolean) = state.update { it.copy(dynamicColor = enabled) }
+    override suspend fun setTheme(theme: AppTheme?) = state.update { it.copy(theme = theme) }
+    override suspend fun setCelebrations(enabled: Boolean) = state.update { it.copy(celebrations = enabled) }
     override suspend fun setLastUsername(username: String?) = state.update { it.copy(lastUsername = username) }
 }
 

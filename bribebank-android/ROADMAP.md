@@ -137,27 +137,27 @@ Original M3 scope:
 
 > **Re-planned 2026-12-03 (after M3).** M0–M3 (foundation, API client, auth, data and realtime) carry over unchanged. M4 onward is rebuilt around the v2 mobile-first design and the web-app removal. The old plan (child wallet / child economy / parent Assign-Manage-Create-Family tabs mirroring the web) is in git history.
 
-**M4 — Design system & app shells**
-- *Theme*:
-  - `BribeBankTheme` with the four themes (Midnight, Sorbet, Matcha, Cloud), each a full token set: background, surfaces, ink and muted text, accent blocks with their "on" colors, and the kid's color.
-  - Defaults: Midnight for kids, Sorbet for parents. Theme choice kept in DataStore (synced to the server in M5).
-  - Bundled Bricolage Grotesque + Inter.
-  - Type scale with display numbers (the 168/104/72/64 sp hero numbers).
-  - Shape scale (20–36 dp radii).
-- *Components* (each with previews and screenshot tests in all 4 themes):
-  - floating pill nav bar
-  - hero balance block, color-block card, task row with points + check button
-  - ticket chip, tilted "sticker" badge
-  - progress bar and streak strip
-  - segmented pill tabs, chips, avatar with ring, extended FAB, bottom sheet, snackbar
-  - the win-moment overlay scaffold
-- *Shells*:
-  - Kids: Today · Shop · Activity · Me.
-  - Parents: Inbox · Kids · Library, plus a profile sheet.
-  - Each tab keeps its own back stack (Nav3 multiple back stacks). These replace the M2/M3 interim tabs and previews.
-- *Restyle*: welcome, sign-in, sign-up, join, recovery key, server setup and settings in the new brand. The old `TailwindPalette` dark theme is retired. Template colors are mapped onto the accent set.
-- *Motion & haptics* helpers, honoring the system animator duration scale (reduce motion).
-- **Demo**: both shells navigable on the phone with real data in placeholder layouts, and a theme switch that changes everything live.
+**M4 — Design system & app shells** ✅ *(done 2026-12-03)*
+- *Done — theme* (`core/designsystem/theme`):
+  - `BrandColors` tokens for Midnight, Sorbet, Matcha and Cloud: background, surfaces, ink/muted, and accent pairs (action, highlight, hero, streak, attention, win, recap).
+  - Mapped onto Material roles, so stock fields, switches and dialogs match.
+  - `BrandColorsTest` checks every text and outline pair against WCAG AA.
+  - Bundled Bricolage Grotesque (opsz pinned at 96 for numbers and 24 for titles) + Inter; OFL licenses in `assets/licenses/`.
+  - Type scale (104/72/44 sp numbers, 168 sp celebration) and 10–32 dp shapes.
+  - `MemberColors`: kids take the kid palette by join order; the API's Tailwind template colors map onto accents. `TailwindPalette` and dynamic color were removed.
+- *Done — components* (`core/designsystem/component`):
+  - `FloatingNavBar`, `HeroBalance` (number rolls on change, goal bar), `BlockCard`, `Sticker`, `TicketChip`
+  - `BrandProgressBar`, `StreakStrip`/`StreakCard`, `SectionHeader`
+  - `BrandButton`, `CheckButton`, `PillTabs`, `BrandFab`, `TaskRow`, `StatusTag`, `BrandTopBar`, `TileIconButton`, `AvatarButton`
+  - `WinMoment` (spring-in number, decorative shapes, haptic) and `BrandHaptics` (View haptics, no VIBRATE permission)
+  - Motion follows the system "remove animations" setting.
+  - Compose preview screenshot tests in all 4 themes (`app/src/screenshotTest`; `./gradlew validateDebugScreenshotTest`, references in `app/src/screenshotTestDebug`).
+- *Done — shells* (`feature/home`, `feature/teen`, `feature/parent`):
+  - Kids: Today · Shop · Activity · Me. Parents: Inbox · Kids · Library, with a profile screen behind the avatar and a one-kid screen.
+  - Each tab keeps its own back stack (`TabNavigation`, Nav3 multiple-back-stacks recipe): back returns to the first tab, and re-tapping a tab pops it to its root.
+  - The screens use real data from the M3 repositories. Actions that belong to M6–M9 show a "coming in the next update" message.
+- *Done — restyle*: sign-in, sign-up, recovery and server setup use the new background, logo and cards. Settings became "server & app". The theme picker ("pick your vibe") and the win-animation toggle live under Me, and the theme is stored per device (default by role).
+- *Deferred*: today's ticket delta, goals and the weekly ticket totals need M5's endpoints. The recap counts tasks done and activity per day until then.
 
 **M5 — API 2.0 (mobile-shaped, breaking allowed)**
 - *Aggregates*:

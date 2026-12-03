@@ -6,9 +6,21 @@ import com.homeflixlab.bribebank.core.data.auth.SessionRepository
 import com.homeflixlab.bribebank.core.data.auth.SessionState
 import com.homeflixlab.bribebank.core.data.family.FamilyDataRepository
 import com.homeflixlab.bribebank.core.data.family.FamilySync
+import com.homeflixlab.bribebank.core.data.family.WheelState
+import com.homeflixlab.bribebank.core.data.settings.AppSettings
+import com.homeflixlab.bribebank.core.data.settings.AppSettingsRepository
+import com.homeflixlab.bribebank.core.model.AppNotification
+import com.homeflixlab.bribebank.core.model.AppTheme
+import com.homeflixlab.bribebank.core.model.AssignedReward
+import com.homeflixlab.bribebank.core.model.BountyAssignment
 import com.homeflixlab.bribebank.core.model.BountyStatus
+import com.homeflixlab.bribebank.core.model.BountyTemplate
 import com.homeflixlab.bribebank.core.model.CurrentUser
+import com.homeflixlab.bribebank.core.model.HistoryEvent
 import com.homeflixlab.bribebank.core.model.PrizeStatus
+import com.homeflixlab.bribebank.core.model.RewardTemplate
+import com.homeflixlab.bribebank.core.model.StoreItem
+import com.homeflixlab.bribebank.core.model.User
 import com.homeflixlab.bribebank.core.network.LocalAddresses
 import com.homeflixlab.bribebank.core.network.LocalNetworkPermission
 import com.homeflixlab.bribebank.core.network.ServerConfig
@@ -25,6 +37,7 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
+/** Connection and account state shown by both shells. */
 data class HomeUiState(
     val currentUser: CurrentUser? = null,
     val offline: Boolean = false,
@@ -32,17 +45,49 @@ data class HomeUiState(
     /** Offline because Android 17+ blocks the LAN server until local network access is granted. */
     val needsLocalNetworkPermission: Boolean = false,
     val realtime: RealtimeStatus = RealtimeStatus.DISCONNECTED,
-)
+    val settings: AppSettings = AppSettings(),
+) {
+    val theme: AppTheme
+        get() = settings.theme ?: AppTheme.defaultFor(currentUser?.user?.isParent == true)
+}
 
-/** One line in a tab's interim data preview (replaced by the real screens in M4–M8). */
-data class PreviewRow(val leading: String, val title: String, val subtitle: String? = null)
+/**
+ * The signed-in family's data, already split the way the tabs need it. Built from the M3
+ * repositories; M5 replaces parts of it with the mobile-shaped endpoints (`/me/home`, inbox, week).
+ */
+data class HomeData(
+    val me: User? = null,
+    val members: List<User> = emptyList(),
+    /** Kid: own open tasks (anything not verified). */
+    val myTasks: List<BountyAssignment> = emptyList(),
+    /** Kid: own rewards that aren't used up. */
+    val myRewards: List<AssignedReward> = emptyList(),
+    val storeItems: List<StoreItem> = emptyList(),
+    val wheel: WheelState? = null,
+    val history: List<HistoryEvent> = emptyList(),
+    val notifications: List<AppNotification> = emptyList(),
+    /** Parent: tasks kids marked done, waiting for a check. */
+    val toVerify: List<BountyAssignment> = emptyList(),
+    /** Parent: rewards kids want to use. */
+    val claims: List<AssignedReward> = emptyList(),
+    val allAssignments: List<BountyAssignment> = emptyList(),
+    val allRewards: List<AssignedReward> = emptyList(),
+    val rewardTemplates: List<RewardTemplate> = emptyList(),
+    val taskTemplates: List<BountyTemplate> = emptyList(),
+    /** True until the first data arrives (snapshot or network). */
+    val loading: Boolean = true,
+) {
+    val kids: List<User> get() = members.filter { !it.isParent }
+    val inboxCount: Int get() = toVerify.size + claims.size
+    val unreadCount: Int get() = notifications.count { !it.isRead }
+}
 
-/** Shared by the parent and child shells: who is signed in, connectivity, previews, sign out. */
 @HiltViewModel
 class HomeViewModel @Inject constructor(
     private val sessionRepository: SessionRepository,
     private val familySync: FamilySync,
     repository: FamilyDataRepository,
+    private val settingsRepository: AppSettingsRepository,
     private val serverConfig: ServerConfig,
     private val localNetwork: LocalNetworkPermission,
     @IoDispatcher private val ioDispatcher: CoroutineDispatcher,
@@ -56,50 +101,42 @@ class HomeViewModel @Inject constructor(
         refreshing,
         localNetworkBlocked,
         familySync.connectionStatus,
-    ) { session, isRefreshing, blocked, realtime ->
+        settingsRepository.settings,
+    ) { session, isRefreshing, blocked, realtime, settings ->
         val signedIn = session as? SessionState.SignedIn
         val offline = signedIn?.offline == true
-        HomeUiState(signedIn?.currentUser, offline, isRefreshing, offline && blocked, realtime)
+        HomeUiState(signedIn?.currentUser, offline, isRefreshing, offline && blocked, realtime, settings)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), HomeUiState())
 
-    /** Interim previews per tab, straight from the live repositories. */
-    val previews: StateFlow<Map<HomeTabId, List<PreviewRow>>> = combine(
-        combine(repository.members, repository.rewardTemplates, repository.assignedRewards) { a, b, c -> Triple(a, b, c) },
-        combine(repository.bountyTemplates, repository.bountyAssignments, repository.storeItems) { a, b, c -> Triple(a, b, c) },
-        combine(repository.wheel, repository.history, sessionRepository.state) { a, b, c -> Triple(a, b, c) },
-    ) { (members, rewardTemplates, assigned), (bountyTemplates, assignments, store), (wheel, history, session) ->
+    val data: StateFlow<HomeData> = combine(
+        combine(repository.members, repository.assignedRewards, repository.bountyAssignments) { a, b, c -> Triple(a, b, c) },
+        combine(repository.storeItems, repository.wheel, repository.history) { a, b, c -> Triple(a, b, c) },
+        combine(repository.notifications, repository.rewardTemplates, repository.bountyTemplates) { a, b, c -> Triple(a, b, c) },
+        sessionRepository.state,
+    ) { (members, rewards, assignments), (store, wheel, history), (notifications, rewardTemplates, taskTemplates), session ->
         val me = (session as? SessionState.SignedIn)?.currentUser?.user
-        val names = members.data.orEmpty().associate { it.id to it.displayName }
-        val historyRows = history.data.orEmpty().take(30).map {
-            PreviewRow(it.emoji, "${it.userName}: ${it.title}", "${it.action.lowercase().replace('_', ' ')} · ${it.actorName}")
-        }
-        val storeRows = store.data.orEmpty().map { PreviewRow("🛍️", it.title, "${it.cost} tickets") } +
-            wheel.data?.segments.orEmpty().map { PreviewRow("🎡", it.label, "wheel · spin cost ${wheel.data?.config?.spinCost}") }
-        mapOf(
-            HomeTabId.ASSIGN to members.data.orEmpty().filter { !it.isParent }.map {
-                PreviewRow("🧒", it.displayName, "${it.ticketBalance} tickets")
-            },
-            HomeTabId.MANAGE to assigned.data.orEmpty().filter { it.status == PrizeStatus.PENDING_APPROVAL }.map {
-                PreviewRow(it.emoji, it.title, "${names[it.userId] ?: "?"} wants to use it")
-            } + assignments.data.orEmpty().filter { it.status == BountyStatus.COMPLETED }.map {
-                PreviewRow(it.bounty?.emoji ?: "✅", it.bounty?.title ?: "Task", "${names[it.userId] ?: "?"} finished · verify")
-            } + historyRows,
-            HomeTabId.CREATE to rewardTemplates.data.orEmpty().map { PreviewRow(it.emoji, it.title, "reward · ${it.type.name.lowercase()}") } +
-                bountyTemplates.data.orEmpty().map { PreviewRow(it.emoji, it.title, "task · ${it.rewardValue}") },
-            HomeTabId.STORE to storeRows,
-            HomeTabId.FAMILY to members.data.orEmpty().map {
-                PreviewRow(if (it.isParent) "🧑" else "🧒", it.displayName, "@${it.username} · ${it.role.name.lowercase()}")
-            },
-            HomeTabId.REWARDS to assigned.data.orEmpty().filter { it.userId == me?.id && it.status != PrizeStatus.REDEEMED }.map {
-                PreviewRow(it.emoji, it.title, it.status.name.lowercase().replace('_', ' '))
-            },
-            HomeTabId.TASKS to assignments.data.orEmpty()
+        val allRewards = rewards.data.orEmpty()
+        val allAssignments = assignments.data.orEmpty()
+        HomeData(
+            me = me,
+            members = members.data.orEmpty(),
+            myTasks = allAssignments
                 .filter { it.userId == me?.id && it.status != BountyStatus.VERIFIED }
-                .map { PreviewRow(it.bounty?.emoji ?: "📋", it.bounty?.title ?: "Task", it.status.name.lowercase().replace('_', ' ')) },
-            HomeTabId.CHILD_STORE to storeRows,
-            HomeTabId.HISTORY to historyRows,
+                .sortedWith(compareBy({ it.status != BountyStatus.DENIED }, { it.deadlineExpiresAt ?: java.time.Instant.MAX })),
+            myRewards = allRewards.filter { it.userId == me?.id && it.status != PrizeStatus.REDEEMED },
+            storeItems = store.data.orEmpty().sortedBy { it.cost },
+            wheel = wheel.data,
+            history = history.data.orEmpty().sortedByDescending { it.timestamp },
+            notifications = notifications.data.orEmpty().sortedByDescending { it.timestamp },
+            toVerify = allAssignments.filter { it.status == BountyStatus.COMPLETED }.sortedBy { it.completedAt },
+            claims = allRewards.filter { it.status == PrizeStatus.PENDING_APPROVAL }.sortedBy { it.claimedAt },
+            allAssignments = allAssignments,
+            allRewards = allRewards,
+            rewardTemplates = rewardTemplates.data.orEmpty(),
+            taskTemplates = taskTemplates.data.orEmpty(),
+            loading = members.data == null && assignments.data == null,
         )
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), HomeData())
 
     init {
         viewModelScope.launch { updateLocalNetworkBlocked() }
@@ -115,6 +152,14 @@ class HomeViewModel @Inject constructor(
             familySync.requestRefresh(SyncTarget.ALL)
             refreshing.value = false
         }
+    }
+
+    fun setTheme(theme: AppTheme) {
+        viewModelScope.launch { settingsRepository.setTheme(theme) }
+    }
+
+    fun setCelebrations(enabled: Boolean) {
+        viewModelScope.launch { settingsRepository.setCelebrations(enabled) }
     }
 
     private suspend fun updateLocalNetworkBlocked() {

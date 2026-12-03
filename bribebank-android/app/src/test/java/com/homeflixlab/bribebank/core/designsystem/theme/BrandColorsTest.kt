@@ -1,0 +1,57 @@
+package com.homeflixlab.bribebank.core.designsystem.theme
+
+import androidx.compose.ui.graphics.Color
+import com.homeflixlab.bribebank.core.model.AppTheme
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.pow
+
+/** Every text/background pair in every theme meets WCAG AA (4.5:1 text, 3:1 UI outlines). */
+class BrandColorsTest {
+
+    private fun channel(c: Float): Double = if (c <= 0.03928f) c / 12.92 else ((c + 0.055) / 1.055).pow(2.4)
+
+    private fun luminance(color: Color) = 0.2126 * channel(color.red) + 0.7152 * channel(color.green) + 0.0722 * channel(color.blue)
+
+    private fun contrast(a: Color, b: Color): Double {
+        val la = luminance(a)
+        val lb = luminance(b)
+        return (max(la, lb) + 0.05) / (min(la, lb) + 0.05)
+    }
+
+    private fun failures(colors: BrandColors): List<String> = buildList {
+        fun check(name: String, fg: Color, bg: Color, min: Double = 4.5) {
+            val ratio = contrast(fg, bg)
+            if (ratio < min) add("${colors.theme} $name: %.2f < $min".format(ratio))
+        }
+        listOf("background" to colors.background, "surface" to colors.surface, "surfaceHigh" to colors.surfaceHigh).forEach { (bgName, bg) ->
+            check("ink on $bgName", colors.ink, bg)
+            check("muted on $bgName", colors.muted, bg)
+        }
+        check("danger on background", colors.danger, colors.background)
+        check("danger on surface", colors.danger, colors.surface)
+        check("outline on background", colors.outline, colors.background, min = 3.0)
+        check("outline on surface", colors.outline, colors.surface, min = 3.0)
+        colors.accents.forEach { (name, accent) -> check("$name content", accent.content, accent.container) }
+    }
+
+    @Test fun `all themes pass WCAG AA`() {
+        val problems = AppTheme.entries.flatMap { failures(brandColorsFor(it)) }
+        assertTrue(problems.joinToString("\n"), problems.isEmpty())
+    }
+
+    @Test fun `each theme maps to its own tokens`() {
+        AppTheme.entries.forEach { assertEquals(it, brandColorsFor(it).theme) }
+        assertEquals(AppTheme.MIDNIGHT, AppTheme.defaultFor(isParent = false))
+        assertEquals(AppTheme.SORBET, AppTheme.defaultFor(isParent = true))
+    }
+
+    @Test fun `kid colors cycle`() {
+        val c = MidnightColors
+        assertEquals(c.kidAccent(0), c.kidAccent(4))
+        assertEquals(4, c.kidPalette.toSet().size)
+    }
+}
