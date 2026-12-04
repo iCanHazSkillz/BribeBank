@@ -5,13 +5,13 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
@@ -38,6 +38,9 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.MutableIntState
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -60,8 +63,7 @@ import androidx.navigation3.runtime.rememberDecoratedNavEntries
 import androidx.navigation3.runtime.rememberNavBackStack
 import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
 import androidx.navigation3.ui.NavDisplay
-import com.homeflixlab.bribebank.core.designsystem.component.FloatingNavBar
-import com.homeflixlab.bribebank.core.designsystem.component.FloatingNavBarHeight
+import com.homeflixlab.bribebank.core.designsystem.component.BottomNavBar
 import com.homeflixlab.bribebank.core.designsystem.component.LocalNetworkPermissionCard
 import com.homeflixlab.bribebank.core.designsystem.component.NavItem
 import com.homeflixlab.bribebank.core.designsystem.theme.BribeBankTheme
@@ -76,6 +78,7 @@ import com.homeflixlab.bribebank.feature.parent.ReviewScreen
 import com.homeflixlab.bribebank.feature.teen.ActivityScreen
 import com.homeflixlab.bribebank.feature.teen.ShopScreen
 import com.homeflixlab.bribebank.feature.teen.TodayScreen
+import com.homeflixlab.bribebank.navigation.ClosesOnTabSwitch
 import com.homeflixlab.bribebank.navigation.ParentInboxKey
 import com.homeflixlab.bribebank.navigation.ParentKidKey
 import com.homeflixlab.bribebank.navigation.ParentReviewKey
@@ -87,6 +90,7 @@ import com.homeflixlab.bribebank.navigation.TeenActivityKey
 import com.homeflixlab.bribebank.navigation.TeenMeKey
 import com.homeflixlab.bribebank.navigation.TeenShopKey
 import com.homeflixlab.bribebank.navigation.TeenTodayKey
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /** What every home screen can do; screens get it (with the state) from [LocalHome]. */
@@ -109,12 +113,9 @@ class HomeState(val ui: HomeUiState, val data: HomeData, val actions: HomeAction
 /** Read by the tab screens; provided by [HomeShell] so cached nav entries always see fresh data. */
 val LocalHome = compositionLocalOf<HomeState> { error("No HomeState provided") }
 
-/** Bottom padding that clears the floating bar and the system navigation bar. */
+/** Breathing room at the end of a tab's content (the docked bar sits below the content area). */
 @Composable
-fun homeContentPadding(top: Int = 0): PaddingValues {
-    val nav = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-    return PaddingValues(top = top.dp, bottom = FloatingNavBarHeight + nav + 8.dp)
-}
+fun homeContentPadding(top: Int = 0): PaddingValues = PaddingValues(top = top.dp, bottom = 16.dp)
 
 private data class TabSpec(val key: TabKey, val item: NavItem)
 
@@ -172,6 +173,7 @@ fun HomeRoute(onOpenSettings: () -> Unit, viewModel: HomeViewModel = hiltViewMod
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun HomeShell(
     tabs: List<TabSpec>,
@@ -193,36 +195,39 @@ private fun HomeShell(
         entry<ParentKidKey> { key -> KidScreen(key.userId) }
         entry<ParentReviewKey> { key -> ReviewScreen(key.assignmentId) }
     }
-    Box(
+    Column(
         Modifier
             .fillMaxSize()
-            .background(colors.background),
+            .background(colors.background)
+            .windowInsetsPadding(WindowInsets.statusBars),
     ) {
-        Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.statusBars)) {
-            when {
-                ui.needsLocalNetworkPermission -> LocalNetworkPermissionCard(onGranted = onRetry, modifier = Modifier.padding(12.dp))
-                ui.offline -> OfflineBanner(onRetry)
-            }
+        when {
+            ui.needsLocalNetworkPermission -> LocalNetworkPermissionCard(onGranted = onRetry, modifier = Modifier.padding(12.dp))
+            ui.offline -> OfflineBanner(onRetry)
+        }
+        Box(Modifier.weight(1f).fillMaxWidth()) {
             NavDisplay(
                 entries = navigation.decoratedEntries(provider),
                 onBack = navigation::goBack,
-                modifier = Modifier.weight(1f),
+                modifier = Modifier.fillMaxSize(),
             )
+            SnackbarHost(
+                snackbar,
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(bottom = 8.dp),
+            ) { data ->
+                Snackbar(data, shape = MaterialTheme.shapes.medium, containerColor = colors.ink, contentColor = colors.background)
+            }
         }
-        FloatingNavBar(
-            items = tabs.map { it.item },
-            selectedIndex = tabs.indexOfFirst { it.key == navigation.currentTab },
-            onSelect = { navigation.navigate(tabs[it].key) },
-            modifier = Modifier.align(Alignment.BottomCenter),
-        )
-        SnackbarHost(
-            snackbar,
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .windowInsetsPadding(WindowInsets.navigationBars)
-                .padding(bottom = FloatingNavBarHeight),
-        ) { data ->
-            Snackbar(data, shape = MaterialTheme.shapes.medium, containerColor = colors.ink, contentColor = colors.background)
+        // Docked, not floating: nothing scrolls behind it. While typing it steps aside so the
+        // keyboard pushes forms up from the real bottom of the screen.
+        if (!WindowInsets.isImeVisible) {
+            BottomNavBar(
+                items = tabs.map { it.item },
+                selectedIndex = tabs.indexOfFirst { it.key == navigation.currentTab },
+                onSelect = { navigation.navigate(tabs[it].key) },
+            )
         }
     }
 }
@@ -245,6 +250,8 @@ class TabNavigation(
                 val stack = stacks.getValue(key)
                 while (stack.size > 1) stack.removeLastOrNull()
             } else {
+                // Profile and the like belong to the moment, not the tab: leaving closes them.
+                stacks.values.forEach { stack -> stack.removeAll { it is ClosesOnTabSwitch } }
                 selected.intValue = tabs.indexOf(key)
             }
         } else {
@@ -303,14 +310,27 @@ private fun OfflineBanner(onRetry: () -> Unit) {
     }
 }
 
-/** Lime = live updates, butter = connecting, grey = not connected. */
+/**
+ * Says nothing while live updates work. A dot appears only when they've been down for a few
+ * seconds (a blip while reconnecting stays silent), and not while the offline banner already
+ * explains it.
+ */
 @Composable
 fun LiveDot(status: RealtimeStatus, modifier: Modifier = Modifier) {
     val colors = BribeBankTheme.colors
+    val offline = LocalHome.current.ui.offline
+    var troubled by remember { mutableStateOf(false) }
+    LaunchedEffect(status) {
+        troubled = false
+        if (status != RealtimeStatus.CONNECTED) {
+            delay(LIVE_GRACE_MS)
+            troubled = true
+        }
+    }
+    if (!troubled || offline) return
     val (color, label) = when (status) {
-        RealtimeStatus.CONNECTED -> colors.success to "Live updates on"
-        RealtimeStatus.CONNECTING -> colors.warning to "Connecting for live updates"
-        RealtimeStatus.DISCONNECTED -> colors.outline to "Live updates off"
+        RealtimeStatus.CONNECTING -> colors.warning to "Reconnecting for live updates"
+        else -> colors.outline to "Live updates off. Pull down to refresh"
     }
     Box(
         modifier
@@ -319,3 +339,5 @@ fun LiveDot(status: RealtimeStatus, modifier: Modifier = Modifier) {
             .semantics { contentDescription = label },
     )
 }
+
+private const val LIVE_GRACE_MS = 5_000L

@@ -24,17 +24,22 @@ import com.homeflixlab.bribebank.core.designsystem.component.BrandButton
 import com.homeflixlab.bribebank.core.designsystem.component.BrandButtonStyle
 import com.homeflixlab.bribebank.core.designsystem.component.BrandFab
 import com.homeflixlab.bribebank.core.designsystem.component.CheckButton
-import com.homeflixlab.bribebank.core.designsystem.component.FloatingNavBar
+import com.homeflixlab.bribebank.core.designsystem.component.BottomNavBar
 import com.homeflixlab.bribebank.core.designsystem.component.GoalProgress
 import com.homeflixlab.bribebank.core.designsystem.component.HeroBalance
 import com.homeflixlab.bribebank.core.designsystem.component.NavItem
 import com.homeflixlab.bribebank.core.designsystem.component.PillTabs
+import com.homeflixlab.bribebank.core.designsystem.component.RewardCard
 import com.homeflixlab.bribebank.core.designsystem.component.SectionHeader
 import com.homeflixlab.bribebank.core.designsystem.component.StatusTag
 import com.homeflixlab.bribebank.core.designsystem.component.StreakCard
 import com.homeflixlab.bribebank.core.designsystem.component.TaskRow
 import com.homeflixlab.bribebank.core.designsystem.component.TicketChip
+import com.homeflixlab.bribebank.core.designsystem.component.TagButton
+import com.homeflixlab.bribebank.core.designsystem.theme.Accent
 import com.homeflixlab.bribebank.core.designsystem.theme.BribeBankTheme
+import com.homeflixlab.bribebank.core.designsystem.theme.MemberColors
+import com.homeflixlab.bribebank.core.model.PrizeType
 import com.homeflixlab.bribebank.core.model.AppTheme
 
 class ThemeProvider : PreviewParameterProvider<AppTheme> {
@@ -83,7 +88,7 @@ fun Rows(@PreviewParameter(ThemeProvider::class) theme: AppTheme) = Frame(theme)
     }
 }
 
-/** Buttons, tabs, FAB and the floating nav bar. */
+/** Buttons, tabs, FAB and the bottom nav bar. */
 @PreviewTest
 @Preview(widthDp = 390)
 @Composable
@@ -96,7 +101,7 @@ fun Controls(@PreviewParameter(ThemeProvider::class) theme: AppTheme) = Frame(th
     }
     PillTabs(listOf("Tasks", "Rewards", "History"), 0, {}, pad)
     BrandFab("Give", Icons.Rounded.Add, {}, pad)
-    FloatingNavBar(
+    BottomNavBar(
         items = listOf(
             NavItem("Today", Icons.Rounded.Home),
             NavItem("Shop", Icons.Rounded.ShoppingBag),
@@ -106,4 +111,29 @@ fun Controls(@PreviewParameter(ThemeProvider::class) theme: AppTheme) = Frame(th
         selectedIndex = 0,
         onSelect = {},
     )
+}
+
+/** Rewards as coupons: each its own color and pattern. */
+@PreviewTest
+@Preview(widthDp = 390)
+@Composable
+fun Rewards(@PreviewParameter(ThemeProvider::class) theme: AppTheme) = Frame(theme) {
+    val colors = BribeBankTheme.colors
+    listOf(
+        Triple("Movie night pick", "🍿", PrizeType.ACTIVITY),
+        Triple("Bubble tea run", "🧋", PrizeType.FOOD),
+        Triple("Stay up 30 min late", "🌙", PrizeType.PRIVILEGE),
+    ).forEachIndexed { i, (title, emoji, type) ->
+        val accent = MemberColors.accentForReward(null, title)
+        RewardCard(
+            title = title,
+            emoji = emoji,
+            label = "${MemberColors.rewardLabel(type)} · ready to use",
+            accent = accent,
+            seed = "seed-$i",
+            description = if (i == 0) "You choose the movie, we bring snacks" else null,
+            modifier = Modifier.padding(horizontal = 16.dp),
+            actions = { TagButton("use it", Accent(accent.content, accent.container), {}) },
+        )
+    }
 }

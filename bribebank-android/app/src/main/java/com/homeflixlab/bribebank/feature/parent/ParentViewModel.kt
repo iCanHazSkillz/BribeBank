@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import com.homeflixlab.bribebank.core.data.auth.SessionRepository
 import com.homeflixlab.bribebank.core.data.auth.SessionState
 import com.homeflixlab.bribebank.core.data.family.FamilyDataRepository
+import com.homeflixlab.bribebank.core.data.remote.AuthRemoteDataSource
 import com.homeflixlab.bribebank.core.data.remote.BountyRemoteDataSource
 import com.homeflixlab.bribebank.core.data.remote.EconomyRemoteDataSource
 import com.homeflixlab.bribebank.core.data.remote.RewardRemoteDataSource
@@ -51,6 +52,8 @@ data class ParentUiState(
     /** The Give sheet while it's open. */
     val give: GiveRequest? = null,
     val giving: Boolean = false,
+    /** A new join code is on its way. */
+    val renewingCode: Boolean = false,
 )
 
 /**
@@ -64,6 +67,7 @@ class ParentViewModel @Inject constructor(
     private val bounties: BountyRemoteDataSource,
     private val rewards: RewardRemoteDataSource,
     private val economy: EconomyRemoteDataSource,
+    private val auth: AuthRemoteDataSource,
 ) : ViewModel() {
 
     private val _ui = MutableStateFlow(ParentUiState())
@@ -153,6 +157,23 @@ class ParentViewModel @Inject constructor(
                     if (failed.isNotEmpty()) ". didn't reach ${kids.size - got.size}" else "")
                 failed.isNotEmpty() -> say(errorText(failed.first()))
             }
+        }
+    }
+
+    // ---- Join code ----------------------------------------------------------------------------
+
+    /**
+     * Gets the family a fresh join code (codes last 24 hours) and reloads the profile so every
+     * screen shows it. [quiet] skips the error message, for the automatic renewal.
+     */
+    fun renewJoinCode(quiet: Boolean = false) {
+        if (_ui.value.renewingCode) return
+        _ui.update { it.copy(renewingCode = true) }
+        viewModelScope.launch {
+            val result = auth.regenerateJoinCode()
+            if (result is ApiResult.Success) sessionRepository.refresh()
+            else if (!quiet) say(errorText((result as ApiResult.Failure).error))
+            _ui.update { it.copy(renewingCode = false) }
         }
     }
 

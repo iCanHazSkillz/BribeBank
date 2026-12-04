@@ -85,7 +85,8 @@ fun LoginScreen(
             TileIconButton(Icons.Filled.Settings, "Server & app settings", onClick = onOpenSettings)
         },
     ) {
-        ServerChip(uiState.serverLabel, uiState.serverStatus, onClick = onOpenSettings)
+        // The server only comes up when it's the problem.
+        if (uiState.serverStatus == ServerStatus.OFFLINE) ServerChip(uiState.serverLabel, onClick = onOpenSettings)
         if (uiState.needsLocalNetworkPermission) LocalNetworkPermissionCard(onGranted = onLocalNetworkGranted)
         uiState.signOutReason?.let { SignOutNotice(it) }
         AuthErrorBanner(uiState.error)
@@ -135,18 +136,14 @@ fun LoginScreen(
     }
 }
 
-/** Which server we're talking to, with a live status dot; tap to change it. */
+/** Shown when the server can't be reached; tap to check or change the address. */
 @Composable
-private fun ColumnScope.ServerChip(label: String?, status: ServerStatus, onClick: () -> Unit) {
-    val dot = when (status) {
-        ServerStatus.CHECKING -> MaterialTheme.colorScheme.outline
-        ServerStatus.ONLINE -> BribeBankTheme.colors.success
-        ServerStatus.OFFLINE -> MaterialTheme.colorScheme.error
-    }
+private fun ColumnScope.ServerChip(label: String?, onClick: () -> Unit) {
     Surface(
         onClick = onClick,
         shape = RoundedCornerShape(50),
-        color = MaterialTheme.colorScheme.surfaceContainerHighest,
+        color = MaterialTheme.colorScheme.errorContainer,
+        contentColor = MaterialTheme.colorScheme.onErrorContainer,
         modifier = Modifier.align(Alignment.CenterHorizontally),
     ) {
         Row(
@@ -154,14 +151,8 @@ private fun ColumnScope.ServerChip(label: String?, status: ServerStatus, onClick
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Box(Modifier.size(8.dp).background(dot, CircleShape))
-            Text(
-                text = when (status) {
-                    ServerStatus.OFFLINE -> "${label ?: "Server"} · unreachable"
-                    else -> label ?: "Checking server…"
-                },
-                style = MaterialTheme.typography.labelMedium,
-            )
+            Box(Modifier.size(8.dp).background(MaterialTheme.colorScheme.error, CircleShape))
+            Text("Can't reach ${label ?: "the server"}. Tap to check", style = MaterialTheme.typography.labelMedium)
         }
     }
 }

@@ -1,5 +1,17 @@
 package com.homeflixlab.bribebank.feature.parent
 
+import android.content.ClipData
+import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.Share
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.platform.ClipEntry
+import androidx.compose.ui.platform.LocalClipboard
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.em
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.launch
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -46,6 +58,7 @@ import com.homeflixlab.bribebank.core.designsystem.component.BrandButtonStyle
 import com.homeflixlab.bribebank.core.designsystem.component.BrandFab
 import com.homeflixlab.bribebank.core.designsystem.component.BrandTopBar
 import com.homeflixlab.bribebank.core.designsystem.component.PillTabs
+import com.homeflixlab.bribebank.core.designsystem.component.RewardCard
 import com.homeflixlab.bribebank.core.designsystem.component.StatusTag
 import com.homeflixlab.bribebank.core.designsystem.component.TaskRow
 import com.homeflixlab.bribebank.core.designsystem.component.TileIconButton
@@ -75,7 +88,6 @@ fun KidsScreen() {
     val parent = LocalParent.current ?: return
     val data = home.data
     val colors = BribeBankTheme.colors
-    val joinCode = home.ui.currentUser?.family?.joinCode
     Box(Modifier.fillMaxSize()) {
     PullToRefreshBox(isRefreshing = home.ui.refreshing, onRefresh = home.actions.refresh, modifier = Modifier.fillMaxSize()) {
         LazyColumn(Modifier.fillMaxSize(), contentPadding = homeContentPadding()) {
@@ -96,29 +108,7 @@ fun KidsScreen() {
                     onGive = { amount -> parent.give(Gift.Tickets(amount), listOf(kid)) },
                 )
             }
-            item {
-                Row(
-                    Modifier
-                        .padding(16.dp)
-                        .fillMaxWidth()
-                        .border(2.dp, colors.line, MaterialTheme.shapes.large)
-                        .padding(16.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(14.dp),
-                ) {
-                    Column(Modifier.weight(1f)) {
-                        Text("Add a kid", style = MaterialTheme.typography.titleMedium, color = colors.ink)
-                        Text(
-                            if (joinCode != null) "Join code $joinCode, they enter it on their phone" else "Create a join code under Profile",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = colors.muted,
-                        )
-                    }
-                    if (joinCode != null) {
-                        BrandButton("Share", onClick = { home.actions.share("Join our family on BribeBank with code $joinCode") })
-                    }
-                }
-            }
+            item { AddKidCard() }
             item { Spacer(Modifier.height(72.dp)) }
         }
     }
@@ -237,12 +227,23 @@ fun KidScreen(userId: String) {
                 )
             }
             1 -> items(rewards, key = { it.id }) { reward ->
-                TaskRow(
+                val waiting = reward.status == PrizeStatus.PENDING_APPROVAL
+                RewardCard(
                     title = reward.displayTitle,
-                    subtitle = if (reward.status == PrizeStatus.PENDING_APPROVAL) "wants to use it" else "ready to use",
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
-                    trailing = {
-                        if (reward.status == PrizeStatus.PENDING_APPROVAL) StatusTag("Check it", colors.attention)
+                    emoji = reward.emoji,
+                    label = when {
+                        waiting -> "wants to use it"
+                        reward.isStorePurchase -> "bought · ready to use"
+                        else -> "${MemberColors.rewardLabel(reward.type, reward.themeColor)} · ready to use"
+                    },
+                    accent = MemberColors.accentForReward(reward.themeColor, reward.displayTitle),
+                    seed = reward.id,
+                    description = reward.description,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
+                    actions = if (waiting) {
+                        { StatusTag("Check it in your inbox", colors.attention) }
+                    } else {
+                        null
                     },
                 )
             }
@@ -292,7 +293,28 @@ fun LibraryScreen() {
                 if (rows.isEmpty()) {
                     item { Text("Nothing here yet.", style = MaterialTheme.typography.bodyMedium, color = colors.muted, modifier = Modifier.padding(20.dp)) }
                 }
-                items(rows, key = { it.id }) { row ->
+                if (tab == 1) {
+                    items(data.rewardTemplates, key = { it.id }) { r ->
+                        val accent = MemberColors.accentForReward(r.themeColor, r.title)
+                        RewardCard(
+                            title = r.title,
+                            emoji = r.emoji,
+                            label = MemberColors.rewardLabel(r.type),
+                            accent = accent,
+                            seed = r.id,
+                            description = r.description,
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
+                            actions = {
+                                BrandButton(
+                                    "Assign",
+                                    onClick = { parent.openGive(GiveRequest(GiftKind.REWARD, templateId = r.id)) },
+                                    accent = Accent(accent.content, accent.container),
+                                )
+                            },
+                        )
+                    }
+                }
+                items(if (tab == 1) emptyList() else rows, key = { it.id }) { row ->
                     TaskRow(
                         title = row.title,
                         subtitle = row.subtitle,
@@ -332,3 +354,85 @@ fun LibraryScreen() {
 }
 
 private data class LibraryRow(val id: String, val title: String, val subtitle: String, val value: String, val accent: Accent?)
+
+/**
+ * The family's join code, big enough to read out, with Copy (just the code) and Share. Codes
+ * last 24 hours; a missing or expired one is replaced as soon as this card shows.
+ */
+@Composable
+private fun AddKidCard() {
+    val home = LocalHome.current
+    val parent = LocalParent.current ?: return
+    val ui by parent.ui.collectAsStateWithLifecycle()
+    val colors = BribeBankTheme.colors
+    val clipboard = LocalClipboard.current
+    val scope = rememberCoroutineScope()
+    val family = home.ui.currentUser?.family
+    val now = remember(family) { Instant.now() }
+    val code = family?.joinCode?.takeIf { family.joinCodeExpiry?.isAfter(now) ?: true }
+    LaunchedEffect(code == null, home.ui.offline) {
+        if (code == null && !home.ui.offline) parent.renewJoinCode(quiet = true)
+    }
+    Column(
+        Modifier
+            .padding(16.dp)
+            .fillMaxWidth()
+            .border(2.dp, colors.line, MaterialTheme.shapes.large)
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Text("Add a kid", style = MaterialTheme.typography.titleMedium, color = colors.ink)
+        Text(
+            "On their phone, they pick \"Join a family\" and enter this code.",
+            style = MaterialTheme.typography.bodySmall,
+            color = colors.muted,
+        )
+        Text(
+            code?.chunked(3)?.joinToString(" ") ?: "······",
+            style = BrandTextStyles.points.copy(fontSize = 34.sp, lineHeight = 38.sp, letterSpacing = 0.12.em),
+            color = if (code != null) colors.ink else colors.muted,
+            modifier = Modifier.semantics { contentDescription = code?.let { "Join code ${it.toList().joinToString(" ")}" } ?: "Getting a join code" },
+        )
+        Text(
+            when {
+                code == null && ui.renewingCode -> "Getting a fresh code…"
+                code == null -> "No code right now"
+                else -> family.joinCodeExpiry?.let { "Works until ${JoinCodeFormat.until(it, now)}" } ?: "Works for 24 hours"
+            },
+            style = MaterialTheme.typography.bodySmall,
+            color = colors.muted,
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (code != null) {
+                BrandButton(
+                    "Copy",
+                    icon = Icons.Rounded.ContentCopy,
+                    style = BrandButtonStyle.Secondary,
+                    onClick = { scope.launch { clipboard.setClipEntry(ClipEntry(ClipData.newPlainText("Join code", code))) } },
+                )
+                BrandButton(
+                    "Share",
+                    icon = Icons.Rounded.Share,
+                    onClick = { home.actions.share("Join our family on BribeBank! Our join code is $code (it works for 24 hours).") },
+                )
+            } else {
+                BrandButton("New code", loading = ui.renewingCode, onClick = { parent.renewJoinCode() })
+            }
+        }
+    }
+}
+
+internal object JoinCodeFormat {
+    private val time = java.time.format.DateTimeFormatter.ofPattern("h:mm a")
+
+    /** "9:20 PM today", "9:20 PM tomorrow". */
+    fun until(expiry: Instant, now: Instant, zone: ZoneId = ZoneId.systemDefault()): String {
+        val at = expiry.atZone(zone)
+        val day = when (at.toLocalDate()) {
+            now.atZone(zone).toLocalDate() -> "today"
+            now.atZone(zone).toLocalDate().plusDays(1) -> "tomorrow"
+            else -> at.toLocalDate().toString()
+        }
+        return "${time.format(at)} $day"
+    }
+}

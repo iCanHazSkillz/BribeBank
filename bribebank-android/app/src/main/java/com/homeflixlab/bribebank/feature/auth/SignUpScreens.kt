@@ -116,6 +116,11 @@ fun JoinFamilyRoute(onBack: () -> Unit, viewModel: JoinFamilyViewModel = hiltVie
         )
         PasswordField(
             s.password, { v -> viewModel.update { it.copy(password = v) } }, "Password",
+            placeholder = "At least $MIN_PASSWORD_LENGTH characters", enabled = !s.submitting,
+            isNewPassword = true, imeAction = ImeAction.Next,
+        )
+        PasswordField(
+            s.confirmPassword, { v -> viewModel.update { it.copy(confirmPassword = v) } }, "Confirm password",
             enabled = !s.submitting, isNewPassword = true, imeAction = ImeAction.Go,
             onImeAction = { focusManager.clearFocus(); viewModel.submit() },
         )

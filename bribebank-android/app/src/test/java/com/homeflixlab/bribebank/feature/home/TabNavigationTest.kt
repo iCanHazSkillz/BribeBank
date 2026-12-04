@@ -20,12 +20,20 @@ class TabNavigationTest {
         nav.navigate(ParentKidsKey)
         nav.navigate(ParentKidKey("leo"))
         nav.navigate(ParentLibraryKey)
-        nav.navigate(ParentProfileKey)
         nav.navigate(ParentKidsKey)
 
         assertEquals(ParentKidsKey, nav.currentTab)
         assertEquals(listOf(ParentKidsKey, ParentKidKey("leo")), nav.stacks.getValue(ParentKidsKey).toList())
-        assertEquals(listOf(ParentLibraryKey, ParentProfileKey), nav.stacks.getValue(ParentLibraryKey).toList())
+        assertEquals(listOf<NavKey>(ParentLibraryKey), nav.stacks.getValue(ParentLibraryKey).toList())
+    }
+
+    @Test fun `profile closes when you switch tabs, so the tab shows itself on return`() {
+        nav.navigate(ParentProfileKey) // opened over the inbox
+        nav.navigate(ParentKidsKey)
+        nav.navigate(ParentInboxKey)
+
+        assertEquals(ParentInboxKey, nav.currentTab)
+        assertEquals(listOf<NavKey>(ParentInboxKey), nav.stacks.getValue(ParentInboxKey).toList())
     }
 
     @Test fun `back pops the tab, then returns to the first tab`() {

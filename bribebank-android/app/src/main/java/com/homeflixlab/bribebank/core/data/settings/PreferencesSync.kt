@@ -8,7 +8,7 @@ import com.homeflixlab.bribebank.core.network.ApiResult
 import com.homeflixlab.bribebank.di.ApplicationScope
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import javax.inject.Inject
@@ -31,31 +31,32 @@ class PreferencesSync @Inject constructor(
     fun start() {
         // Signing out hands the phone back to the defaults, so the next person to sign in
         // doesn't inherit someone else's look.
+        // One stream, so signing out also forgets the last applied preferences: signing back in
+        // as the same person applies theirs again instead of looking unchanged.
         scope.launch {
             var wasSignedIn = false
-            sessionRepository.state.collect { state ->
-                val signedIn = state is SessionState.SignedIn
-                if (wasSignedIn && state is SessionState.SignedOut) {
-                    settings.setTheme(null)
-                    settings.setCelebrations(true)
-                }
-                wasSignedIn = signedIn
-            }
-        }
-        scope.launch {
             sessionRepository.state
-                .map { (it as? SessionState.SignedIn)?.currentUser?.user }
-                .filterNotNull()
-                .map { Triple(it.id, it.theme, it.celebrations) }
+                .filter { it !is SessionState.Loading }
+                .map { state -> (state as? SessionState.SignedIn)?.currentUser?.user?.let { Prefs(it.id, it.theme, it.celebrations) } }
                 .distinctUntilChanged()
-                .collect { (_, theme, celebrations) ->
-                    // A null server theme means "role default", which also covers a user who
-                    // never picked one: keep whatever this device shows until they do.
-                    if (theme != null) settings.setTheme(theme)
-                    settings.setCelebrations(celebrations)
+                .collect { prefs ->
+                    if (prefs == null) {
+                        if (wasSignedIn) {
+                            settings.setTheme(null)
+                            settings.setCelebrations(true)
+                        }
+                    } else {
+                        // A null server theme means "role default", which also covers a user who
+                        // never picked one: keep whatever this device shows until they do.
+                        if (prefs.theme != null) settings.setTheme(prefs.theme)
+                        settings.setCelebrations(prefs.celebrations)
+                    }
+                    wasSignedIn = prefs != null
                 }
         }
     }
+
+    private data class Prefs(val userId: String, val theme: AppTheme?, val celebrations: Boolean)
 
     /** Device → server. Applies locally first; then saves to the account and refreshes the profile. */
     suspend fun setTheme(theme: AppTheme): ApiResult<Unit> {

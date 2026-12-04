@@ -239,6 +239,14 @@ Original M3 scope:
   - the inbox adds `handledToday`
   - new send-backs record the reason and note in history; older ones are parsed from the message
 - Realtime: the badge and list update live through the M3 sync (verified: a kid finishing a task raised the count with no refresh).
+- *Done — fixes from review on the phone:*
+  - the account's theme comes back after signing out and in again as the same person (`PreferencesSync` forgot nothing on sign-out)
+  - Profile closes when you switch tabs, so one tap on Inbox shows the inbox
+  - the nav bar is docked to the bottom (`BottomNavBar`); content ends above it, and it steps aside while the keyboard is open
+  - "Add a kid" shows the join code large with Copy (just the code), Share and how long it works; an expired or missing code is renewed automatically (codes last 24 hours)
+  - joining with a code asks for the password twice and checks its length, like creating a family
+  - sign-in mentions the server only when it can't be reached; the live-updates dot shows only after a few seconds without them
+  - rewards are coupons (`RewardCard`): emoji stub, perforation, the reward's own color and pattern, a big faint emoji; used for a teen's rewards, a kid's rewards and the Library
 - *Verified on the S25* with a throwaway family:
   - swipe-approve paid the kid
   - "not now" on a store purchase refunded it

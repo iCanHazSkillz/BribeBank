@@ -128,4 +128,16 @@ class PreferencesSyncTest {
         assertNull(reset.theme)
         assertEquals(true, reset.celebrations)
     }
+
+    @Test fun `signing back in as the same person brings their look back`() = runBlocking {
+        signIn()
+        awaitSettings { it.theme == AppTheme.MATCHA }
+        session.logout()
+        awaitSettings { it.theme == null }
+
+        signIn()
+
+        val applied = awaitSettings { it.theme == AppTheme.MATCHA }
+        assertEquals(false, applied.celebrations)
+    }
 }
