@@ -116,6 +116,8 @@ data class BountyAssignmentDto(
     val isCurrentOccurrence: Boolean = false,
     /** Inbox only: thumbnail of [photoUrl]. */
     val photoThumbUrl: String? = null,
+    /** Inbox only: the last send-back of a resubmitted task. */
+    val previousAttempt: PreviousAttemptDto? = null,
 )
 
 @Serializable

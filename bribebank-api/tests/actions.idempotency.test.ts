@@ -1,16 +1,17 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { BountyStatus, PrizeStatus, Role } from "@prisma/client";
 
-const { prismaMock, txMock, assertFamilyMemberMock, changeTicketsMock } = vi.hoisted(() => {
+const { prismaMock, txMock, assertFamilyMemberMock, changeTicketsMock, deleteMediaMock } = vi.hoisted(() => {
   const txMock = {
+    user: { findMany: vi.fn(async () => []) },
     $queryRaw: vi.fn(),
-    bountyAssignment: { updateMany: vi.fn(), findUniqueOrThrow: vi.fn(), findUnique: vi.fn(), findMany: vi.fn(), deleteMany: vi.fn() },
+    bountyAssignment: { update: vi.fn(async (a: any) => ({ id: "a1", ...a.data })), updateMany: vi.fn(), findUniqueOrThrow: vi.fn(), findUnique: vi.fn(), findMany: vi.fn(), deleteMany: vi.fn() },
     assignedPrize: { create: vi.fn() },
   };
   return {
     txMock,
     prismaMock: {
-      bountyAssignment: { findUnique: vi.fn(), updateMany: vi.fn(), deleteMany: vi.fn() },
+      bountyAssignment: { findUnique: vi.fn(), update: vi.fn(), updateMany: vi.fn(), deleteMany: vi.fn() },
       assignedPrize: { findUnique: vi.fn(), updateMany: vi.fn() },
       storeItem: { findUnique: vi.fn() },
       user: { findUnique: vi.fn() },
@@ -19,6 +20,7 @@ const { prismaMock, txMock, assertFamilyMemberMock, changeTicketsMock } = vi.hoi
     },
     assertFamilyMemberMock: vi.fn(),
     changeTicketsMock: vi.fn(),
+    deleteMediaMock: vi.fn(),
   };
 });
 
@@ -33,6 +35,10 @@ vi.mock("../src/lib/authHelpers.js", () => ({
 vi.mock("../src/services/historyService.js", () => ({ addHistoryEvent: vi.fn() }));
 vi.mock("../src/services/notificationService.js", () => ({ addNotification: vi.fn() }));
 vi.mock("../src/services/pushService.js", () => ({ sendPushToUser: vi.fn() }));
+vi.mock("../src/services/mediaService.js", () => ({
+  deleteMediaByUrl: deleteMediaMock,
+  resolveImageInput: vi.fn(async (v: unknown) => v ?? null),
+}));
 vi.mock("../src/realtime/eventBus.js", () => ({ broadcastToFamily: vi.fn() }));
 vi.mock("../src/services/ticketLedger.js", () => ({
   changeTickets: changeTicketsMock,
@@ -41,7 +47,7 @@ vi.mock("../src/services/ticketLedger.js", () => ({
   storePurchaseRefundAmount: vi.fn(async () => 0),
 }));
 
-import { acceptAssignedBounty, denyAssignedBounty, verifyAssignedBounty } from "../src/controllers/bountyController.js";
+import { acceptAssignedBounty, completeAssignedBounty, denyAssignedBounty, verifyAssignedBounty } from "../src/controllers/bountyController.js";
 import { approveAssignedPrize } from "../src/controllers/rewardController.js";
 import { purchaseStoreItem } from "../src/controllers/storeController.js";
 import { spinWheel } from "../src/controllers/wheelController.js";
@@ -193,5 +199,29 @@ describe("grabbing a first-come task", () => {
     expect(txMock.bountyAssignment.deleteMany).toHaveBeenCalledWith({
       where: { id: { in: ["a2"] }, status: BountyStatus.OFFERED },
     });
+  });
+});
+
+describe("photo of a sent-back attempt", () => {
+  const redo = (photoUrl: string | null, previousPhotoUrl: string | null) => ({
+    ...assignment(BountyStatus.DENIED), photoUrl, previousPhotoUrl,
+    bounty: { ...assignment(BountyStatus.DENIED).bounty, requiresPhoto: true },
+  });
+
+  it("keeps the sent-back photo on a redo and drops an older one", async () => {
+    assertFamilyMemberMock.mockResolvedValue(kid);
+    prismaMock.bountyAssignment.findUnique.mockResolvedValue(redo("/media/second", "/media/first"));
+    const res = mockRes();
+    await completeAssignedBounty({ params: { id: "a1" }, body: { photoUrl: "/media/third" }, userId: "kid" } as any, res);
+    expect(txMock.bountyAssignment.update.mock.calls[0][0].data).toMatchObject({ photoUrl: "/media/third", previousPhotoUrl: "/media/second" });
+    expect(deleteMediaMock.mock.calls).toEqual([["/media/first"]]);
+  });
+
+  it("replaces the photo outright when nobody sent it back", async () => {
+    assertFamilyMemberMock.mockResolvedValue(kid);
+    prismaMock.bountyAssignment.findUnique.mockResolvedValue({ ...redo("/media/first", null), status: BountyStatus.IN_PROGRESS });
+    await completeAssignedBounty({ params: { id: "a1" }, body: { photoUrl: "/media/second" }, userId: "kid" } as any, mockRes());
+    expect(txMock.bountyAssignment.update.mock.calls[0][0].data).not.toHaveProperty("previousPhotoUrl");
+    expect(deleteMediaMock.mock.calls).toEqual([["/media/first"]]);
   });
 });

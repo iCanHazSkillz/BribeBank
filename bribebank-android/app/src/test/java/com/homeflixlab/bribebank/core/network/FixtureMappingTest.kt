@@ -12,6 +12,7 @@ import com.homeflixlab.bribebank.core.network.model.WeekDto
 import java.time.DayOfWeek
 import java.time.LocalDate
 import com.homeflixlab.bribebank.core.model.DenialReason
+import com.homeflixlab.bribebank.core.model.HandledOutcome
 import com.homeflixlab.bribebank.core.model.PrizeStatus
 import com.homeflixlab.bribebank.core.model.PrizeType
 import com.homeflixlab.bribebank.core.model.RecurrenceCadence
@@ -122,6 +123,14 @@ class FixtureMappingTest {
         val store = inbox.claims.single { it.isStorePurchase }
         assertEquals(20, store.ticketCost)
         assertNull(inbox.claims.single { !it.isStorePurchase }.ticketCost)
+        val attempt = inbox.previousAttempts.getValue(task.id)
+        assertEquals(DenialReason.LOW_EFFORT, attempt.reason)
+        assertEquals("Show the whole page", attempt.notes)
+        assertEquals("Pat Parent", attempt.deniedBy)
+        assertTrue(MediaUrls.isServerMedia(attempt.photoUrl))
+        assertEquals(listOf(HandledOutcome.APPROVED, HandledOutcome.DECLINED), inbox.handledToday.map { it.outcome })
+        assertEquals(listOf(true, false), inbox.handledToday.map { it.isTask })
+        assertEquals(5, inbox.handledToday.first().tickets)
 
         val week = decode<WeekDto>("week").toDomain()
         assertEquals(DayOfWeek.MONDAY, week.start.dayOfWeek)

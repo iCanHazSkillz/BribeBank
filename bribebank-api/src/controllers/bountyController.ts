@@ -49,6 +49,8 @@ type TaskLifecycleMetadata = {
   rewardValue?: string;
   linkedAction?: string;
   denialMessage?: string;
+  denialReason?: string;
+  denialNotes?: string | null;
   allowResubmit?: boolean;
   cancelledByUserId?: string;
   cancelledByName?: string;
@@ -1586,6 +1588,8 @@ export const completeAssignedBounty = async (req: Request, res: Response) => {
     const now = new Date();
 
     let parentIds: string[] = [];
+    const redoKeepsPhoto =
+      assignment.status === BountyStatus.DENIED && !!assignment.photoUrl && assignment.photoUrl !== photoUrl;
 
     const updated = await prisma.$transaction(async (tx) => {
       const updatedAssignment = await tx.bountyAssignment.update({
@@ -1594,6 +1598,8 @@ export const completeAssignedBounty = async (req: Request, res: Response) => {
           status: BountyStatus.COMPLETED,
           completedAt: now,
           photoUrl: photoUrl ?? null,
+          // A redo keeps the photo the parent sent back, so the review can show both.
+          ...(redoKeepsPhoto ? { previousPhotoUrl: assignment.photoUrl } : {}),
           // Clear denial reason and notes if resubmitting after denial
           denialReason: null,
           denialNotes: null,
@@ -1678,8 +1684,13 @@ export const completeAssignedBounty = async (req: Request, res: Response) => {
 
     broadcastToFamily(assignment.familyId, event);
 
-    // A redo replaces the earlier photo.
-    if (assignment.photoUrl && assignment.photoUrl !== photoUrl) {
+    // Only the latest sent-back photo is kept; an older one, or a photo replaced before any
+    // review, is deleted.
+    if (redoKeepsPhoto) {
+      if (assignment.previousPhotoUrl && assignment.previousPhotoUrl !== photoUrl) {
+        await deleteMediaByUrl(assignment.previousPhotoUrl);
+      }
+    } else if (assignment.photoUrl && assignment.photoUrl !== photoUrl) {
       await deleteMediaByUrl(assignment.photoUrl);
     }
 
@@ -2028,6 +2039,12 @@ export const verifyAssignedBounty = async (req: Request, res: Response) => {
     });
     await announceGoalIfReached(combineTicketChanges(createdPrize.ticketChanges));
 
+    // Approved: the sent-back attempt's photo is no longer needed.
+    if (existingAssignment.previousPhotoUrl) {
+      await prisma.bountyAssignment.update({ where: { id }, data: { previousPhotoUrl: null } });
+      await deleteMediaByUrl(existingAssignment.previousPhotoUrl);
+    }
+
     // --- PUSH NOTIFICATION (fixed) ---
     try {
       await sendPushToUser(child.id, {
@@ -2212,6 +2229,8 @@ export const denyAssignedBounty = async (req: Request, res: Response) => {
             rewardValue: bounty.rewardValue,
             linkedAction: "DENIED_TASK",
             denialMessage: fullMessage,
+            denialReason,
+            denialNotes: denialNotes || null,
             allowResubmit,
           }),
         },

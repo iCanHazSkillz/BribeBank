@@ -2,9 +2,11 @@
 
 package com.homeflixlab.bribebank.core.model
 
+import com.homeflixlab.bribebank.core.network.InstantSerializer
 import com.homeflixlab.bribebank.core.network.LocalDateSerializer
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.UseSerializers
+import java.time.Instant
 import java.time.LocalDate
 
 /** Tickets in and out on one day of the family's calendar. */
@@ -85,9 +87,42 @@ data class Week(
 @Serializable
 data class InboxClaim(val reward: AssignedReward, val isStorePurchase: Boolean, val ticketCost: Int?)
 
+/** The send-back before a resubmission: why, by whom, and the photo that was sent back. */
+@Serializable
+data class PreviousAttempt(
+    val reason: DenialReason?,
+    val notes: String?,
+    @Serializable(with = InstantSerializer::class) val deniedAt: Instant,
+    val deniedBy: String,
+    val photoUrl: String?,
+)
+
+enum class HandledOutcome { APPROVED, SENT_BACK, DECLINED, UNKNOWN }
+
+/** Something a parent dealt with today, for the inbox's "earlier today". */
+@Serializable
+data class HandledItem(
+    val id: String,
+    val isTask: Boolean,
+    val outcome: HandledOutcome,
+    val title: String,
+    val emoji: String,
+    val userId: String,
+    val kidName: String,
+    val parentName: String,
+    val tickets: Int?,
+    @Serializable(with = InstantSerializer::class) val at: Instant,
+)
+
 /** `GET /families/:id/inbox`: what's waiting on a parent, oldest first. */
 @Serializable
-data class Inbox(val tasks: List<BountyAssignment>, val claims: List<InboxClaim>) {
+data class Inbox(
+    val tasks: List<BountyAssignment>,
+    val claims: List<InboxClaim>,
+    /** Keyed by assignment id: resubmitted tasks only. */
+    val previousAttempts: Map<String, PreviousAttempt> = emptyMap(),
+    val handledToday: List<HandledItem> = emptyList(),
+) {
     val count: Int get() = tasks.size + claims.size
 }
 

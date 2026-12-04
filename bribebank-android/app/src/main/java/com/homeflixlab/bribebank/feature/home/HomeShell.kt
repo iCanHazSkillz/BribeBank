@@ -70,12 +70,15 @@ import com.homeflixlab.bribebank.core.realtime.RealtimeStatus
 import com.homeflixlab.bribebank.feature.parent.KidScreen
 import com.homeflixlab.bribebank.feature.parent.KidsScreen
 import com.homeflixlab.bribebank.feature.parent.LibraryScreen
+import com.homeflixlab.bribebank.feature.parent.ParentHost
 import com.homeflixlab.bribebank.feature.parent.ParentInboxScreen
+import com.homeflixlab.bribebank.feature.parent.ReviewScreen
 import com.homeflixlab.bribebank.feature.teen.ActivityScreen
 import com.homeflixlab.bribebank.feature.teen.ShopScreen
 import com.homeflixlab.bribebank.feature.teen.TodayScreen
 import com.homeflixlab.bribebank.navigation.ParentInboxKey
 import com.homeflixlab.bribebank.navigation.ParentKidKey
+import com.homeflixlab.bribebank.navigation.ParentReviewKey
 import com.homeflixlab.bribebank.navigation.ParentKidsKey
 import com.homeflixlab.bribebank.navigation.ParentLibraryKey
 import com.homeflixlab.bribebank.navigation.ParentProfileKey
@@ -165,7 +168,7 @@ fun HomeRoute(onOpenSettings: () -> Unit, viewModel: HomeViewModel = hiltViewMod
                 onRetry = viewModel::refresh,
             )
         }
-        if (isParent) shell() else TeenHost(onMessage = actions.message, content = shell)
+        if (isParent) ParentHost(onMessage = actions.message, content = shell) else TeenHost(onMessage = actions.message, content = shell)
     }
 }
 
@@ -188,6 +191,7 @@ private fun HomeShell(
         entry<ParentLibraryKey> { LibraryScreen() }
         entry<ParentProfileKey> { MeScreen() }
         entry<ParentKidKey> { key -> KidScreen(key.userId) }
+        entry<ParentReviewKey> { key -> ReviewScreen(key.assignmentId) }
     }
     Box(
         Modifier

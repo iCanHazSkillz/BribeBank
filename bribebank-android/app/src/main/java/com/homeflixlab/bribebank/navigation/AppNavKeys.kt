@@ -68,3 +68,7 @@ data object ParentProfileKey : AppNavKey
 /** One kid, from the parent Kids tab. */
 @Serializable
 data class ParentKidKey(val userId: String) : AppNavKey
+
+/** One finished task to approve or send back, from the parent Inbox. */
+@Serializable
+data class ParentReviewKey(val assignmentId: String) : AppNavKey

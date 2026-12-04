@@ -220,15 +220,32 @@ Original M3 scope:
   - stats, photo removal
   - delete a throwaway kid account: blocked until the username matched, then signed out and removed
 
-**M8 — Parent: Inbox & Review**
-- *Inbox*: one feed of everything waiting on a parent (task verifications with photo thumbnails, reward claims), with filter chips. Swipe right to approve, left to send back. "Earlier today" shows what was handled and by which parent.
-- *Review*:
-  - full photo with pinch-zoom
-  - previous attempt and your earlier note
-  - send-back reasons as chips plus an optional note
-  - "Approve · +N"
-- *Give*: an extended FAB from any parent tab opens a sheet for tickets, reward or task → pick kids → confirm.
-- Realtime: the badge count and list update live (M3 sync).
+**M8 — Parent: Inbox & Review** ✅ *(done 2026-12-04)*
+- *Done — Inbox* (`InboxScreen`, from the `inbox` slice):
+  - finished tasks and reward claims in one list, oldest first, with photo thumbnails, "2nd try" and what a store purchase cost
+  - filter chips: All, Tasks, Rewards, and each kid
+  - swipe right to approve; swipe left to send back (opens the reasons) or say "not now" to a claim. The card buttons and TalkBack custom actions do the same
+  - a handled card disappears at once and comes back with a message if the request fails (e.g. another parent got there first)
+  - "Earlier today": what was approved, sent back or declined, by which parent, with tickets paid
+- *Done — Review* (`ReviewScreen`, tap a task):
+  - the photo full size; tap for a full-screen viewer with pinch-zoom, pan and double-tap zoom
+  - "last try": who sent it back and when, the reason, the note, and the earlier photo
+  - send-back reasons as chips plus an optional note; "Not needed anymore" removes the task instead of asking for a redo
+  - "Approve · +N"; the screen closes itself once the task is handled, here or elsewhere
+- *Done — Give* (`ParentHost`): the Give button on Inbox and Kids opens a sheet for tickets (stepper and 1/5/10/25), a reward or a task, then one or more kids. A kid's page opens it with the kid chosen, and Library "Assign" with the template chosen. The kid cards' "Give N" gives tickets straight away.
+- *Done — API*:
+  - inbox tasks carry `previousAttempt` (reason, note, who, when, photo) from their last send-back
+  - a redo keeps the sent-back photo as `previousPhotoUrl` until approval, then deletes it
+  - the inbox adds `handledToday`
+  - new send-backs record the reason and note in history; older ones are parsed from the message
+- Realtime: the badge and list update live through the M3 sync (verified: a kid finishing a task raised the count with no refresh).
+- *Verified on the S25* with a throwaway family:
+  - swipe-approve paid the kid
+  - "not now" on a store purchase refunded it
+  - a send-back with a reason and note reached the server
+  - the review showed both photos and the earlier note, and the zoom viewer worked
+  - Give sent tickets to two kids, a task from Library and a reward from a kid's page
+  - quick-give worked from the Kids tab
 
 **M9 — Parent: Kids & Library**
 - *Kids*: a color block per kid with balance, open tasks, streak and goal, plus inline quick-give (stepper + Give). "Add a kid" card shares the join code (share sheet).

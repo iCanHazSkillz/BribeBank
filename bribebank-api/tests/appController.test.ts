@@ -11,6 +11,7 @@ const { prismaMock, assertFamilyMemberMock, broadcastMock } = vi.hoisted(() => (
     bountyRecurrenceSeries: { findMany: vi.fn() },
     historyEvent: { findMany: vi.fn() },
     storeItem: { findUnique: vi.fn() },
+    family: { findUnique: vi.fn() },
   },
   assertFamilyMemberMock: vi.fn(),
   broadcastMock: vi.fn(),
@@ -31,6 +32,8 @@ import {
   getHome,
   getInbox,
   getWeek,
+  handledView,
+  previousAttempt,
   setGoal,
   thumbUrl,
   ticketsInTitle,
@@ -181,6 +184,59 @@ describe("GET /families/:id/inbox", () => {
     expect(inbox.tasks[0].photoThumbUrl).toBe(`${photo}?size=thumb`);
     expect(inbox.rewards[0]).toMatchObject({ isStorePurchase: true, ticketCost: 100 });
     expect(inbox.rewards[1]).toMatchObject({ isStorePurchase: false, ticketCost: null });
+    expect(inbox.tasks[0].previousAttempt).toBeNull();
+    expect(inbox.handledToday).toEqual([]);
+  });
+
+  it("adds a redo's last send-back with its photo, and what was handled today", async () => {
+    assertFamilyMemberMock.mockResolvedValue(parent);
+    prismaMock.family.findUnique.mockResolvedValue({ timezone: "UTC" });
+    prismaMock.bountyAssignment.findMany.mockResolvedValue([
+      { id: "a1", userId: "kid", assignedBy: "dad", assignedAt: new Date("2026-12-01T00:00:00Z"), status: BountyStatus.COMPLETED,
+        photoUrl: "/media/new", previousPhotoUrl: "/media/old", bounty: {}, recurrenceSeries: null },
+    ]);
+    prismaMock.assignedPrize.findMany.mockResolvedValue([]);
+    prismaMock.ticketTransaction.findMany.mockResolvedValue([]);
+    const meta = (o: object) => JSON.stringify({ version: 1, lifecycleType: "TASK", ...o });
+    prismaMock.historyEvent.findMany
+      .mockResolvedValueOnce([
+        { createdAt: new Date("2026-12-03T10:00:00Z"), assignerName: "Mom", metadata: meta({ bountyAssignmentId: "a1", denialReason: "LOW_EFFORT", denialNotes: "corners" }) },
+        { createdAt: new Date("2026-12-02T10:00:00Z"), assignerName: "Dad", metadata: meta({ bountyAssignmentId: "a1", denialReason: "NOT_COMPLETED" }) },
+      ])
+      .mockResolvedValueOnce([
+        { id: "h1", userId: "kid", userName: "Kiddo", title: "Dishes", emoji: "🍽", action: "VERIFIED_TASK", assignerName: "Dad",
+          metadata: meta({ bountyAssignmentId: "a2", rewardType: "TICKETS", rewardValue: "5" }), createdAt: new Date() },
+        { id: "h2", userId: "kid", userName: "Kiddo", title: "Dishes", emoji: "🍽", action: "VERIFIED_TASK", assignerName: "Dad",
+          metadata: meta({ bountyAssignmentId: "a2", rewardType: "TICKETS", rewardValue: "5" }), createdAt: new Date() },
+        { id: "h3", userId: "kid", userName: "store_system", title: "STORE: Headphones", emoji: "🎧", action: "REWARD_REJECTED", assignerName: "Mom",
+          metadata: JSON.stringify({ rewardAssignmentId: "p9" }), createdAt: new Date() },
+      ]);
+    prismaMock.user.findMany.mockResolvedValue([{ id: "kid", displayName: "Kiddo" }]);
+    const res = mockRes();
+    await getInbox({ userId: "dad", params: { familyId: "fam" } } as any, res);
+    const inbox = body(res);
+    expect(inbox.handledToday.map((h: any) => h.kidName)).toEqual(["Kiddo", "Kiddo"]);
+    expect(inbox.tasks[0].previousAttempt).toMatchObject({ reason: "LOW_EFFORT", notes: "corners", deniedBy: "Mom", photoUrl: "/media/old" });
+    expect(inbox.handledToday.map((h: any) => [h.outcome, h.title, h.parentName, h.tickets])).toEqual([
+      ["APPROVED", "Dishes", "Dad", 5],
+      ["DECLINED", "Headphones", "Mom", null],
+    ]);
+  });
+});
+
+describe("inbox helpers", () => {
+  const at = new Date();
+  it("reads a send-back's reason and note from 1.x messages", () => {
+    expect(previousAttempt({ denialMessage: "Task not completed" }, at, "Dad")).toMatchObject({ reason: "NOT_COMPLETED", notes: null });
+    expect(previousAttempt({ denialMessage: "Task not completed to adequate standard: streaks on the glass" }, at, "Dad"))
+      .toMatchObject({ reason: "NOT_COMPLETED_ADEQUATELY", notes: "streaks on the glass" });
+    expect(previousAttempt({ denialMessage: "something else" }, at, "Dad")).toMatchObject({ reason: null, notes: null });
+  });
+
+  it("labels a task send-back", () => {
+    const view = handledView({ id: "h", userId: "k", userName: "Kiddo", title: "Room", emoji: "🛏", action: "DENIED_TASK",
+      assignerName: "Dad", metadata: null, createdAt: at });
+    expect(view).toMatchObject({ kind: "TASK", outcome: "SENT_BACK", tickets: null });
   });
 });
 

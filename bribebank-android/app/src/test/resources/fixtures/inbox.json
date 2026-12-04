@@ -59,7 +59,15 @@
       "isRecurring": false,
       "nextOccurrenceAt": null,
       "isCurrentOccurrence": false,
-      "photoThumbUrl": "/media/7f65d5c1bd1304b16e66be718b9f0c4c?size=thumb"
+      "photoThumbUrl": "/media/7f65d5c1bd1304b16e66be718b9f0c4c?size=thumb",
+      "previousPhotoUrl": "/media/0f1e2d3c4b5a69788796a5b4c3d2e1f0",
+      "previousAttempt": {
+        "reason": "LOW_EFFORT",
+        "notes": "Show the whole page",
+        "deniedAt": "2026-12-03T20:26:31.900Z",
+        "deniedBy": "Pat Parent",
+        "photoUrl": "/media/0f1e2d3c4b5a69788796a5b4c3d2e1f0"
+      }
     }
   ],
   "rewards": [
@@ -106,6 +114,32 @@
       },
       "isStorePurchase": true,
       "ticketCost": 20
+    }
+  ],
+  "handledToday": [
+    {
+      "id": "cmx809c00003a131vhist0001",
+      "kind": "TASK",
+      "outcome": "APPROVED",
+      "title": "Dishes",
+      "emoji": "🍽️",
+      "userId": "cmx809ayg000v131vljr3u3ye",
+      "kidName": "Casey Child",
+      "parentName": "Pat Parent",
+      "tickets": 5,
+      "at": "2026-12-03T19:10:00.000Z"
+    },
+    {
+      "id": "cmx809c00003b131vhist0002",
+      "kind": "REWARD",
+      "outcome": "DECLINED",
+      "title": "Headphones",
+      "emoji": "🎧",
+      "userId": "cmx809ayg000v131vljr3u3ye",
+      "kidName": "Casey Child",
+      "parentName": "Pat Parent",
+      "tickets": null,
+      "at": "2026-12-03T18:00:00.000Z"
     }
   ]
 }

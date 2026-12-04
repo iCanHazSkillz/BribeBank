@@ -1,0 +1,224 @@
+package com.homeflixlab.bribebank.feature.parent
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.homeflixlab.bribebank.core.data.auth.SessionRepository
+import com.homeflixlab.bribebank.core.data.auth.SessionState
+import com.homeflixlab.bribebank.core.data.family.FamilyDataRepository
+import com.homeflixlab.bribebank.core.data.remote.BountyRemoteDataSource
+import com.homeflixlab.bribebank.core.data.remote.EconomyRemoteDataSource
+import com.homeflixlab.bribebank.core.data.remote.RewardRemoteDataSource
+import com.homeflixlab.bribebank.core.model.AssignedReward
+import com.homeflixlab.bribebank.core.model.BountyAssignment
+import com.homeflixlab.bribebank.core.model.BountyTemplate
+import com.homeflixlab.bribebank.core.model.DenialReason
+import com.homeflixlab.bribebank.core.model.RewardTemplate
+import com.homeflixlab.bribebank.core.model.User
+import com.homeflixlab.bribebank.core.network.ApiError
+import com.homeflixlab.bribebank.core.network.ApiResult
+import com.homeflixlab.bribebank.core.realtime.SyncTarget
+import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.receiveAsFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import javax.inject.Inject
+
+/** What a parent hands out from the Give sheet. */
+sealed interface Gift {
+    data class Tickets(val amount: Int) : Gift
+    data class Reward(val template: RewardTemplate) : Gift
+    data class Task(val template: BountyTemplate) : Gift
+}
+
+/** Where the Give sheet starts: a kid or a template may already be chosen. */
+data class GiveRequest(
+    val kind: GiftKind = GiftKind.TICKETS,
+    val kidIds: Set<String> = emptySet(),
+    val templateId: String? = null,
+)
+
+enum class GiftKind { TICKETS, REWARD, TASK }
+
+data class ParentUiState(
+    /** Inbox items with a request in flight (their buttons show progress). */
+    val busy: Set<String> = emptySet(),
+    /** Handled inbox items, hidden until the refreshed list drops them (back on failure). */
+    val hidden: Set<String> = emptySet(),
+    /** The Give sheet while it's open. */
+    val give: GiveRequest? = null,
+    val giving: Boolean = false,
+)
+
+/**
+ * Parent actions: approve or send back finished tasks, approve or decline reward claims, and
+ * give tickets, rewards or tasks. The kid's phone hears about each through realtime.
+ */
+@HiltViewModel
+class ParentViewModel @Inject constructor(
+    private val sessionRepository: SessionRepository,
+    private val repository: FamilyDataRepository,
+    private val bounties: BountyRemoteDataSource,
+    private val rewards: RewardRemoteDataSource,
+    private val economy: EconomyRemoteDataSource,
+) : ViewModel() {
+
+    private val _ui = MutableStateFlow(ParentUiState())
+    val ui: StateFlow<ParentUiState> = _ui
+
+    private val _messages = Channel<String>(Channel.BUFFERED)
+    /** One-off messages for the snackbar. */
+    val messages: Flow<String> = _messages.receiveAsFlow()
+
+    private val me: User?
+        get() = (sessionRepository.state.value as? SessionState.SignedIn)?.currentUser?.user
+
+    // ---- Inbox --------------------------------------------------------------------------------
+
+    fun approveTask(task: BountyAssignment, kidName: String) {
+        val points = task.bounty?.ticketReward
+        handle(task.id, if (points != null) "+$points to $kidName" else "approved for $kidName") { bounties.verify(task.id) }
+    }
+
+    fun sendBack(task: BountyAssignment, kidName: String, reason: DenialReason, notes: String?) {
+        // "Not needed anymore" takes the task away instead of asking for a redo.
+        val redo = reason != DenialReason.TOO_OLD_NO_LONGER_REQUIRED
+        handle(task.id, if (redo) "sent back to $kidName" else "taken off $kidName's list") {
+            bounties.deny(task.id, reason, notes?.trim()?.takeIf(String::isNotEmpty), allowResubmit = redo)
+        }
+    }
+
+    fun approveClaim(claim: AssignedReward, kidName: String) {
+        handle(claim.id, "$kidName can use ${claim.displayTitle}") { rewards.approve(claim.id) }
+    }
+
+    fun declineClaim(claim: AssignedReward, kidName: String) {
+        val refund = if (claim.isStorePurchase) ". tickets went back" else ""
+        handle(claim.id, "not now for $kidName$refund") { rewards.reject(claim.id) }
+    }
+
+    /**
+     * Hides the item at once, runs [block], then refreshes. On failure the item comes back with
+     * a message. Ignored while the same item is in flight (a double tap, or swipe then button).
+     */
+    private fun handle(id: String, done: String, block: suspend () -> ApiResult<*>) {
+        if (id in _ui.value.busy) return
+        _ui.update { it.copy(busy = it.busy + id, hidden = it.hidden + id) }
+        viewModelScope.launch {
+            val result = block()
+            if (result is ApiResult.Failure) {
+                _ui.update { it.copy(hidden = it.hidden - id) }
+                say(errorText(result.error))
+            } else {
+                say(done)
+            }
+            // Refresh either way: a failure usually means another parent got there first.
+            repository.refresh(INBOX_TARGETS)
+            _ui.update { it.copy(busy = it.busy - id, hidden = if (result is ApiResult.Failure) it.hidden else it.hidden - id) }
+        }
+    }
+
+    // ---- Give ---------------------------------------------------------------------------------
+
+    fun openGive(request: GiveRequest = GiveRequest()) {
+        _ui.update { it.copy(give = request) }
+    }
+
+    fun closeGive() {
+        if (!_ui.value.giving) _ui.update { it.copy(give = null) }
+    }
+
+    /** Gives [gift] to each of [kids], one request per kid; reports who got it. */
+    fun give(gift: Gift, kids: List<User>) {
+        val familyId = me?.familyId ?: return
+        if (kids.isEmpty() || _ui.value.giving) return
+        _ui.update { it.copy(giving = true) }
+        viewModelScope.launch {
+            val failed = mutableListOf<ApiError>()
+            val got = kids.filter { kid ->
+                val result = when (gift) {
+                    is Gift.Tickets -> economy.giveTickets(kid.id, gift.amount)
+                    is Gift.Reward -> rewards.assign(familyId, gift.template.id, kid.id)
+                    is Gift.Task -> bounties.assign(familyId, gift.template.id, kid.id)
+                }
+                (result is ApiResult.Success).also { ok -> if (!ok) failed += (result as ApiResult.Failure).error }
+            }
+            repository.refresh(GIVE_TARGETS)
+            _ui.update { it.copy(giving = false, give = if (got.isEmpty()) it.give else null) }
+            when {
+                got.isNotEmpty() -> say(ParentCopy.gave(gift, got.map(User::displayName)) +
+                    if (failed.isNotEmpty()) ". didn't reach ${kids.size - got.size}" else "")
+                failed.isNotEmpty() -> say(errorText(failed.first()))
+            }
+        }
+    }
+
+    private fun say(text: String) {
+        _messages.trySend(text)
+    }
+
+    companion object {
+        private val INBOX_TARGETS = setOf(
+            SyncTarget.BOUNTY_ASSIGNMENTS, SyncTarget.ASSIGNED_REWARDS, SyncTarget.MEMBERS,
+            SyncTarget.HISTORY, SyncTarget.HOME, SyncTarget.INBOX,
+        )
+        private val GIVE_TARGETS = INBOX_TARGETS
+
+        fun errorText(error: ApiError): String = when (error) {
+            is ApiError.Http -> when (error.errorCode) {
+                "INVALID_STATUS", "NOT_FOUND" -> "That was already handled. Here's the latest."
+                "CANNOT_DENY_OWN_TASK", "CANNOT_VERIFY_OWN_TASK" -> "You can't check your own task."
+                "SERIES_PAUSED" -> "That task is paused."
+                else -> "Something went wrong. Try again."
+            }
+            is ApiError.Network, ApiError.NoServer -> "You're offline. Try again when you're back."
+            is ApiError.Unauthorized -> "Please sign in again."
+            is ApiError.Unexpected -> "Something went wrong. Try again."
+        }
+    }
+}
+
+/** Parent-facing wording, kept here so it can be unit tested. */
+object ParentCopy {
+    fun names(names: List<String>): String = when (names.size) {
+        0 -> ""
+        1 -> names[0]
+        2 -> "${names[0]} and ${names[1]}"
+        else -> names.dropLast(1).joinToString(", ") + " and " + names.last()
+    }
+
+    fun gift(gift: Gift): String = when (gift) {
+        is Gift.Tickets -> if (gift.amount == 1) "1 ticket" else "${gift.amount} tickets"
+        is Gift.Reward -> gift.template.title
+        is Gift.Task -> gift.template.title
+    }
+
+    fun gave(gift: Gift, names: List<String>): String = when (gift) {
+        is Gift.Task -> "${gift(gift)} sent to ${names(names)}"
+        else -> "${gift(gift)} for ${names(names)}"
+    }
+
+    /** "Not done well enough", etc.: short chip labels for the send-back reasons. */
+    fun reason(reason: DenialReason): String = when (reason) {
+        DenialReason.NOT_COMPLETED -> "Not done"
+        DenialReason.NOT_COMPLETED_ADEQUATELY -> "Not done well enough"
+        DenialReason.LOW_EFFORT -> "Rushed"
+        DenialReason.INSTRUCTIONS_NOT_FOLLOWED -> "Didn't follow the steps"
+        DenialReason.COMPLETED_AFTER_DEADLINE -> "Too late"
+        DenialReason.TOO_OLD_NO_LONGER_REQUIRED -> "Not needed anymore"
+        DenialReason.UNKNOWN -> "Other"
+    }
+
+    /** The reasons a parent can pick, most common first. */
+    val REASONS = listOf(
+        DenialReason.NOT_COMPLETED_ADEQUATELY,
+        DenialReason.NOT_COMPLETED,
+        DenialReason.LOW_EFFORT,
+        DenialReason.INSTRUCTIONS_NOT_FOLLOWED,
+        DenialReason.COMPLETED_AFTER_DEADLINE,
+        DenialReason.TOO_OLD_NO_LONGER_REQUIRED,
+    )
+}
