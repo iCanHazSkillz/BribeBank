@@ -65,7 +65,11 @@ data class HomeDto(
     val streaks: List<StreakDto> = emptyList(),
     val inboxCount: Int = 0,
     val kids: List<KidSummaryDto> = emptyList(),
+    val stats: StatsDto? = null,
 )
+
+@Serializable
+data class StatsDto(val tasksDone: Int = 0, val allTimeEarned: Int = 0)
 
 @Serializable
 data class PreferencesDto(val theme: String? = null, val celebrations: Boolean = true)

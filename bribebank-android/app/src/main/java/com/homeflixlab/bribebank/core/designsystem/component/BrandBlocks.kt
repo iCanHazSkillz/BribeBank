@@ -107,7 +107,23 @@ fun TicketChip(count: Int, modifier: Modifier = Modifier, accent: Accent = Bribe
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         Icon(Icons.Rounded.ConfirmationNumber, contentDescription = null, tint = accent.content, modifier = Modifier.size(18.dp))
-        Text(count.toString(), style = BrandTextStyles.points.copy(fontSize = MaterialTheme.typography.titleMedium.fontSize), color = accent.content)
+        // Rolls down (spending) or up (earning) when the count changes.
+        val reduceMotion = BribeBankTheme.reduceMotion
+        AnimatedContent(
+            targetState = count,
+            transitionSpec = {
+                val down = targetState < initialState
+                if (reduceMotion) {
+                    fadeIn(tween(0)) togetherWith fadeOut(tween(0))
+                } else {
+                    (slideInVertically { if (down) -it else it } + fadeIn()) togetherWith
+                        (slideOutVertically { if (down) it else -it } + fadeOut())
+                }
+            },
+            label = "tickets",
+        ) { value ->
+            Text(value.toString(), style = BrandTextStyles.points.copy(fontSize = MaterialTheme.typography.titleMedium.fontSize), color = accent.content)
+        }
     }
 }
 

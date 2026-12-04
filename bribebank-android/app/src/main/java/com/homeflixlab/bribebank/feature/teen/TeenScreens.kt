@@ -1,5 +1,17 @@
 package com.homeflixlab.bribebank.feature.teen
 
+import androidx.compose.foundation.shape.CircleShape
+import com.homeflixlab.bribebank.feature.home.ActivityFeed
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.FavoriteBorder
+import androidx.compose.material3.IconToggleButton
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
+import coil3.compose.AsyncImage
+import com.homeflixlab.bribebank.core.model.StoreItem
+import com.homeflixlab.bribebank.core.network.MediaUrls
 import com.homeflixlab.bribebank.core.model.AssignedReward
 import com.homeflixlab.bribebank.core.designsystem.component.TagButton
 import androidx.compose.material3.TextButton
@@ -86,7 +98,6 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 
-private const val COMING_SHOP = "Buying and spinning arrive in the next update"
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -326,6 +337,9 @@ fun ShopScreen() {
     val me = data.me ?: return
     val colors = BribeBankTheme.colors
     val itemAccents = listOf(colors.win, null, null, colors.recap)
+    val teen = LocalTeen.current ?: return
+    val teenUi by teen.ui.collectAsStateWithLifecycle()
+    var buying by remember { mutableStateOf<StoreItem?>(null) }
 
     PullToRefreshBox(isRefreshing = home.ui.refreshing, onRefresh = home.actions.refresh, modifier = Modifier.fillMaxSize()) {
         LazyColumn(Modifier.fillMaxSize(), contentPadding = homeContentPadding()) {
@@ -335,7 +349,8 @@ fun ShopScreen() {
                     WheelCard(
                         prizes = wheel.segments.size,
                         spinCost = wheel.config.spinCost,
-                        onSpin = { home.actions.message(COMING_SHOP) },
+                        canSpin = me.ticketBalance >= wheel.config.spinCost,
+                        onSpin = { teen.spin(wheel) },
                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
                     )
                 }
@@ -353,18 +368,54 @@ fun ShopScreen() {
                     rows[rowIndex].forEachIndexed { col, item ->
                         val accent = itemAccents[(rowIndex * 2 + col) % itemAccents.size]
                         val toGo = item.cost - me.ticketBalance
+                        val isGoal = me.goalStoreItemId == item.id
                         BlockCard(
                             modifier = Modifier.weight(1f).heightIn(min = 168.dp),
                             accent = accent,
                             shape = MaterialTheme.shapes.large,
                             contentPadding = PaddingValues(14.dp),
                         ) {
-                            Text(item.title, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            MediaUrls.model(item.imageUrl, thumb = true)?.let { model ->
+                                AsyncImage(
+                                    model = model,
+                                    contentDescription = null,
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(96.dp)
+                                        .padding(bottom = 10.dp)
+                                        .clip(MaterialTheme.shapes.medium),
+                                )
+                            }
+                            Row(verticalAlignment = Alignment.Top) {
+                                Text(
+                                    item.title,
+                                    style = MaterialTheme.typography.titleMedium,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f).padding(top = 12.dp),
+                                )
+                                IconToggleButton(
+                                    checked = isGoal,
+                                    onCheckedChange = { teen.toggleGoal(item) },
+                                    enabled = "goal-${item.id}" !in teenUi.busy,
+                                ) {
+                                    Icon(
+                                        if (isGoal) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+                                        contentDescription = if (isGoal) "Saving for ${item.title}. Stop saving" else "Save for ${item.title}",
+                                    )
+                                }
+                            }
                             Spacer(Modifier.weight(1f, fill = false).height(28.dp))
                             Text(item.cost.toString(), style = MaterialTheme.typography.displaySmall)
                             Spacer(Modifier.height(8.dp))
                             if (toGo <= 0) {
-                                BrandButton("Buy", onClick = { home.actions.message(COMING_SHOP) }, modifier = Modifier.fillMaxWidth())
+                                BrandButton(
+                                    "Buy",
+                                    onClick = { buying = item },
+                                    modifier = Modifier.fillMaxWidth(),
+                                    loading = item.id in teenUi.busy,
+                                )
                             } else {
                                 Text("$toGo to go", style = MaterialTheme.typography.labelMedium)
                                 Spacer(Modifier.height(6.dp))
@@ -382,10 +433,30 @@ fun ShopScreen() {
             }
         }
     }
+
+    teenUi.spin?.let { spin ->
+        WheelSpinDialog(
+            spin = spin,
+            balance = me.ticketBalance,
+            onSpinAgain = { data.wheel?.let(teen::spin) },
+            onClose = teen::closeSpin,
+        )
+    }
+    buying?.let { item ->
+        BuySheet(
+            item = item,
+            balance = me.ticketBalance,
+            onBuy = {
+                buying = null
+                teen.buy(item)
+            },
+            onDismiss = { buying = null },
+        )
+    }
 }
 
 @Composable
-private fun WheelCard(prizes: Int, spinCost: Int, onSpin: () -> Unit, modifier: Modifier = Modifier) {
+private fun WheelCard(prizes: Int, spinCost: Int, canSpin: Boolean, onSpin: () -> Unit, modifier: Modifier = Modifier) {
     val colors = BribeBankTheme.colors
     val accent = colors.streak
     val slices = listOf(colors.background, colors.hero.container, colors.win.container, colors.recap.container)
@@ -416,7 +487,12 @@ private fun WheelCard(prizes: Int, spinCost: Int, onSpin: () -> Unit, modifier: 
                 Text("feeling\nlucky?", style = MaterialTheme.typography.headlineMedium)
                 Text("$prizes prizes on the wheel", style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(top = 6.dp))
                 Spacer(Modifier.weight(1f))
-                BrandButton("Spin · $spinCost", onClick = onSpin, accent = Accent(accent.content, accent.container))
+                BrandButton(
+                    if (canSpin) "Spin · $spinCost" else "$spinCost to spin",
+                    onClick = onSpin,
+                    accent = Accent(accent.content, accent.container),
+                    enabled = canSpin,
+                )
             }
         }
     }
@@ -431,11 +507,21 @@ fun ActivityScreen() {
     val zone = remember { ZoneId.systemDefault() }
     val today = remember(data) { LocalDate.now(zone) }
     val now = remember(data) { Instant.now() }
-    val grouped = data.history.take(80).groupBy { LocalDate.ofInstant(it.timestamp, zone) }
+    val teen = LocalTeen.current
+    val feed = remember(data.history, data.notifications) {
+        ActivityFeed.build(data.history.take(80), data.notifications, forParent = false)
+    }
+    val grouped = feed.groupBy { LocalDate.ofInstant(it.event.timestamp, zone) }
 
     PullToRefreshBox(isRefreshing = home.ui.refreshing, onRefresh = home.actions.refresh, modifier = Modifier.fillMaxSize()) {
         LazyColumn(Modifier.fillMaxSize(), contentPadding = homeContentPadding()) {
-            item { BrandTopBar(title = "activity") }
+            item {
+                BrandTopBar(title = "activity") {
+                    if (data.unreadCount > 0 && teen != null) {
+                        TagButton("mark all read", Accent(colors.surfaceHigh, colors.ink), teen::markAllRead)
+                    }
+                }
+            }
             data.week?.let { week ->
                 item { WeekRecap(week, modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) }
             }
@@ -449,9 +535,8 @@ fun ActivityScreen() {
                         modifier = Modifier.padding(start = 20.dp, top = 18.dp, bottom = 4.dp),
                     )
                 }
-                items(events, key = { it.id }) { event ->
-                    val line = HomeFormat.feedLine(event, forParent = false)
-                    FeedRow(line, HomeFormat.timeAgo(event.timestamp, now, zone))
+                items(events, key = { it.event.id }) { item ->
+                    FeedRow(item.line, HomeFormat.timeAgo(item.event.timestamp, now, zone), item.amount, item.unread)
                 }
             }
         }
@@ -499,7 +584,7 @@ private fun WeekRecap(week: Week, modifier: Modifier = Modifier) {
 }
 
 @Composable
-internal fun FeedRow(line: HomeFormat.FeedLine, time: String) {
+internal fun FeedRow(line: HomeFormat.FeedLine, time: String, amount: Int? = null, unread: Boolean = false) {
     val colors = BribeBankTheme.colors
     val (accent, icon) = when (line.kind) {
         HomeFormat.FeedKind.EARNED -> colors.hero to Icons.Rounded.ConfirmationNumber
@@ -521,8 +606,50 @@ internal fun FeedRow(line: HomeFormat.FeedLine, time: String) {
         }
         Column(Modifier.weight(1f)) {
             Text(line.title, style = MaterialTheme.typography.titleSmall, color = colors.ink, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            Text(time, style = MaterialTheme.typography.bodySmall, color = colors.muted)
+            Text(if (unread) "new · $time" else time, style = MaterialTheme.typography.bodySmall, color = colors.muted)
         }
+        if (amount != null) {
+            Text(
+                ActivityFeed.formatAmount(amount),
+                style = BrandTextStyles.points,
+                color = if (amount > 0) colors.ink else colors.muted,
+            )
+        }
+        if (unread) Box(Modifier.size(8.dp).background(colors.streak.container, CircleShape))
     }
 }
 
+
+/** Confirms a purchase: what it costs and what's left after. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun BuySheet(item: StoreItem, balance: Int, onBuy: () -> Unit, onDismiss: () -> Unit) {
+    val colors = BribeBankTheme.colors
+    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = colors.surface, contentColor = colors.ink) {
+        Column(
+            Modifier.padding(horizontal = 20.dp).navigationBarsPadding().padding(bottom = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            MediaUrls.model(item.imageUrl)?.let { model ->
+                AsyncImage(
+                    model = model,
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxWidth().height(180.dp).clip(MaterialTheme.shapes.large),
+                )
+            }
+            Text(item.title, style = MaterialTheme.typography.headlineSmall)
+            item.description?.takeIf { it.isNotBlank() }?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = colors.muted) }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Text("costs", style = MaterialTheme.typography.bodyMedium, color = colors.muted)
+                Text("${item.cost} tickets", style = MaterialTheme.typography.titleMedium)
+            }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Text("you'll have left", style = MaterialTheme.typography.bodyMedium, color = colors.muted)
+                Text("${balance - item.cost}", style = MaterialTheme.typography.titleMedium)
+            }
+            Text("A parent gets it to you.", style = MaterialTheme.typography.bodySmall, color = colors.muted)
+            BrandButton("Buy for ${item.cost}", onBuy, Modifier.fillMaxWidth(), enabled = balance >= item.cost)
+        }
+    }
+}

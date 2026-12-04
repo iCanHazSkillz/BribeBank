@@ -325,25 +325,24 @@ export const spinWheel = async (req: Request, res: Response) => {
 
     const emoji = getEmojiForPrize(winner.label);
 
-    // Only add notification and history for winning spins
     if (!isLosingSpin) {
-      // Add notification
       await addNotification({
         userId,
         message: `You spun the wheel and won: ${winner.label}!`,
       });
-
-      // Add history event
-      await addHistoryEvent({
-        familyId,
-        userId,
-        userName: user.displayName,
-        emoji,
-        title: winner.label,
-        action: "WHEEL_SPIN_WON",
-        assignerName: "Prize Wheel",
-      });
     }
+
+    // Every spin goes in history with what it cost, so the activity feed can show the spend.
+    await addHistoryEvent({
+      familyId,
+      userId,
+      userName: user.displayName,
+      emoji: isLosingSpin ? "🎡" : emoji,
+      title: winner.label,
+      action: isLosingSpin ? "WHEEL_SPIN_LOST" : "WHEEL_SPIN_WON",
+      assignerName: "Prize Wheel",
+      metadata: JSON.stringify({ version: 1, lifecycleType: "WHEEL", ticketCost: spinCost }),
+    });
 
     // If not "Try Again", create prize assignment
     if (!isLosingSpin) {

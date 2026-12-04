@@ -9,6 +9,7 @@ import com.homeflixlab.bribebank.core.model.Inbox
 import com.homeflixlab.bribebank.core.model.InboxClaim
 import com.homeflixlab.bribebank.core.model.KidSummary
 import com.homeflixlab.bribebank.core.model.Preferences
+import com.homeflixlab.bribebank.core.model.Stats
 import com.homeflixlab.bribebank.core.model.StreakSummary
 import com.homeflixlab.bribebank.core.model.UploadedMedia
 import com.homeflixlab.bribebank.core.model.Week
@@ -404,6 +405,7 @@ fun HomeDto.toDomain() = Home(
     unreadCount = unreadCount,
     inboxCount = inboxCount,
     kids = kids.map { it.toDomain() },
+    stats = stats?.let { Stats(it.tasksDone, it.allTimeEarned) },
 )
 
 fun WeekDto.toDomain() = Week(

@@ -63,7 +63,12 @@ data class Home(
     val unreadCount: Int = 0,
     val inboxCount: Int = 0,
     val kids: List<KidSummary> = emptyList(),
+    /** Kid only: all-time totals for Me. */
+    val stats: Stats? = null,
 )
+
+@Serializable
+data class Stats(val tasksDone: Int, val allTimeEarned: Int)
 
 /** `GET /users/:id/week`: the Monday–Sunday recap. */
 @Serializable

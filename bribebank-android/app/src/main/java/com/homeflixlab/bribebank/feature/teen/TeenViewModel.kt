@@ -9,7 +9,15 @@ import com.homeflixlab.bribebank.core.data.family.FamilyDataRepository
 import com.homeflixlab.bribebank.core.data.media.PhotoCompressor
 import com.homeflixlab.bribebank.core.data.remote.AppRemoteDataSource
 import com.homeflixlab.bribebank.core.data.remote.BountyRemoteDataSource
+import com.homeflixlab.bribebank.core.data.remote.ActivityRemoteDataSource
 import com.homeflixlab.bribebank.core.data.remote.EconomyRemoteDataSource
+import com.homeflixlab.bribebank.core.data.remote.UserRemoteDataSource
+import com.homeflixlab.bribebank.core.data.family.WheelState
+import com.homeflixlab.bribebank.core.model.AvatarChange
+import com.homeflixlab.bribebank.core.model.SpinResult
+import com.homeflixlab.bribebank.core.model.StoreItem
+import com.homeflixlab.bribebank.core.model.UserUpdate
+import com.homeflixlab.bribebank.core.model.WheelSegment
 import com.homeflixlab.bribebank.core.data.remote.RewardRemoteDataSource
 import com.homeflixlab.bribebank.core.data.settings.AppSettingsRepository
 import com.homeflixlab.bribebank.core.data.win.SeenBalanceStore
@@ -45,10 +53,26 @@ import javax.inject.Inject
 
 /** What the kid's screens need beyond the family data: in-flight actions. */
 data class TeenUiState(
-    /** Task or reward ids with a request in flight (their buttons show progress). */
+    /** Task, reward or store item ids with a request in flight (their buttons show progress). */
     val busy: Set<String> = emptySet(),
     /** The task whose photo is being shrunk and uploaded. */
     val uploadingPhotoFor: String? = null,
+    /** The prize wheel while it's up: spinning until [SpinUi.result] arrives. */
+    val spin: SpinUi? = null,
+    val avatarBusy: Boolean = false,
+    val deleting: Boolean = false,
+)
+
+/**
+ * The wheel while it's up. [balance] drops by [cost] the moment a spin starts (then takes the
+ * server's figure), and [spins] counts spins in this session so the "−cost" pop replays.
+ */
+data class SpinUi(
+    val segments: List<WheelSegment>,
+    val cost: Int,
+    val balance: Int,
+    val spins: Int = 1,
+    val result: SpinResult? = null,
 )
 
 /**
@@ -67,6 +91,8 @@ class TeenViewModel @Inject constructor(
     private val app: AppRemoteDataSource,
     private val photos: PhotoCompressor,
     private val seenBalances: SeenBalanceStore,
+    private val users: UserRemoteDataSource,
+    private val activity: ActivityRemoteDataSource,
     settings: AppSettingsRepository,
 ) : ViewModel() {
 
@@ -163,6 +189,128 @@ class TeenViewModel @Inject constructor(
     }
 
     fun cancelReward(reward: AssignedReward) = act(reward.id) { rewards.cancelClaim(reward.id) }
+
+    // ---- Shop ---------------------------------------------------------------------------------
+
+    /** Buys a store item; a parent then hands it over (the purchase waits in their inbox). */
+    fun buy(item: StoreItem) = act(item.id) {
+        val user = me.first() ?: return@act null
+        val result = economy.purchase(item.id, user.id)
+        if (result is ApiResult.Success) say("${item.title} is yours. a parent will sort it out")
+        repository.refresh(TICKET_TARGETS + SyncTarget.ASSIGNED_REWARDS)
+        result
+    }
+
+    /** The heart: saves [item] as the goal, or clears it when it already is the goal. */
+    fun toggleGoal(item: StoreItem) = act("goal-${item.id}") {
+        val user = me.first() ?: return@act null
+        val clearing = user.goalStoreItemId == item.id
+        val result = app.setGoal(user.id, if (clearing) null else item.id)
+        if (result is ApiResult.Success) say(if (clearing) "goal cleared" else "saving for ${item.title}")
+        repository.refresh(setOf(SyncTarget.PROFILE, SyncTarget.HOME))
+        result
+    }
+
+    /**
+     * Starts a spin: the wheel turns right away and lands where the server says. "Spin again"
+     * calls this with the wheel already up, which restarts it in place (no close and reopen).
+     */
+    fun spin(wheel: WheelState) {
+        val open = _ui.value.spin
+        if (open != null && open.result == null) return // already spinning
+        viewModelScope.launch {
+            val user = me.first() ?: return@launch
+            val cost = wheel.config.spinCost
+            _ui.update {
+                val before = it.spin?.result?.newBalance ?: user.ticketBalance
+                it.copy(
+                    spin = SpinUi(
+                        segments = it.spin?.segments ?: wheel.segments,
+                        cost = cost,
+                        balance = before - cost,
+                        spins = (it.spin?.spins ?: 0) + 1,
+                    ),
+                )
+            }
+            when (val result = economy.spin(user.familyId, user.id)) {
+                is ApiResult.Success -> {
+                    _ui.update { it.copy(spin = it.spin?.copy(result = result.data, balance = result.data.newBalance)) }
+                    // Leave the win baseline alone: setting it here, before the profile refreshes,
+                    // made the old (higher) balance look like a +cost win for a moment. A lower
+                    // balance moves the baseline down by itself (see init).
+                }
+                is ApiResult.Failure -> {
+                    _ui.update { it.copy(spin = null) }
+                    say(errorText(result.error))
+                }
+            }
+            repository.refresh(TICKET_TARGETS + SyncTarget.ASSIGNED_REWARDS + SyncTarget.WHEEL)
+        }
+    }
+
+    fun closeSpin() = _ui.update { it.copy(spin = null) }
+
+    // ---- Activity -----------------------------------------------------------------------------
+
+    fun markAllRead() {
+        viewModelScope.launch {
+            val user = me.first() ?: return@launch
+            repository.mutate(setOf(SyncTarget.NOTIFICATIONS, SyncTarget.HOME)) { activity.markAllRead(user.id) }
+        }
+    }
+
+    // ---- Me -----------------------------------------------------------------------------------
+
+    /** New profile picture from the camera or gallery. */
+    fun changeAvatar(photo: Uri) = updateAvatar {
+        val bytes = runCatching { photos.compress(photo) }.getOrElse {
+            say("couldn't read that photo. try another one")
+            return@updateAvatar null
+        }
+        photos.discardCapture(photo)
+        when (val upload = app.uploadImage(MediaKind.AVATAR, bytes)) {
+            is ApiResult.Success -> AvatarChange.Set(upload.data.url)
+            is ApiResult.Failure -> {
+                say(errorText(upload.error))
+                null
+            }
+        }
+    }
+
+    fun removeAvatar() = updateAvatar { AvatarChange.Remove }
+
+    private fun updateAvatar(change: suspend () -> AvatarChange?) {
+        if (_ui.value.avatarBusy) return
+        _ui.update { it.copy(avatarBusy = true) }
+        viewModelScope.launch {
+            try {
+                val user = me.first() ?: return@launch
+                val avatar = change() ?: return@launch
+                val result = repository.mutate(setOf(SyncTarget.PROFILE, SyncTarget.MEMBERS)) {
+                    users.updateUser(user.id, UserUpdate(avatar = avatar))
+                }
+                if (result is ApiResult.Failure) say(errorText(result.error))
+            } finally {
+                _ui.update { it.copy(avatarBusy = false) }
+            }
+        }
+    }
+
+    /** Deletes this account for good, then signs out. The server may remove the family with it. */
+    fun deleteAccount() {
+        if (_ui.value.deleting) return
+        _ui.update { it.copy(deleting = true) }
+        viewModelScope.launch {
+            val user = me.first()
+            val result = if (user != null) users.deleteUser(user.id) else null
+            when (result) {
+                is ApiResult.Success -> sessionRepository.logout()
+                is ApiResult.Failure -> say(errorText(result.error))
+                null -> Unit
+            }
+            _ui.update { it.copy(deleting = false) }
+        }
+    }
 
     // ---- Win moment ---------------------------------------------------------------------------
 

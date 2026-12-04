@@ -19,7 +19,7 @@ One request per screen for the Android app. All need auth.
 - `GET /me/home` — the signed-in user's home in one call:
   - `user` (with `theme`, `celebrations`, `goalStoreItemId`), `family { id, name, timezone }`, `unreadCount`
   - `today { date, earned, spent }` from the ticket ledger, in the family's timezone
-  - kid: `goal { storeItem { id, title, cost, imageUrl, thumbUrl }, cost, remaining, reached } | null`, `tasks[]` (open assignments, same shape as the family list; redos first, then by deadline), `rewards[]` (not redeemed), `streaks[] { seriesId, bountyId, title, emoji, cadence, currentStreak, paused }`
+  - kid: `stats { tasksDone, allTimeEarned }` (all-time; earnings before the 2.0 ledger come from history titles), `goal { storeItem { id, title, cost, imageUrl, thumbUrl }, cost, remaining, reached } | null`, `tasks[]` (open assignments, same shape as the family list; redos first, then by deadline), `rewards[]` (not redeemed), `streaks[] { seriesId, bountyId, title, emoji, cadence, currentStreak, paused }`
   - parent: `inboxCount`, `kids[] { id, displayName, avatarUrl, ticketBalance, createdAt, today, openTasks, waitingCount }`
 - `PATCH /me/preferences` — body `{ theme?: "MIDNIGHT"|"SORBET"|"MATCHA"|"CLOUD"|null, celebrations?: boolean }`; `null` theme = role default. Returns `{ theme, celebrations }`.
 - `GET /families/:familyId/inbox` (parent-only) — `{ count, tasks[], rewards[] }`: tasks waiting for a check (oldest first, with `photoUrl` and `photoThumbUrl`) and reward claims (with `user`, `isStorePurchase`, `ticketCost` when the ledger knows it).

@@ -195,17 +195,30 @@ Original M3 scope:
 - *Done — win moment* (`TeenHost`, `WinDetector`): the app remembers the last balance the kid saw. Tickets coming in show the full-screen "+N" live or on the next open, explained by the newest event ("Dishes approved", "Dad sent you tickets"). Crossing the goal adds a "goal unlocked" card: Get it buys the item, Keep saving closes. Spending is never celebrated, and turning win animations off just moves the baseline. The win closes itself after 3.5 s (longer when Android accessibility timeouts ask for it); a goal-unlocked win waits for Get it / Keep saving.
 - *Verified on the S25*: done, grab, one-tap accept+send, gallery photo redo, use and take back a reward. A live win appeared after a parent approval, and a goal-unlocked win led to Get it (balance 0, goal cleared, purchase waiting). The camera opens and cancels cleanly.
 
-**M7 — Teen: Shop, Activity & Me**
-- *Shop*:
+**M7 — Teen: Shop, Activity & Me** ✅ *(done 2026-12-03)*
+- *Done — Shop*:
   - balance chip
-  - wheel card, with a Canvas wheel spin animation driven by the server result
-  - store grid with cost, Buy, "N to go"
-  - heart to set or change the goal; purchases confirmed in a bottom sheet
-- *Activity*: the "your week" recap card (M5 `/week`) and a day-grouped feed merging history and notifications, with ± amounts, unread state and mark-all-read.
-- *Me*:
-  - avatar (photo or color), handle, all-time earned
-  - theme picker ("pick your vibe"), win-animation toggle, notification settings
-  - server info, sign out, and self-delete with typed confirmation
+  - wheel card: "Spin" opens the full-screen prize wheel, which turns at once and eases onto the slice the server picked (`wheelTarget`; no animation with reduced motion), then shows "you won …" or "no luck this time" with Spin again / Done
+  - store grid with pictures, cost, Buy or "N to go"
+  - heart to set or clear the savings goal
+  - purchases confirmed in a bottom sheet (cost, what's left)
+- *Done — Activity*: the ticket-based "your week" recap and a day-grouped feed (`ActivityFeed`):
+  - a task approval and its payout are one row ("Dishes · approved +5")
+  - ± amounts from history titles and `ticketCost` metadata
+  - rows since the oldest unread notification are marked new, with "mark all read"
+- *Done — Me*:
+  - change or remove the photo (camera or gallery, compressed and uploaded as AVATAR)
+  - handle, and all-time "earned" and "tasks done" (from `/me/home` `stats`)
+  - theme picker and win-animation toggle, server info, sign out
+  - delete my account, only after typing the username
+- *Done — API*: every wheel spin is recorded in history with its cost (`WHEEL_SPIN_WON`/`WHEEL_SPIN_LOST`), so spends show in the feed. `/me/home` gains `stats { tasksDone, allTimeEarned }`, where earnings before the 2.0 ledger come from 1.x history titles.
+- *Moved to M10*: notification settings (they need push). The row says "coming soon" until then.
+- *Verified on the S25*:
+  - spin → lose, spin again → win ("Dessert Upgrade", landed under the pointer)
+  - buy through the sheet, heart a goal
+  - feed amounts and "mark all read"
+  - stats, photo removal
+  - delete a throwaway kid account: blocked until the username matched, then signed out and removed
 
 **M8 — Parent: Inbox & Review**
 - *Inbox*: one feed of everything waiting on a parent (task verifications with photo thumbnails, reward claims), with filter chips. Swipe right to approve, left to send back. "Earlier today" shows what was handled and by which parent.

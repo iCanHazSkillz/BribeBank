@@ -66,6 +66,7 @@ import com.homeflixlab.bribebank.core.designsystem.theme.MemberColors
 import com.homeflixlab.bribebank.core.model.BountyStatus
 import com.homeflixlab.bribebank.core.model.PrizeStatus
 import com.homeflixlab.bribebank.core.model.User
+import com.homeflixlab.bribebank.feature.home.ActivityFeed
 import com.homeflixlab.bribebank.feature.home.HomeFormat
 import com.homeflixlab.bribebank.feature.home.LiveDot
 import com.homeflixlab.bribebank.feature.home.LocalHome
@@ -384,7 +385,7 @@ fun KidScreen(userId: String) {
                 )
             }
             else -> items(history, key = { it.id }) { event ->
-                FeedRow(HomeFormat.feedLine(event, forParent = false), HomeFormat.timeAgo(event.timestamp, now, zone))
+                FeedRow(HomeFormat.feedLine(event, forParent = false), HomeFormat.timeAgo(event.timestamp, now, zone), ActivityFeed.amount(event))
             }
         }
         val empty = when (tab) { 0 -> tasks.isEmpty(); 1 -> rewards.isEmpty(); else -> history.isEmpty() }

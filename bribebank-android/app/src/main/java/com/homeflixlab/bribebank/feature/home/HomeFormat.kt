@@ -113,7 +113,10 @@ object HomeFormat {
         // Store purchases carry a "STORE: " marker in their title.
         val t = event.title.removePrefix("STORE:").trim()
         return when (event.action) {
-            "RECEIVED_TICKETS", "EARNED_TICKETS" -> FeedLine("$who${event.actorName} sent $t", FeedKind.EARNED)
+            "RECEIVED_TICKETS" -> if (t.startsWith("Refunded")) FeedLine("${who}refund", FeedKind.EARNED)
+            else FeedLine("$who${event.actorName} sent tickets", FeedKind.EARNED)
+            "EARNED_TICKETS" -> FeedLine("${who}earned tickets", FeedKind.EARNED)
+            "WHEEL_SPIN_LOST" -> FeedLine("${who}wheel: no luck this time", FeedKind.SPENT)
             "EARNED_STREAK_TICKETS", "STREAK_REWARD_GRANTED" -> FeedLine("${who}streak bonus: $t", FeedKind.EARNED)
             "VERIFIED_TASK", "TASK_REWARD_GRANTED" -> FeedLine("$who$t · approved", FeedKind.GOOD)
             "REWARD_APPROVED" -> FeedLine("$who$t is yours", FeedKind.GOOD)

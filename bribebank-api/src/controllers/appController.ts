@@ -46,6 +46,43 @@ async function ledgerTotals(userIds: string[], from: Date, to: Date) {
   return totals;
 }
 
+/** "50 Tickets", "Refunded 25 tickets" → 50 / 25; null when the title carries no amount. */
+export function ticketsInTitle(title: string): number | null {
+  const m = /(\d+)\s+tickets?/i.exec(title);
+  return m ? Number(m[1]) : null;
+}
+
+const LEGACY_EARNING_ACTIONS = ["EARNED_TICKETS", "RECEIVED_TICKETS", "EARNED_STREAK_TICKETS"];
+
+/**
+ * All-time totals for the Me screen: tasks approved, and tickets earned. The ledger only starts
+ * with 2.0, so earnings before the user's first ledger row come from the 1.x history titles
+ * (refunds are not earnings).
+ */
+export async function allTimeStats(userId: string) {
+  const [tasksDone, firstLedger, ledgerEarned] = await Promise.all([
+    prisma.bountyAssignment.count({ where: { userId, status: BountyStatus.VERIFIED } }),
+    prisma.ticketTransaction.findFirst({ where: { userId }, orderBy: { createdAt: "asc" }, select: { createdAt: true } }),
+    prisma.ticketTransaction.aggregate({
+      where: { userId, amount: { gt: 0 }, reason: { not: "STORE_REFUND" } },
+      _sum: { amount: true },
+    }),
+  ]);
+  const legacy = await prisma.historyEvent.findMany({
+    where: {
+      userId,
+      action: { in: LEGACY_EARNING_ACTIONS },
+      ...(firstLedger ? { createdAt: { lt: firstLedger.createdAt } } : {}),
+    },
+    select: { title: true },
+  });
+  // Without any ledger rows yet, every earning is still in history only.
+  const legacyEarned = legacy
+    .filter((e) => !/^refunded/i.test(e.title))
+    .reduce((sum, e) => sum + (ticketsInTitle(e.title) ?? 0), 0);
+  return { tasksDone, allTimeEarned: (ledgerEarned._sum.amount ?? 0) + legacyEarned };
+}
+
 function goalView(
   balance: number,
   item: { id: string; title: string; cost: number; imageUrl: string | null } | null,
@@ -126,7 +163,7 @@ export const getHome = async (req: Request, res: Response) => {
       });
     }
 
-    const [totals, assignments, rewards, series] = await Promise.all([
+    const [totals, assignments, rewards, series, stats] = await Promise.all([
       ledgerTotals([me.id], from, to),
       prisma.bountyAssignment.findMany({
         where: { userId: me.id, status: { not: BountyStatus.VERIFIED } },
@@ -145,6 +182,7 @@ export const getHome = async (req: Request, res: Response) => {
           bounty: { select: { id: true, title: true, emoji: true, recurrenceCadence: true } },
         },
       }),
+      allTimeStats(me.id),
     ]);
 
     // Redos first, then by deadline (no deadline last), then newest.
@@ -175,6 +213,7 @@ export const getHome = async (req: Request, res: Response) => {
         .sort((a, b) => b.currentStreak - a.currentStreak),
       inboxCount: 0,
       kids: [],
+      stats,
     });
   } catch (err) {
     return sendError(res, err, "getHome");
