@@ -43,6 +43,8 @@ import com.homeflixlab.bribebank.core.network.mapper.toRequestBody
 import com.homeflixlab.bribebank.core.network.model.AssignBountyRequest
 import com.homeflixlab.bribebank.core.network.model.AssignPrizeRequest
 import com.homeflixlab.bribebank.core.network.model.CompleteBountyRequest
+import com.homeflixlab.bribebank.core.network.model.RegenerateCodeRequest
+import com.homeflixlab.bribebank.core.network.model.TransferOwnershipRequest
 import com.homeflixlab.bribebank.core.network.model.ConversionRateDto
 import com.homeflixlab.bribebank.core.network.model.CreateUserRequest
 import com.homeflixlab.bribebank.core.network.model.DenyBountyRequest
@@ -116,7 +118,10 @@ class AuthRemoteDataSource @Inject constructor(
     /** Raw `/auth/me` payload, for persisting the profile alongside the session. */
     suspend fun profile(): ApiResult<MeResponse> = call { api.me() }
 
-    suspend fun regenerateJoinCode(): ApiResult<JoinCode> = call { api.regenerateJoinCode().toDomain() }
+    suspend fun regenerateJoinCode(role: Role = Role.CHILD): ApiResult<JoinCode> =
+        call { api.regenerateJoinCode(RegenerateCodeRequest(role.name)).toDomain() }
+
+    suspend fun transferOwnership(userId: String): ApiResult<Unit> = call { api.transferOwnership(TransferOwnershipRequest(userId)) }
 
     suspend fun recoveryKeyStatus(): ApiResult<RecoveryKeyStatus> = call { api.recoveryKeyStatus().toDomain() }
 
@@ -242,6 +247,8 @@ class BountyRemoteDataSource @Inject constructor(
      */
     suspend fun complete(assignmentId: String, photoUrl: String? = null): ApiResult<Unit> =
         call { api.complete(assignmentId, CompleteBountyRequest(photoUrl)) }
+
+    suspend fun unsubmit(assignmentId: String): ApiResult<Unit> = call { api.unsubmit(assignmentId) }
 
     suspend fun verify(assignmentId: String): ApiResult<Unit> = call { api.verify(assignmentId) }
 

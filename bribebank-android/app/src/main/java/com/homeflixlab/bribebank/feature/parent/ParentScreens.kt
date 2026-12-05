@@ -1,17 +1,5 @@
 package com.homeflixlab.bribebank.feature.parent
 
-import android.content.ClipData
-import androidx.compose.material.icons.rounded.ContentCopy
-import androidx.compose.material.icons.rounded.Share
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.ui.platform.ClipEntry
-import androidx.compose.ui.platform.LocalClipboard
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.unit.em
-import androidx.compose.ui.unit.sp
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import kotlinx.coroutines.launch
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -74,7 +62,11 @@ import com.homeflixlab.bribebank.feature.home.HomeFormat
 import com.homeflixlab.bribebank.feature.home.LocalHome
 import com.homeflixlab.bribebank.feature.home.homeContentPadding
 import com.homeflixlab.bribebank.feature.teen.FeedRow
+import com.homeflixlab.bribebank.navigation.ParentAddMemberKey
 import com.homeflixlab.bribebank.navigation.ParentKidKey
+import com.homeflixlab.bribebank.core.designsystem.component.UserAvatar
+import com.homeflixlab.bribebank.core.model.Role
+import androidx.compose.material.icons.rounded.PersonAdd
 import com.homeflixlab.bribebank.navigation.ParentReviewKey
 import java.time.Instant
 import java.time.ZoneId
@@ -108,7 +100,7 @@ fun KidsScreen() {
                     onGive = { amount -> parent.give(Gift.Tickets(amount), listOf(kid)) },
                 )
             }
-            item { AddKidCard() }
+            item { ParentsAndAdd() }
             item { Spacer(Modifier.height(72.dp)) }
         }
     }
@@ -355,72 +347,53 @@ fun LibraryScreen() {
 
 private data class LibraryRow(val id: String, val title: String, val subtitle: String, val value: String, val accent: Accent?)
 
-/**
- * The family's join code, big enough to read out, with Copy (just the code) and Share. Codes
- * last 24 hours; a missing or expired one is replaced as soon as this card shows.
- */
+/** The parents, owner first, then "Add someone" with how full the family is. */
 @Composable
-private fun AddKidCard() {
+private fun ParentsAndAdd() {
     val home = LocalHome.current
-    val parent = LocalParent.current ?: return
-    val ui by parent.ui.collectAsStateWithLifecycle()
+    val data = home.data
     val colors = BribeBankTheme.colors
-    val clipboard = LocalClipboard.current
-    val scope = rememberCoroutineScope()
     val family = home.ui.currentUser?.family
-    val now = remember(family) { Instant.now() }
-    val code = family?.joinCode?.takeIf { family.joinCodeExpiry?.isAfter(now) ?: true }
-    LaunchedEffect(code == null, home.ui.offline) {
-        if (code == null && !home.ui.offline) parent.renewJoinCode(quiet = true)
-    }
-    Column(
-        Modifier
-            .padding(16.dp)
-            .fillMaxWidth()
-            .border(2.dp, colors.line, MaterialTheme.shapes.large)
-            .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        Text("Add a kid", style = MaterialTheme.typography.titleMedium, color = colors.ink)
-        Text(
-            "On their phone, they pick \"Join a family\" and enter this code.",
-            style = MaterialTheme.typography.bodySmall,
-            color = colors.muted,
-        )
-        Text(
-            code?.chunked(3)?.joinToString(" ") ?: "······",
-            style = BrandTextStyles.points.copy(fontSize = 34.sp, lineHeight = 38.sp, letterSpacing = 0.12.em),
-            color = if (code != null) colors.ink else colors.muted,
-            modifier = Modifier.semantics { contentDescription = code?.let { "Join code ${it.toList().joinToString(" ")}" } ?: "Getting a join code" },
-        )
-        Text(
-            when {
-                code == null && ui.renewingCode -> "Getting a fresh code…"
-                code == null -> "No code right now"
-                else -> family.joinCodeExpiry?.let { "Works until ${JoinCodeFormat.until(it, now)}" } ?: "Works for 24 hours"
-            },
-            style = MaterialTheme.typography.bodySmall,
-            color = colors.muted,
-        )
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (code != null) {
-                BrandButton(
-                    "Copy",
-                    icon = Icons.Rounded.ContentCopy,
-                    style = BrandButtonStyle.Secondary,
-                    onClick = { scope.launch { clipboard.setClipEntry(ClipEntry(ClipData.newPlainText("Join code", code))) } },
-                )
-                BrandButton(
-                    "Share",
-                    icon = Icons.Rounded.Share,
-                    onClick = { home.actions.share("Join our family on BribeBank! Our join code is $code (it works for 24 hours).") },
-                )
-            } else {
-                BrandButton("New code", loading = ui.renewingCode, onClick = { parent.renewJoinCode() })
+    val room = FamilyRoom.of(data.members, family, data.me)
+    val parents = data.members.filter { it.isParent }.sortedWith(compareBy({ !family.isOwnerOf(it) }, { it.createdAt }))
+    Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text("PARENTS", style = BrandTextStyles.overline, color = colors.muted, modifier = Modifier.padding(start = 4.dp, top = 8.dp))
+        parents.forEach { p ->
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .background(colors.surface, MaterialTheme.shapes.medium)
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                UserAvatar(p.displayName, p.avatarUrl, MemberColors.accentFor(p, data.members, colors), size = 36.dp)
+                Column(Modifier.weight(1f)) {
+                    Text(p.displayName + if (p.id == data.me?.id) " (you)" else "", style = MaterialTheme.typography.titleSmall, color = colors.ink)
+                    Text("@${p.username}", style = MaterialTheme.typography.bodySmall, color = colors.muted)
+                }
+                if (family.isOwnerOf(p)) StatusTag("Owner", Accent(colors.surfaceHigh, colors.ink))
+            }
+        }
+        Surface(
+            onClick = { home.actions.navigate(ParentAddMemberKey) },
+            shape = MaterialTheme.shapes.large,
+            color = colors.surface,
+            contentColor = colors.ink,
+            modifier = Modifier.fillMaxWidth().padding(top = 10.dp).border(2.dp, colors.line, MaterialTheme.shapes.large),
+        ) {
+            Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Icon(Icons.Rounded.PersonAdd, contentDescription = null)
+                Column(Modifier.weight(1f)) {
+                    Text(if (room.owner) "Add a kid or parent" else "Add a kid", style = MaterialTheme.typography.titleMedium)
+                    Text(room.count(Role.CHILD) + " · " + room.count(Role.PARENT), style = MaterialTheme.typography.bodySmall, color = colors.muted)
+                }
             }
         }
     }
 }
+
+private fun com.homeflixlab.bribebank.core.model.Family?.isOwnerOf(user: User) = this?.isOwner(user.id) == true
 
 internal object JoinCodeFormat {
     private val time = java.time.format.DateTimeFormatter.ofPattern("h:mm a")

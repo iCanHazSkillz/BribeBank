@@ -180,6 +180,18 @@ class TeenViewModel @Inject constructor(
         result
     }
 
+    /** Takes back a sent task while no parent has checked it; it goes back on the list as it was. */
+    fun takeBack(task: BountyAssignment) = act(task.id) {
+        val result = bounties.unsubmit(task.id)
+        if (result is ApiResult.Success) say("taken back. it's on your list again")
+        result
+    }
+
+    /** Drops a photo the kid decided not to send (camera shots only; gallery photos are theirs). */
+    fun discardPhoto(photo: Uri) {
+        viewModelScope.launch { photos.discardCapture(photo) }
+    }
+
     // ---- Rewards ------------------------------------------------------------------------------
 
     fun useReward(reward: AssignedReward) = act(reward.id) {
@@ -374,6 +386,7 @@ class TeenViewModel @Inject constructor(
                 "SERIES_PAUSED" -> "this one's paused for now"
                 "PHOTO_REQUIRED" -> "this one needs a photo"
                 "INVALID_STATUS" -> "that already changed. here's the latest"
+                "ALREADY_CHECKED" -> "too late. a parent already checked it"
                 "TASK_TAKEN" -> "too slow. someone else grabbed it"
                 "NOT_FOUND" -> "that's gone. someone else may have grabbed it"
                 "INSUFFICIENT_TICKETS" -> "not enough tickets yet"

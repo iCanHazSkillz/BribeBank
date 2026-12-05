@@ -24,6 +24,12 @@ model Family {
 
   joinCode                     String?   @unique
   joinCodeExpiry               DateTime?
+  // A separate code that adds a parent instead of a kid; only the owner sees or renews it.
+  parentJoinCode               String?   @unique
+  parentJoinCodeExpiry         DateTime?
+  // The creator, or whoever they handed the family to. Only the owner manages other parents,
+  // the recovery key and deleting the family. Not a relation, to keep User <-> Family simple.
+  ownerId                      String?   @unique
   passwordRecoveryKeyHash      String?
   passwordRecoveryKeyUpdatedAt DateTime?
   wheelSpinCost                Int       @default(1)

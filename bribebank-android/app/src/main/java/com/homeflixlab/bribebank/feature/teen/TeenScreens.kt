@@ -58,6 +58,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -117,12 +118,14 @@ fun TodayScreen() {
     val streakTask = tasks.filter { it.streakEnabled }.maxByOrNull { it.series?.currentStreak ?: 0 }
     val upForGrabs = tasks.filter { it.status != BountyStatus.COMPLETED }.sumOf { it.bounty?.ticketReward ?: 0 }
 
-    // The open task sheet and the task a camera/gallery pick is for (both survive the camera app).
+    // The open task sheet, the task a camera/gallery pick is for, and the photo waiting for
+    // "send it" (all survive the camera app).
     var sheetTaskId by rememberSaveable { mutableStateOf<String?>(null) }
     var photoTaskId by rememberSaveable { mutableStateOf<String?>(null) }
+    var preview by rememberSaveable(stateSaver = PhotoPreview.Saver) { mutableStateOf<PhotoPreview?>(null) }
     var rewardPrompt by remember { mutableStateOf<AssignedReward?>(null) }
-    val capture = rememberPhotoCapture { uri ->
-        tasks.firstOrNull { it.id == photoTaskId }?.let { teen.done(it, uri) }
+    val capture = rememberPhotoCapture { uri, fromCamera ->
+        photoTaskId?.let { preview = PhotoPreview(it, uri, fromCamera) }
         photoTaskId = null
     }
     fun takePhoto(task: BountyAssignment) {
@@ -235,12 +238,34 @@ fun TodayScreen() {
             // Each action closes the sheet; the row shows progress and the result.
             onStart = { sheetTaskId = null; teen.start(task) },
             onDone = { sheetTaskId = null; teen.done(task) },
+            onTakeBack = { sheetTaskId = null; teen.takeBack(task) },
             capture = PhotoCapture(
                 takePhoto = { sheetTaskId = null; takePhoto(task) },
                 chooseFromGallery = { sheetTaskId = null; pickPhoto(task) },
             ),
             onDismiss = { sheetTaskId = null },
         )
+    }
+
+    preview?.let { p ->
+        val task = tasks.firstOrNull { it.id == p.taskId }
+        if (task == null) {
+            // The task went away (a parent removed it) while the camera was open.
+            LaunchedEffect(p) { teen.discardPhoto(p.uri); preview = null }
+        } else {
+            PhotoConfirm(
+                photo = p.uri,
+                title = task.bounty?.title ?: "your task",
+                fromCamera = p.fromCamera,
+                onSend = { preview = null; teen.done(task, p.uri) },
+                onRetake = {
+                    teen.discardPhoto(p.uri)
+                    preview = null
+                    if (p.fromCamera) takePhoto(task) else pickPhoto(task)
+                },
+                onCancel = { teen.discardPhoto(p.uri); preview = null },
+            )
+        }
     }
 
     rewardPrompt?.let { reward ->

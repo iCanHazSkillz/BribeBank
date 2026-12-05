@@ -85,6 +85,8 @@ import com.homeflixlab.bribebank.navigation.ParentReviewKey
 import com.homeflixlab.bribebank.navigation.ParentKidsKey
 import com.homeflixlab.bribebank.navigation.ParentLibraryKey
 import com.homeflixlab.bribebank.navigation.ParentProfileKey
+import com.homeflixlab.bribebank.navigation.ParentAddMemberKey
+import com.homeflixlab.bribebank.feature.parent.AddMemberScreen
 import com.homeflixlab.bribebank.navigation.TabKey
 import com.homeflixlab.bribebank.navigation.TeenActivityKey
 import com.homeflixlab.bribebank.navigation.TeenMeKey
@@ -194,6 +196,7 @@ private fun HomeShell(
         entry<ParentProfileKey> { MeScreen() }
         entry<ParentKidKey> { key -> KidScreen(key.userId) }
         entry<ParentReviewKey> { key -> ReviewScreen(key.assignmentId) }
+        entry<ParentAddMemberKey> { AddMemberScreen() }
     }
     Column(
         Modifier

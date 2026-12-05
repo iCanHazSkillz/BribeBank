@@ -40,5 +40,6 @@ class TeenLogicTest {
         assertEquals("too slow. someone else grabbed it", TeenViewModel.errorText(ApiError.Http(409, "TASK_TAKEN")))
         assertEquals("you're offline. try again when you're back", TeenViewModel.errorText(ApiError.Network(IOException())))
         assertEquals("something went wrong. try again", TeenViewModel.errorText(ApiError.Http(500, null)))
+        assertEquals("too late. a parent already checked it", TeenViewModel.errorText(ApiError.Http(409, "ALREADY_CHECKED")))
     }
 }

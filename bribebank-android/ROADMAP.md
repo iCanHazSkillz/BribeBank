@@ -269,9 +269,26 @@ Original M3 scope:
   - template import/export via SAF and the share sheet (port `lib/templateValidator.ts`)
 - *Family* (behind the profile picture): family name, timezone, join-code regeneration, recovery key status/regeneration (shown once), other parents, family teardown.
 - *Added from the 2026-12-04 review* (in priority order):
-  1. **Parents and kids, made by a parent.** "Add a kid" becomes "Add someone": a kid or a parent, either by join code or by setting up the account on the spot (`POST /families/:id/users` already takes a role). *API*: a family owner (`Family.ownerId`, set to the creator; 1.x families get their oldest parent), at most 10 kids and 10 parents per family (checked in sign-up, join and create, with a clear error), and a join link that says which role it adds. Other parents can do everything the owner can except family-level settings: recovery key, removing parents, deleting the family, handing over ownership.
-  2. **Kids take back a sent task** while no parent has checked it. *API*: `POST /bounty-assignments/:id/unsubmit` moves COMPLETED back to IN_PROGRESS with one conditional update (`WHERE status = COMPLETED`), so if a parent approves or sends it back first, the kid gets "too late, a parent already checked it" (409) and approval can't pay for a task that was taken back. The uploaded photo is kept for the resend. The inbox drops the card live.
-  3. **Check the photo before sending.** After the camera or gallery, the kid sees the photo full size with "Send it" and "Retake"; nothing uploads until "Send it".
+  1. ✅ **Parents and kids, made by a parent.** *Done:*
+     - *API*: `Family.ownerId` (the creator; existing families got their oldest parent) and a separate parent join code (`parentJoinCode`, owner only, `POST /auth/regenerate-code {role: "PARENT"}`). One "Join a family" field takes either code, and the code decides the role.
+     - At most 10 kids and 10 parents, checked when signing up with a code, creating an account and changing a role. The family row is locked, so two people joining at once can't both take the last place.
+     - Only the owner adds, edits or removes other parents, changes roles, rotates the recovery key or deletes the family. `POST /auth/family/owner` hands ownership over, and an owner who deletes their account passes it to the longest-standing parent.
+     - Every way of setting a password needs 8+ characters. Created usernames are lowercased, as sign-in expects.
+     - Join codes come from a CSPRNG and skip look-alike characters (no 0/O, 1/I/L).
+     - Kids no longer see join codes in `/auth/me`.
+     - *App*: the Kids tab lists the parents (owner tagged), then "Add a kid or parent" with counts.
+     - "Add someone" (`AddMemberScreen`): Kid / Parent tabs (Parent for the owner only), a code to share (auto-renewed), or "set up their account here" with name, username and the password twice. A full family says so instead.
+  2. ✅ **Kids take back a sent task** while no parent has checked it. *Done:*
+     - *API*: `POST /bounty-assignments/:id/unsubmit` returns the task to exactly where it was: to do, or a redo with the parent's reason, note and sent-back photo. The photo just sent is deleted and the "sent" history entry removed.
+     - The flip is conditional (`WHERE status = COMPLETED`), and approve and send-back flip the same way, so whichever lands first wins. The loser gets `409 ALREADY_CHECKED` ("too late. a parent already checked it") or the existing "already handled", and no tickets are paid for a taken-back task. Checked live: 20 simultaneous approve/take-back rounds, exactly one winner each.
+     - *App*: the task sheet of a sent task has "Take it back" (photo tasks warn that a new photo is needed).
+  3. ✅ **Check the photo before sending.** *Done:* after the camera or gallery, `PhotoConfirm` shows the photo full screen with "Send it" and "Retake" (or "Pick another"). Closing drops it; nothing uploads until "Send it".
+  - *Verified on the S25*:
+    - a kid took back a sent photo task and it returned to the list
+    - a gallery photo showed in the check screen; "Don't send" left the task unsent, and "Send it" sent it
+    - the parent Kids tab showed the owner and the counts
+    - the parent code auto-renewed
+    - a parent account made on the phone appeared, could use the inbox, and could not rotate the recovery key
   4. **Give several at once.** The Give sheet and Library take more than one reward or task (multi-select with a count), each given to every chosen kid. *API*: a batch endpoint that assigns all or none.
   5. **Task cards.** Tasks get their own look to go with the reward coupons: a clipboard/checklist card with the ticket payout as a stamp, a deadline or repeat strip, and a photo-proof mark. Used in Library, a kid's Tasks tab and the teen's list. Parent screens that still show plain reward rows switch to `RewardCard`.
   6. **Nav bar labels always shown.** Every tab shows its icon and label; the selected one is highlighted, nothing grows or shrinks. Revisit only if a fourth tab makes it cramped.

@@ -9,6 +9,7 @@ import {
   assignBounty,
   acceptAssignedBounty,
   completeAssignedBounty,
+  unsubmitAssignedBounty,
   verifyAssignedBounty,
   denyAssignedBounty,
   cancelAssignedBounty,
@@ -31,6 +32,7 @@ router.get("/families/:familyId/bounty-assignments",authMiddleware,getFamilyBoun
 router.post("/families/:familyId/bounty-assignments",authMiddleware,assignBounty);
 router.post("/bounty-assignments/:id/accept", authMiddleware, acceptAssignedBounty);
 router.post("/bounty-assignments/:id/complete", authMiddleware, completeAssignedBounty);
+router.post("/bounty-assignments/:id/unsubmit", authMiddleware, unsubmitAssignedBounty);
 router.post("/bounty-assignments/:id/verify", authMiddleware, verifyAssignedBounty);
 router.post("/bounty-assignments/:id/deny", authMiddleware, denyAssignedBounty);
 router.post("/bounty-assignments/:id/cancel", authMiddleware, cancelAssignedBounty);

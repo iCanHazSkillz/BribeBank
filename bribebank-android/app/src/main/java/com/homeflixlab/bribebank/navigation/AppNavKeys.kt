@@ -75,3 +75,7 @@ data class ParentKidKey(val userId: String) : AppNavKey
 /** One finished task to approve or send back, from the parent Inbox. */
 @Serializable
 data class ParentReviewKey(val assignmentId: String) : AppNavKey
+
+/** Add a kid or (owner only) a parent: share a code or set the account up here. From the Kids tab. */
+@Serializable
+data object ParentAddMemberKey : AppNavKey

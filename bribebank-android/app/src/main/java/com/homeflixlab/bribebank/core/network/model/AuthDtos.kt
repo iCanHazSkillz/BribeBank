@@ -65,6 +65,9 @@ data class FamilySummaryDto(
     val name: String,
     val joinCode: String? = null,
     val joinCodeExpiry: Instant? = null,
+    val ownerId: String? = null,
+    val parentJoinCode: String? = null,
+    val parentJoinCodeExpiry: Instant? = null,
 )
 
 /** `GET /auth/me`. */
@@ -86,7 +89,14 @@ data class MeResponse(
 )
 
 @Serializable
-data class JoinCodeResponse(val joinCode: String, val expires: Instant? = null)
+data class JoinCodeResponse(val joinCode: String, val expires: Instant? = null, val role: String? = null)
+
+/** `POST /auth/regenerate-code`: `PARENT` renews the owner's parent code. */
+@Serializable
+data class RegenerateCodeRequest(val role: String)
+
+@Serializable
+data class TransferOwnershipRequest(val userId: String)
 
 @Serializable
 data class RecoveryKeyStatusDto(val configured: Boolean = false, val updatedAt: Instant? = null)

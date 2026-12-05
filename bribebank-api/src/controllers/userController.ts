@@ -7,6 +7,23 @@ import { deleteMediaByUrl, resolveImageInput } from "../services/mediaService.js
 import { deleteUserWithRules } from "../services/accountDeletionService.js";
 import { broadcastToFamily } from "../realtime/eventBus.js";
 import { SseEvent } from "../types/sseEvents.js";
+import {
+  assertCanManage,
+  assertOwner,
+  assertPasswordLength,
+  assertRoomFor,
+  ownerIdOf,
+} from "../lib/familyRules.js";
+
+function membersChanged(familyId: string) {
+  const event: SseEvent = {
+    type: "WALLET_UPDATE",
+    familyId,
+    reason: "FAMILY_MEMBERS_UPDATED",
+    timestamp: Date.now(),
+  };
+  broadcastToFamily(familyId, event);
+}
 
 const AVATAR_COLORS = [
   "bg-indigo-500",
@@ -76,8 +93,18 @@ export const createUser = async (req: Request, res: Response) => {
   try {
     const requester = await assertFamilyMember(req, familyId);
     assertParent(requester);
+    assertPasswordLength(password);
 
-    avatarUrl = await resolveImageInput(avatarUrl, { familyId, uploaderId: requester.id, kind: "AVATAR" });
+    const dbRole =
+      role === "PARENT" || role === Role.PARENT
+        ? Role.PARENT
+        : Role.CHILD;
+    // Any parent can add a kid; only the owner adds parents.
+    if (dbRole === Role.PARENT) {
+      assertOwner(requester, await ownerIdOf(prisma, familyId));
+    }
+    // Sign-in lowercases usernames, so they are stored that way.
+    username = String(username).trim().toLowerCase();
 
     const existing = await prisma.user.findUnique({
       where: { username },
@@ -86,24 +113,24 @@ export const createUser = async (req: Request, res: Response) => {
       return res.status(400).json({ error: "USERNAME_TAKEN" });
     }
 
+    avatarUrl = await resolveImageInput(avatarUrl, { familyId, uploaderId: requester.id, kind: "AVATAR" });
     const hashed = await bcrypt.hash(password, 10);
 
-    const dbRole =
-      role === "PARENT" || role === Role.PARENT
-        ? Role.PARENT
-        : Role.CHILD;
-
-    const user = await prisma.user.create({
-      data: {
-        familyId,
-        username,
-        password: hashed,
-        displayName,
-        role: dbRole,
-        avatarColor: pickAvatarColor(),
-        avatarUrl: avatarUrl || null,
-      },
+    const user = await prisma.$transaction(async (tx) => {
+      await assertRoomFor(tx, familyId, dbRole);
+      return tx.user.create({
+        data: {
+          familyId,
+          username,
+          password: hashed,
+          displayName,
+          role: dbRole,
+          avatarColor: pickAvatarColor(),
+          avatarUrl: avatarUrl || null,
+        },
+      });
     });
+    membersChanged(familyId);
 
     return res.status(201).json({
       id: user.id,
@@ -141,15 +168,8 @@ export const updateUser = async (req: Request, res: Response) => {
     if (!requester) {
       return res.status(401).json({ error: "UNAUTHENTICATED" });
     }
-    if (requester.familyId !== target.familyId) {
-      return res.status(403).json({ error: "FORBIDDEN" });
-    }
-
-    const isSelf = requester.id === target.id;
-    const isParent = requester.role === Role.PARENT;
-    if (!isSelf && !isParent) {
-      return res.status(403).json({ error: "PARENT_ONLY" });
-    }
+    const ownerId = await ownerIdOf(prisma, target.familyId);
+    assertCanManage(requester, target, ownerId);
 
     avatarUrl = await resolveImageInput(avatarUrl, {
       familyId: target.familyId,
@@ -157,6 +177,7 @@ export const updateUser = async (req: Request, res: Response) => {
       kind: "AVATAR",
     });
 
+    if (typeof username === "string") username = username.trim().toLowerCase();
     // Username uniqueness check
     if (username && username !== target.username) {
       const existing = await prisma.user.findUnique({
@@ -173,6 +194,15 @@ export const updateUser = async (req: Request, res: Response) => {
         role === "PARENT" || role === Role.PARENT
           ? Role.PARENT
           : Role.CHILD;
+
+      // Changing anyone's role (in either direction) is the owner's call, and the owner stays a
+      // parent: they hand the family over first.
+      if (dbRole !== target.role) {
+        assertOwner(requester, ownerId);
+        if (target.id === ownerId) {
+          return res.status(400).json({ error: "OWNER_MUST_BE_PARENT" });
+        }
+      }
 
       // Safeguard: prevent converting the only parent to child
       if (dbRole === Role.CHILD && target.role === Role.PARENT) {
@@ -214,7 +244,10 @@ export const updateUser = async (req: Request, res: Response) => {
       newAvatarColor = avatarColor;
     }
 
-    const updated = await prisma.user.update({
+    const changesRole = dbRole !== undefined && dbRole !== target.role;
+    const updated = await prisma.$transaction(async (tx) => {
+      if (changesRole) await assertRoomFor(tx, target.familyId, dbRole!);
+      return tx.user.update({
       where: { id },
       data: {
         username: username ?? target.username,
@@ -230,7 +263,9 @@ export const updateUser = async (req: Request, res: Response) => {
           avatarUrl: avatarUrl || null,
         }),
       },
+      });
     });
+    if (changesRole) membersChanged(target.familyId);
 
     if (avatarUrl !== undefined && target.avatarUrl !== updated.avatarUrl) {
       await deleteMediaByUrl(target.avatarUrl);
@@ -277,15 +312,8 @@ export const updateUserPassword = async (req: Request, res: Response) => {
     if (!requester) {
       return res.status(401).json({ error: "UNAUTHENTICATED" });
     }
-    if (requester.familyId !== target.familyId) {
-      return res.status(403).json({ error: "FORBIDDEN" });
-    }
-
-    const isSelf = requester.id === target.id;
-    const isParent = requester.role === Role.PARENT;
-    if (!isSelf && !isParent) {
-      return res.status(403).json({ error: "PARENT_ONLY" });
-    }
+    assertCanManage(requester, target, await ownerIdOf(prisma, target.familyId));
+    assertPasswordLength(newPassword);
 
     const hashed = await bcrypt.hash(newPassword, 10);
 
@@ -299,6 +327,9 @@ export const updateUserPassword = async (req: Request, res: Response) => {
 
     return res.status(204).send();
   } catch (err: any) {
+    if (err && typeof err === "object" && "status" in err && "error" in err) {
+      return res.status(err.status).json({ error: err.error });
+    }
     console.error("updateUserPassword error:", err);
     return res.status(500).json({ error: "INTERNAL_SERVER_ERROR" });
   }
@@ -319,6 +350,7 @@ export const deleteUser = async (req: Request, res: Response) => {
       select: {
         id: true,
         familyId: true,
+        role: true,
       },
     });
 
@@ -331,14 +363,7 @@ export const deleteUser = async (req: Request, res: Response) => {
       return res.status(401).json({ error: "UNAUTHENTICATED" });
     }
 
-    if (requester.familyId !== target.familyId) {
-      return res.status(403).json({ error: "FORBIDDEN" });
-    }
-
-    const isSelfDelete = requester.id === target.id;
-    if (!isSelfDelete) {
-      assertParent(requester);
-    }
+    assertCanManage(requester, target, await ownerIdOf(prisma, target.familyId));
 
     const result = await deleteUserWithRules(target.id, {
       source: "APP_USER",
@@ -347,13 +372,7 @@ export const deleteUser = async (req: Request, res: Response) => {
     });
 
     if (result.mode === "single_user_delete") {
-      const event: SseEvent = {
-        type: "WALLET_UPDATE",
-        familyId: target.familyId,
-        reason: "FAMILY_MEMBERS_UPDATED",
-        timestamp: Date.now(),
-      };
-      broadcastToFamily(target.familyId, event);
+      membersChanged(target.familyId);
     }
 
     return res.status(204).send();

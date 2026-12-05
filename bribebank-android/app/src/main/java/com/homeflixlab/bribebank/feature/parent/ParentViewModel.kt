@@ -13,7 +13,10 @@ import com.homeflixlab.bribebank.core.model.AssignedReward
 import com.homeflixlab.bribebank.core.model.BountyAssignment
 import com.homeflixlab.bribebank.core.model.BountyTemplate
 import com.homeflixlab.bribebank.core.model.DenialReason
+import com.homeflixlab.bribebank.core.model.FamilyLimits
+import com.homeflixlab.bribebank.feature.auth.MIN_PASSWORD_LENGTH
 import com.homeflixlab.bribebank.core.model.RewardTemplate
+import com.homeflixlab.bribebank.core.model.Role
 import com.homeflixlab.bribebank.core.model.User
 import com.homeflixlab.bribebank.core.network.ApiError
 import com.homeflixlab.bribebank.core.network.ApiResult
@@ -52,8 +55,8 @@ data class ParentUiState(
     /** The Give sheet while it's open. */
     val give: GiveRequest? = null,
     val giving: Boolean = false,
-    /** A new join code is on its way. */
-    val renewingCode: Boolean = false,
+    /** Roles whose new join code is on its way. */
+    val renewingCodes: Set<Role> = emptySet(),
 )
 
 /**
@@ -163,17 +166,18 @@ class ParentViewModel @Inject constructor(
     // ---- Join code ----------------------------------------------------------------------------
 
     /**
-     * Gets the family a fresh join code (codes last 24 hours) and reloads the profile so every
-     * screen shows it. [quiet] skips the error message, for the automatic renewal.
+     * Gets the family a fresh join code for [role] (codes last 24 hours; the parent code is the
+     * owner's) and reloads the profile so every screen shows it. [quiet] skips the error message,
+     * for the automatic renewal.
      */
-    fun renewJoinCode(quiet: Boolean = false) {
-        if (_ui.value.renewingCode) return
-        _ui.update { it.copy(renewingCode = true) }
+    fun renewJoinCode(role: Role = Role.CHILD, quiet: Boolean = false) {
+        if (role in _ui.value.renewingCodes) return
+        _ui.update { it.copy(renewingCodes = it.renewingCodes + role) }
         viewModelScope.launch {
-            val result = auth.regenerateJoinCode()
+            val result = auth.regenerateJoinCode(role)
             if (result is ApiResult.Success) sessionRepository.refresh()
             else if (!quiet) say(errorText((result as ApiResult.Failure).error))
-            _ui.update { it.copy(renewingCode = false) }
+            _ui.update { it.copy(renewingCodes = it.renewingCodes - role) }
         }
     }
 
@@ -193,6 +197,11 @@ class ParentViewModel @Inject constructor(
                 "INVALID_STATUS", "NOT_FOUND" -> "That was already handled. Here's the latest."
                 "CANNOT_DENY_OWN_TASK", "CANNOT_VERIFY_OWN_TASK" -> "You can't check your own task."
                 "SERIES_PAUSED" -> "That task is paused."
+                "OWNER_ONLY" -> "Only the family's owner can do that."
+                "FAMILY_FULL_KIDS" -> "Your family already has ${FamilyLimits.MAX_KIDS} kids, the most it can have."
+                "FAMILY_FULL_PARENTS" -> "Your family already has ${FamilyLimits.MAX_PARENTS} parents, the most it can have."
+                "USERNAME_TAKEN" -> "That username is taken. Try another."
+                "PASSWORD_TOO_SHORT" -> "The password needs at least $MIN_PASSWORD_LENGTH characters."
                 else -> "Something went wrong. Try again."
             }
             is ApiError.Network, ApiError.NoServer -> "You're offline. Try again when you're back."

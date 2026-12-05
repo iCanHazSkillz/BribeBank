@@ -86,7 +86,7 @@ fun MeScreen() {
     // Kid-only actions; parents get theirs in M9.
     val teen = LocalTeen.current
     val teenUi = teen?.ui?.collectAsStateWithLifecycle()?.value
-    val capture = rememberPhotoCapture { uri -> teen?.changeAvatar(uri) }
+    val capture = rememberPhotoCapture { uri, _ -> teen?.changeAvatar(uri) }
 
     LazyColumn(Modifier.fillMaxSize(), contentPadding = homeContentPadding(top = 8)) {
         if (me.isParent) {
