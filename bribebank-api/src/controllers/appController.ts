@@ -270,23 +270,152 @@ export const getInbox = async (req: Request, res: Response) => {
       }),
     ]);
 
+    const family = await prisma.family.findUnique({ where: { id: familyId }, select: { timezone: true } });
+    const timezone = getEffectiveTimezone(family?.timezone);
+    const { from: todayFrom, to: todayTo } = dayBounds(dayKey(new Date(), timezone), timezone);
+    // A resubmitted task no longer carries its denial, so the last send-back comes from history.
+    const redoKids = [...new Set(tasks.map((t) => t.userId))];
+    const oldest = tasks.reduce((min, t) => (t.assignedAt < min ? t.assignedAt : min), new Date());
+    const [denials, handled] = await Promise.all([
+      redoKids.length
+        ? prisma.historyEvent.findMany({
+            where: { familyId, userId: { in: redoKids }, action: "DENIED_TASK", createdAt: { gte: oldest } },
+            orderBy: { createdAt: "desc" },
+            take: 200,
+            select: { createdAt: true, assignerName: true, metadata: true },
+          })
+        : Promise.resolve([]),
+      prisma.historyEvent.findMany({
+        where: { familyId, action: { in: HANDLED_ACTIONS }, createdAt: { gte: todayFrom, lt: todayTo } },
+        orderBy: { createdAt: "desc" },
+        take: 40,
+        select: { id: true, userId: true, userName: true, title: true, emoji: true, action: true, assignerName: true, metadata: true, createdAt: true },
+      }),
+    ]);
+    const lastDenial = new Map<string, PreviousAttempt>();
+    for (const d of denials) {
+      const meta = parseMetadata(d.metadata);
+      const assignmentId = typeof meta.bountyAssignmentId === "string" ? meta.bountyAssignmentId : null;
+      if (!assignmentId || lastDenial.has(assignmentId)) continue;
+      lastDenial.set(assignmentId, previousAttempt(meta, d.createdAt, d.assignerName));
+    }
+
+    // History names store purchases after the store, so the kid's name comes from their account.
+    const handledKids = [...new Set(handled.map((e) => e.userId))];
+    const kidRows = handledKids.length
+      ? await prisma.user.findMany({ where: { id: { in: handledKids } }, select: { id: true, displayName: true } })
+      : [];
+    const kidNames = new Map(kidRows.map((k) => [k.id, k.displayName]));
+
     const paid = await prisma.ticketTransaction.findMany({
       where: { reason: "STORE_PURCHASE", refId: { in: rewards.map((r) => r.id) } },
       select: { refId: true, amount: true },
     });
     const cost = new Map(paid.map((p) => [p.refId, -p.amount]));
 
-    const taskViews = (await enrichAssignments(tasks)).map((t) => ({ ...t, photoThumbUrl: thumbUrl(t.photoUrl) }));
+    const taskViews = (await enrichAssignments(tasks)).map((t) => {
+      const attempt = lastDenial.get(t.id);
+      return {
+        ...t,
+        photoThumbUrl: thumbUrl(t.photoUrl),
+        previousAttempt: attempt ? { ...attempt, photoUrl: t.previousPhotoUrl ?? null } : null,
+      };
+    });
     const rewardViews = rewards.map((r) => ({
       ...r,
       isStorePurchase: r.title.startsWith("STORE:"),
       ticketCost: cost.get(r.id) ?? null,
     }));
-    return res.json({ count: taskViews.length + rewardViews.length, tasks: taskViews, rewards: rewardViews });
+    return res.json({
+      count: taskViews.length + rewardViews.length,
+      tasks: taskViews,
+      rewards: rewardViews,
+      handledToday: dedupeHandled(handled).map((e) => handledView(e, kidNames.get(e.userId))),
+    });
   } catch (err) {
     return sendError(res, err, "getInbox");
   }
 };
+
+// Inbox helpers ------------------------------------------------------
+
+const HANDLED_ACTIONS = ["VERIFIED_TASK", "DENIED_TASK", "REWARD_APPROVED", "REWARD_REJECTED"];
+
+/** Matches the messages `denyAssignedBounty` writes, for denials recorded before 2.0 kept the reason. */
+const DENIAL_MESSAGES: Record<string, string> = {
+  NOT_COMPLETED_ADEQUATELY: "Task not completed to adequate standard",
+  TOO_OLD_NO_LONGER_REQUIRED: "Task too old and no longer required",
+  NOT_COMPLETED: "Task not completed",
+  INSTRUCTIONS_NOT_FOLLOWED: "Didn't follow the instructions",
+  LOW_EFFORT: "Not enough effort / rushed",
+  COMPLETED_AFTER_DEADLINE: "Completed after the deadline",
+};
+
+type PreviousAttempt = { reason: string | null; notes: string | null; deniedAt: Date; deniedBy: string };
+
+function parseMetadata(raw: string | null): Record<string, unknown> {
+  if (!raw) return {};
+  try {
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === "object" ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+
+/** The reason and note of a send-back, from the 2.0 fields or else parsed out of its message. */
+export function previousAttempt(meta: Record<string, unknown>, deniedAt: Date, deniedBy: string): PreviousAttempt {
+  let reason = typeof meta.denialReason === "string" ? meta.denialReason : null;
+  let notes = typeof meta.denialNotes === "string" && meta.denialNotes ? meta.denialNotes : null;
+  const message = typeof meta.denialMessage === "string" ? meta.denialMessage : "";
+  if (!reason && message) {
+    // Longest first: "Task not completed" is a prefix of another message.
+    const match = Object.entries(DENIAL_MESSAGES)
+      .sort((a, b) => b[1].length - a[1].length)
+      .find(([, text]) => message === text || message.startsWith(`${text}: `));
+    if (match) {
+      reason = match[0];
+      if (!notes && message.length > match[1].length) notes = message.slice(match[1].length + 2) || null;
+    }
+  }
+  return { reason, notes, deniedAt, deniedBy };
+}
+
+type HandledEvent = {
+  id: string; userId: string; userName: string; title: string; emoji: string; action: string;
+  assignerName: string; metadata: string | null; createdAt: Date;
+};
+
+/** A ticket task's approval is logged once per path; keep one row per assignment and action. */
+function dedupeHandled(events: HandledEvent[]) {
+  const seen = new Set<string>();
+  return events.filter((e) => {
+    const meta = parseMetadata(e.metadata);
+    const ref = meta.bountyAssignmentId ?? meta.rewardAssignmentId ?? e.id;
+    const key = `${e.action}:${ref}`;
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+}
+
+export function handledView(e: HandledEvent, kidName?: string | null) {
+  const meta = parseMetadata(e.metadata);
+  const isTask = e.action === "VERIFIED_TASK" || e.action === "DENIED_TASK";
+  const tickets = e.action === "VERIFIED_TASK" && meta.rewardType === "TICKETS" ? Number(meta.rewardValue) : NaN;
+  return {
+    id: e.id,
+    kind: isTask ? "TASK" : "REWARD",
+    outcome: e.action === "VERIFIED_TASK" || e.action === "REWARD_APPROVED" ? "APPROVED" : e.action === "DENIED_TASK" ? "SENT_BACK" : "DECLINED",
+    title: e.title.startsWith("STORE:") ? e.title.slice(6).trim() : e.title,
+    emoji: e.emoji,
+    userId: e.userId,
+    kidName: kidName || e.userName,
+    parentName: e.assignerName,
+    tickets: Number.isFinite(tickets) ? tickets : null,
+    at: e.createdAt,
+  };
+}
 
 // ---- GET /users/:userId/week?start=YYYY-MM-DD ----------------------
 

@@ -166,6 +166,7 @@ data class JoinFamilyUiState(
     val displayName: String = "",
     val username: String = "",
     val password: String = "",
+    val confirmPassword: String = "",
     val submitting: Boolean = false,
     val error: String? = null,
 )
@@ -192,6 +193,8 @@ class JoinFamilyViewModel @Inject constructor(
             listOf(s.joinCode, s.displayName, s.username, s.password).any { it.isBlank() } -> "All fields are required."
             s.joinCode.length != JOIN_CODE_LENGTH -> "Join codes are $JOIN_CODE_LENGTH characters."
             s.username.trim().contains(' ') -> "Usernames can't contain spaces."
+            s.password.length < MIN_PASSWORD_LENGTH -> "Password must be at least $MIN_PASSWORD_LENGTH characters."
+            s.password != s.confirmPassword -> "Passwords do not match."
             else -> null
         }
         if (error != null) {

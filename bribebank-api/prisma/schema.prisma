@@ -417,6 +417,7 @@ model BountyAssignment {
   deadlineExpiresAt       DateTime? // Calculated deadline expiry time
   deadlineWarningNotified Boolean                  @default(false) // Track if 1-hour warning notification sent
   photoUrl                String?                  @db.Text // Base64 image data or URL of uploaded photo proof
+  previousPhotoUrl        String? // The photo from the attempt a parent sent back, kept until approval
   streakAwards            BountyStreakAward[]
 
   @@unique([recurrenceSeriesId, occurrenceStartAt])

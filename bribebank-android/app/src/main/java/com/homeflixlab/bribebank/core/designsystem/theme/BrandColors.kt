@@ -74,6 +74,25 @@ private val Mint = Accent(Color(0xFFB8F2C4), Color(0xFF0B2A17))
 private val Butter = Accent(Color(0xFFF6E27A), Color(0xFF2E2600))
 private val Peach = Accent(Color(0xFFFFB38A), Color(0xFF3A1600))
 private val Violet = Accent(Color(0xFF6A4BF0), Color(0xFFFFFFFF))
+private val Sky = Accent(Color(0xFF9FD3FF), Color(0xFF07243A))
+
+/**
+ * Reward coupon colors: the brand pastels with dark ink, the same in every theme (a reward
+ * looks like itself wherever it shows). Keyed by the web-era color family a parent picked.
+ */
+object RewardPalette {
+    val byFamily: Map<String, Accent> = mapOf(
+        "red" to Coral, "rose" to Coral,
+        "orange" to Peach,
+        "amber" to Butter, "yellow" to Butter,
+        "lime" to Lime,
+        "green" to Mint, "emerald" to Mint, "teal" to Mint, "cyan" to Sky,
+        "sky" to Sky, "blue" to Sky,
+        "indigo" to Lilac, "violet" to Lilac, "purple" to Lilac,
+        "pink" to Pink, "fuchsia" to Pink,
+    )
+    val all: List<Accent> = listOf(Coral, Peach, Butter, Lime, Mint, Sky, Lilac, Pink)
+}
 
 val MidnightColors = BrandColors(
     theme = AppTheme.MIDNIGHT,

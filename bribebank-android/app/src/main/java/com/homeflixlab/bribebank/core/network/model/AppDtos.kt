@@ -75,10 +75,34 @@ data class StatsDto(val tasksDone: Int = 0, val allTimeEarned: Int = 0)
 data class PreferencesDto(val theme: String? = null, val celebrations: Boolean = true)
 
 @Serializable
+data class PreviousAttemptDto(
+    val reason: String? = null,
+    val notes: String? = null,
+    val deniedAt: Instant,
+    val deniedBy: String = "",
+    val photoUrl: String? = null,
+)
+
+@Serializable
+data class HandledItemDto(
+    val id: String,
+    val kind: String,
+    val outcome: String,
+    val title: String,
+    val emoji: String = "",
+    val userId: String,
+    val kidName: String = "",
+    val parentName: String = "",
+    val tickets: Int? = null,
+    val at: Instant,
+)
+
+@Serializable
 data class InboxDto(
     val count: Int = 0,
     val tasks: List<BountyAssignmentDto> = emptyList(),
     val rewards: List<AssignedPrizeDto> = emptyList(),
+    val handledToday: List<HandledItemDto> = emptyList(),
 )
 
 @Serializable

@@ -4,6 +4,7 @@ import com.homeflixlab.bribebank.core.model.Role
 import com.homeflixlab.bribebank.core.model.User
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.Instant
 
@@ -30,5 +31,17 @@ class MemberColorsTest {
         assertEquals(c.recap, MemberColors.accentForTemplate("bg-pink-100", c))
         assertNull(MemberColors.accentForTemplate(null, c))
         assertNull(MemberColors.accentForTemplate("bg-gray-100", c))
+    }
+
+    @Test fun `rewards keep a picked color and otherwise spread across the palette`() {
+        assertEquals(RewardPalette.byFamily.getValue("blue"), MemberColors.accentForReward("bg-blue-100 text-blue-800", "Anything"))
+        assertEquals(MemberColors.accentForReward(null, "Pick dinner"), MemberColors.accentForReward(null, "Pick dinner"))
+        val titles = listOf("Pick dinner", "Movie night", "30 min screen time", "Bubble tea", "Stay up late", "Skip a chore")
+        assertTrue(titles.map { MemberColors.accentForReward(null, it) }.toSet().size >= 3)
+    }
+
+    @Test fun `wheel prizes say so`() {
+        assertEquals("Wheel win", MemberColors.rewardLabel(com.homeflixlab.bribebank.core.model.PrizeType.PRIVILEGE, "prize-wheel-gradient"))
+        assertEquals("Treat", MemberColors.rewardLabel(com.homeflixlab.bribebank.core.model.PrizeType.FOOD, "bg-pink-100"))
     }
 }

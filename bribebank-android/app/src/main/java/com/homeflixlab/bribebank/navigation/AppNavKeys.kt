@@ -61,10 +61,17 @@ data object ParentKidsKey : TabKey
 @Serializable
 data object ParentLibraryKey : TabKey
 
+/** A screen that closes when you switch tabs, so coming back shows the tab itself. */
+sealed interface ClosesOnTabSwitch
+
 /** Parent profile, theme and account (opened from the avatar on any parent tab). */
 @Serializable
-data object ParentProfileKey : AppNavKey
+data object ParentProfileKey : AppNavKey, ClosesOnTabSwitch
 
 /** One kid, from the parent Kids tab. */
 @Serializable
 data class ParentKidKey(val userId: String) : AppNavKey
+
+/** One finished task to approve or send back, from the parent Inbox. */
+@Serializable
+data class ParentReviewKey(val assignmentId: String) : AppNavKey

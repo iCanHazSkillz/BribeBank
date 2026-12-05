@@ -13,6 +13,7 @@ import coil3.compose.AsyncImage
 import com.homeflixlab.bribebank.core.model.StoreItem
 import com.homeflixlab.bribebank.core.network.MediaUrls
 import com.homeflixlab.bribebank.core.model.AssignedReward
+import com.homeflixlab.bribebank.core.designsystem.component.RewardCard
 import com.homeflixlab.bribebank.core.designsystem.component.TagButton
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.AlertDialog
@@ -197,18 +198,28 @@ fun TodayScreen() {
                 items(rewards, key = { it.id }) { reward ->
                     val waiting = reward.status == PrizeStatus.PENDING_APPROVAL
                     val busy = reward.id in teenUi.busy
-                    TaskRow(
+                    val accent = MemberColors.accentForReward(reward.themeColor, reward.displayTitle)
+                    RewardCard(
                         title = reward.displayTitle,
-                        subtitle = when {
+                        emoji = reward.emoji,
+                        label = when {
                             waiting && reward.isStorePurchase -> "bought · waiting for a parent"
                             waiting -> "waiting for a yes"
-                            else -> "ready to use"
+                            reward.isStorePurchase -> "bought · ready to use"
+                            else -> "${MemberColors.rewardLabel(reward.type, reward.themeColor)} · ready to use"
                         },
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                        accent = accent,
+                        seed = reward.id,
+                        description = reward.description,
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
                         onClick = { rewardPrompt = reward },
-                        trailing = {
-                            if (waiting) TagButton("waiting", Accent(colors.surfaceHigh, colors.ink), { rewardPrompt = reward }, loading = busy)
-                            else TagButton("use it", colors.win, { rewardPrompt = reward }, loading = busy)
+                        actions = {
+                            TagButton(
+                                if (waiting) "waiting" else "use it",
+                                Accent(accent.content, accent.container),
+                                { rewardPrompt = reward },
+                                loading = busy,
+                            )
                         },
                     )
                 }

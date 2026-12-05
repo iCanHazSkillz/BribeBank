@@ -5,7 +5,10 @@ import com.homeflixlab.bribebank.core.model.AppTheme
 import com.homeflixlab.bribebank.core.model.DayTotals
 import com.homeflixlab.bribebank.core.model.Goal
 import com.homeflixlab.bribebank.core.model.Home
+import com.homeflixlab.bribebank.core.model.HandledItem
+import com.homeflixlab.bribebank.core.model.HandledOutcome
 import com.homeflixlab.bribebank.core.model.Inbox
+import com.homeflixlab.bribebank.core.model.PreviousAttempt
 import com.homeflixlab.bribebank.core.model.InboxClaim
 import com.homeflixlab.bribebank.core.model.KidSummary
 import com.homeflixlab.bribebank.core.model.Preferences
@@ -420,6 +423,31 @@ fun WeekDto.toDomain() = Week(
 fun InboxDto.toDomain() = Inbox(
     tasks = tasks.map { it.toDomain() },
     claims = rewards.map { InboxClaim(it.toDomain(), it.isStorePurchase, it.ticketCost) },
+    previousAttempts = tasks.mapNotNull { task ->
+        task.previousAttempt?.let { a ->
+            task.id to PreviousAttempt(
+                reason = a.reason?.toEnumOr(DenialReason.UNKNOWN),
+                notes = a.notes?.takeIf(String::isNotBlank),
+                deniedAt = a.deniedAt,
+                deniedBy = a.deniedBy,
+                photoUrl = a.photoUrl?.takeIf(String::isNotBlank),
+            )
+        }
+    }.toMap(),
+    handledToday = handledToday.map {
+        HandledItem(
+            id = it.id,
+            isTask = it.kind == "TASK",
+            outcome = it.outcome.toEnumOr(HandledOutcome.UNKNOWN),
+            title = it.title,
+            emoji = it.emoji,
+            userId = it.userId,
+            kidName = it.kidName,
+            parentName = it.parentName,
+            tickets = it.tickets,
+            at = it.at,
+        )
+    },
 )
 
 fun PreferencesDto.toDomain() = Preferences(theme.toEnumOrNull<AppTheme>(), celebrations)
