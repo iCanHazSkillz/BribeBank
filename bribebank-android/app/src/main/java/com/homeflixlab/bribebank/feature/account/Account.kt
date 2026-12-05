@@ -5,7 +5,13 @@ import androidx.lifecycle.viewModelScope
 import com.homeflixlab.bribebank.core.data.auth.SessionRepository
 import com.homeflixlab.bribebank.core.data.auth.SessionState
 import com.homeflixlab.bribebank.core.data.family.FamilyDataRepository
+import android.net.Uri
+import com.homeflixlab.bribebank.core.data.media.PhotoCompressor
+import com.homeflixlab.bribebank.core.data.remote.AppRemoteDataSource
 import com.homeflixlab.bribebank.core.data.remote.AuthRemoteDataSource
+import com.homeflixlab.bribebank.core.model.AvatarChange
+import com.homeflixlab.bribebank.core.model.MediaKind
+import com.homeflixlab.bribebank.core.data.remote.EconomyRemoteDataSource
 import com.homeflixlab.bribebank.core.data.remote.UserRemoteDataSource
 import com.homeflixlab.bribebank.core.model.Family
 import com.homeflixlab.bribebank.core.model.Role
@@ -50,7 +56,7 @@ object FamilyPermissions {
 }
 
 /** What a section of the account screen is doing. */
-enum class AccountJob { PROFILE, PASSWORD, ROLE, OWNER, REMOVE, RECOVERY_KEY, DELETE_FAMILY }
+enum class AccountJob { PROFILE, PASSWORD, ROLE, OWNER, REMOVE, RECOVERY_KEY, DELETE_FAMILY, CONVERSION_RATE, TIMEZONE, AVATAR }
 
 data class AccountUi(
     val busy: Set<AccountJob> = emptySet(),
@@ -74,6 +80,9 @@ class AccountViewModel @Inject constructor(
     private val users: UserRemoteDataSource,
     private val auth: AuthRemoteDataSource,
     private val repository: FamilyDataRepository,
+    private val economy: EconomyRemoteDataSource,
+    private val app: AppRemoteDataSource,
+    private val photos: PhotoCompressor,
 ) : ViewModel() {
     private val _ui = MutableStateFlow(AccountUi())
     val ui: StateFlow<AccountUi> = _ui
@@ -117,6 +126,21 @@ class AccountViewModel @Inject constructor(
         }
     }
 
+    /** A new picture for [target]: shrunk here, uploaded, then set on their account. */
+    fun setAvatar(target: User, picture: Uri) = run(AccountJob.AVATAR) {
+        val bytes = runCatching { photos.compress(picture) }.getOrNull()
+            ?: return@run ApiResult.Failure(ApiError.Unexpected(IllegalArgumentException("unreadable picture")))
+        when (val upload = app.uploadImage(MediaKind.AVATAR, bytes)) {
+            is ApiResult.Failure -> upload
+            is ApiResult.Success -> users.updateUser(target.id, UserUpdate(avatar = AvatarChange.Set(upload.data.url)))
+                .also { if (it is ApiResult.Success) say("New picture saved") }
+        }
+    }
+
+    fun removeAvatar(target: User) = run(AccountJob.AVATAR) {
+        users.updateUser(target.id, UserUpdate(avatar = AvatarChange.Remove)).also { if (it is ApiResult.Success) say("Picture removed") }
+    }
+
     fun changeRole(target: User, role: Role) = run(AccountJob.ROLE) {
         users.updateUser(target.id, UserUpdate(role = role)).also {
             if (it is ApiResult.Success) say("${target.displayName} is now a ${if (role == Role.PARENT) "parent" else "kid"}")
@@ -157,6 +181,25 @@ class AccountViewModel @Inject constructor(
         auth.deleteFamily().also { if (it is ApiResult.Success) sessionRepository.logout() }
     }
 
+    /** How many tickets make $1 (the shop shows prices in dollars with it). */
+    fun setConversionRate(text: String) {
+        val rate = text.trim().toIntOrNull()
+        if (rate == null || rate < 1) return fail(AccountJob.CONVERSION_RATE, "Use a whole number, 1 or more.")
+        val familyId = me?.familyId ?: return
+        run(AccountJob.CONVERSION_RATE) {
+            economy.updateConversionRate(familyId, rate).also { if (it is ApiResult.Success) say("$rate tickets make \$1 now") }
+        }
+    }
+
+    /** The family's timezone: when days start for streaks, deadlines and the weekly recap. */
+    fun setTimezone(zone: String) {
+        val id = AccountRules.timezone(zone) ?: return fail(AccountJob.TIMEZONE, "That isn't a timezone. Try one like America/Toronto.")
+        val familyId = me?.familyId ?: return
+        run(AccountJob.TIMEZONE) {
+            economy.updateTimezone(familyId, id).also { if (it is ApiResult.Success) say("The family's days now follow $id") }
+        }
+    }
+
     fun clearError(job: AccountJob) = _ui.update { it.copy(errors = it.errors - job) }
 
     private fun fail(job: AccountJob, message: String) = _ui.update { it.copy(errors = it.errors + (job to message)) }
@@ -167,7 +210,7 @@ class AccountViewModel @Inject constructor(
         viewModelScope.launch {
             val result = block()
             if (result is ApiResult.Success) {
-                repository.refresh(setOf(SyncTarget.MEMBERS, SyncTarget.HOME, SyncTarget.PROFILE))
+                repository.refresh(setOf(SyncTarget.MEMBERS, SyncTarget.HOME, SyncTarget.PROFILE, SyncTarget.WHEEL))
                 sessionRepository.refresh()
             }
             _ui.update {
@@ -196,6 +239,13 @@ class AccountViewModel @Inject constructor(
 }
 
 internal object AccountRules {
+    /** A real IANA zone id ("America/Toronto"), as typed or with spaces for underscores; else null. */
+    fun timezone(typed: String): String? {
+        val id = typed.trim().replace(' ', '_')
+        if (id.isEmpty() || !id.contains('/')) return if (id == "UTC") id else null
+        return java.time.ZoneId.getAvailableZoneIds().firstOrNull { it.equals(id, ignoreCase = true) }
+    }
+
     fun profile(name: String, username: String): String? = when {
         name.isBlank() -> "Add a name."
         username.isBlank() -> "Add a username."

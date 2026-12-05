@@ -25,11 +25,13 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -54,6 +56,10 @@ fun TaskCard(
     /** "+5", or null for a task that pays something other than tickets. */
     points: String? = null,
     chips: List<String> = emptyList(),
+    /** A line under the title: when it's due, why it came back. */
+    subtitle: String? = null,
+    /** Draws attention (a redo, a deadline close by): a ring around the card and a bold subtitle. */
+    outline: Color? = null,
     onClick: (() -> Unit)? = null,
     actions: (@Composable RowScope.() -> Unit)? = null,
 ) {
@@ -65,6 +71,7 @@ fun TaskCard(
             .heightIn(min = 104.dp)
             .clip(shape)
             .background(accent.container)
+            .then(if (outline != null) Modifier.border(3.dp, outline, shape) else Modifier)
             .then(if (onClick != null) Modifier.clickable(role = Role.Button, onClick = onClick) else Modifier)
             .drawBehind {
                 // Ruled paper: faint lines every 22 dp, and a margin rule beside the tick box.
@@ -104,6 +111,15 @@ fun TaskCard(
             ) {
                 Text(label.uppercase(), style = BrandTextStyles.overline, color = ink.copy(alpha = 0.75f))
                 Text(title, style = MaterialTheme.typography.titleLarge, color = ink, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                if (!subtitle.isNullOrBlank()) {
+                    Text(
+                        subtitle,
+                        style = MaterialTheme.typography.bodyMedium.copy(fontWeight = if (outline != null) FontWeight.Bold else null),
+                        color = ink.copy(alpha = if (outline != null) 1f else 0.8f),
+                        maxLines = 3,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
                 if (chips.isNotEmpty()) {
                     FlowRow(
                         Modifier.padding(top = 6.dp),

@@ -55,4 +55,13 @@ class AccountTest {
         assertEquals("That isn't your current password.", AccountViewModel.errorText(ApiError.Http(400, "WRONG_PASSWORD")))
         assertEquals("Only the family's owner can do that.", AccountViewModel.errorText(ApiError.Http(403, "OWNER_ONLY")))
     }
+
+    @Test
+    fun `a timezone is a real zone, typed loosely`() {
+        assertEquals("America/Toronto", AccountRules.timezone(" america/toronto "))
+        assertEquals("America/New_York", AccountRules.timezone("America/New York"))
+        assertEquals("UTC", AccountRules.timezone("UTC"))
+        assertNull(AccountRules.timezone("Mars/Base"))
+        assertNull(AccountRules.timezone("EST5"))
+    }
 }

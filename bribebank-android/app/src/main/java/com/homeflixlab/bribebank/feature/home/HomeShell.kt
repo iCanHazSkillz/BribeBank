@@ -87,6 +87,14 @@ import com.homeflixlab.bribebank.navigation.ParentLibraryKey
 import com.homeflixlab.bribebank.navigation.ParentProfileKey
 import com.homeflixlab.bribebank.navigation.ParentAddMemberKey
 import com.homeflixlab.bribebank.navigation.MemberKey
+import com.homeflixlab.bribebank.navigation.TaskEditorKey
+import com.homeflixlab.bribebank.navigation.RewardEditorKey
+import com.homeflixlab.bribebank.navigation.StoreItemEditorKey
+import com.homeflixlab.bribebank.navigation.WheelEditorKey
+import com.homeflixlab.bribebank.feature.library.TaskEditorScreen
+import com.homeflixlab.bribebank.feature.library.RewardEditorScreen
+import com.homeflixlab.bribebank.feature.library.StoreItemEditorScreen
+import com.homeflixlab.bribebank.feature.library.WheelEditorScreen
 import com.homeflixlab.bribebank.feature.account.MemberScreen
 import com.homeflixlab.bribebank.feature.parent.AddMemberScreen
 import com.homeflixlab.bribebank.navigation.TabKey
@@ -200,6 +208,10 @@ private fun HomeShell(
         entry<ParentReviewKey> { key -> ReviewScreen(key.assignmentId) }
         entry<ParentAddMemberKey> { AddMemberScreen() }
         entry<MemberKey> { key -> MemberScreen(key.userId) }
+        entry<TaskEditorKey> { key -> TaskEditorScreen(key.templateId) }
+        entry<RewardEditorKey> { key -> RewardEditorScreen(key.templateId) }
+        entry<StoreItemEditorKey> { key -> StoreItemEditorScreen(key.itemId) }
+        entry<WheelEditorKey> { WheelEditorScreen() }
     }
     Column(
         Modifier

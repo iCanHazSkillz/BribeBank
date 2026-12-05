@@ -34,6 +34,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
@@ -74,10 +76,30 @@ import com.homeflixlab.bribebank.core.designsystem.component.UserAvatar
 import com.homeflixlab.bribebank.core.model.Role
 import androidx.compose.material.icons.rounded.PersonAdd
 import com.homeflixlab.bribebank.navigation.ParentReviewKey
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.FileDownload
+import androidx.compose.material.icons.rounded.FileUpload
+import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.runtime.LaunchedEffect
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import com.homeflixlab.bribebank.feature.library.TemplateFile
+import com.homeflixlab.bribebank.feature.library.TemplateKind
+import com.homeflixlab.bribebank.feature.library.TemplateTransferViewModel
+import com.homeflixlab.bribebank.navigation.RewardEditorKey
+import com.homeflixlab.bribebank.navigation.StoreItemEditorKey
+import com.homeflixlab.bribebank.navigation.TaskEditorKey
+import com.homeflixlab.bribebank.navigation.WheelEditorKey
+import kotlin.math.roundToInt
 import java.time.Instant
 import java.time.ZoneId
 
-private const val COMING_EDIT = "Editing the library arrives in a later update"
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -163,7 +185,9 @@ fun KidScreen(userId: String) {
     val zone = remember { ZoneId.systemDefault() }
     val now = remember(data) { Instant.now() }
     var tab by rememberSaveable { mutableIntStateOf(0) }
-    val tasks = data.allAssignments.filter { it.userId == userId && it.status != BountyStatus.VERIFIED }
+    var managing by rememberSaveable { mutableStateOf<String?>(null) }
+    val parentUi by parent.ui.collectAsStateWithLifecycle()
+    val tasks = data.allAssignments.filter { it.userId == userId && it.status != BountyStatus.VERIFIED && it.id !in parentUi.hidden }
     val rewards = data.allRewards.filter { it.userId == userId && it.status != PrizeStatus.REDEEMED }
     val history = data.history.filter { it.userId == userId }.take(40)
 
@@ -222,7 +246,7 @@ fun KidScreen(userId: String) {
                     onClick = if (task.status == BountyStatus.COMPLETED) {
                         { home.actions.navigate(ParentReviewKey(task.id)) }
                     } else {
-                        null
+                        { managing = task.id }
                     },
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
                     actions = { StatusTag(if (task.series?.paused == true) "Paused" else tag, tagAccent) },
@@ -260,6 +284,9 @@ fun KidScreen(userId: String) {
             }
         }
     }
+    tasks.firstOrNull { it.id == managing }?.let { task ->
+        KidTaskSheet(task, kid, parent, onDismiss = { managing = null })
+    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -270,83 +297,141 @@ fun LibraryScreen() {
     val data = home.data
     val colors = BribeBankTheme.colors
     var tab by rememberSaveable { mutableIntStateOf(0) }
+    var query by rememberSaveable { mutableStateOf("") }
+    val transfer: TemplateTransferViewModel = hiltViewModel()
+    val transferring by transfer.busy.collectAsStateWithLifecycle()
+    LaunchedEffect(transfer) { transfer.messages.collect(home.actions.message) }
+    var exporting by rememberSaveable { mutableStateOf<TemplateKind?>(null) }
+    val saveFile = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
+        val kind = exporting
+        exporting = null
+        if (uri != null && kind != null) transfer.export(kind, uri)
+    }
+    val openFile = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> if (uri != null) transfer.import(uri) }
+    val matches: (String) -> Boolean = { title -> query.isBlank() || title.contains(query.trim(), ignoreCase = true) }
+
     Box(Modifier.fillMaxSize()) {
         PullToRefreshBox(isRefreshing = home.ui.refreshing, onRefresh = home.actions.refresh, modifier = Modifier.fillMaxSize()) {
             LazyColumn(Modifier.fillMaxSize(), contentPadding = homeContentPadding()) {
-                item { BrandTopBar(title = "library") { ProfileButton() } }
                 item {
-                    PillTabs(listOf("Tasks", "Rewards", "Store", "Wheel"), tab, { tab = it }, modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp))
-                }
-                val rows: List<LibraryRow> = when (tab) {
-                    0 -> data.taskTemplates.map { t ->
-                        val bits = buildList {
-                            t.recurrence?.let { add(HomeFormat.cadence(it.cadence)) }
-                            t.deadlineHours?.let { add("due $it h after assigning") }
-                            if (t.requiresPhoto) add("photo needed")
-                            if (t.isFcfs) add("first kid to grab it")
-                            if (t.ticketReward == null) add("reward: ${t.rewardValue}")
-                        }
-                        LibraryRow(t.id, t.title, bits.joinToString(" · "), t.ticketReward?.let { "+$it" } ?: "★", MemberColors.accentForTemplate(t.themeColor, colors))
-                    }
-                    1 -> data.rewardTemplates.map { r -> LibraryRow(r.id, r.title, r.description.ifBlank { r.type.name.lowercase() }, "★", MemberColors.accentForTemplate(r.themeColor, colors)) }
-                    2 -> data.storeItems.map { s -> LibraryRow(s.id, s.title, s.description ?: "store item", s.cost.toString(), colors.recap) }
-                    else -> data.wheel?.segments.orEmpty().map { w -> LibraryRow(w.id, w.label, "${(w.probability * 100).toInt()}% chance", "", colors.win) }
-                }
-                if (rows.isEmpty()) {
-                    item { Text("Nothing here yet.", style = MaterialTheme.typography.bodyMedium, color = colors.muted, modifier = Modifier.padding(20.dp)) }
-                }
-                if (tab == 0) {
-                    items(data.taskTemplates, key = { it.id }) { t ->
-                        val accent = MemberColors.accentForReward(t.themeColor, t.title)
-                        TaskTemplateCard(
-                            t,
-                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
-                            actions = {
-                                BrandButton(
-                                    "Assign",
-                                    onClick = { parent.openGive(GiveRequest(GiftKind.TASK, templateIds = listOf(t.id), fromLibrary = true)) },
-                                    accent = Accent(accent.content, accent.container),
-                                )
-                            },
+                    BrandTopBar(title = "library") {
+                        LibraryMenu(
+                            busy = transferring,
+                            onExport = { kind -> exporting = kind; saveFile.launch(TemplateFile.fileName(kind)) },
+                            onImport = { openFile.launch(arrayOf("application/json", "text/plain", "application/octet-stream")) },
                         )
+                        ProfileButton()
                     }
                 }
-                if (tab == 1) {
-                    items(data.rewardTemplates, key = { it.id }) { r ->
-                        val accent = MemberColors.accentForReward(r.themeColor, r.title)
-                        RewardTemplateCard(
-                            r,
-                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
-                            actions = {
-                                BrandButton(
-                                    "Assign",
-                                    onClick = { parent.openGive(GiveRequest(GiftKind.REWARD, templateIds = listOf(r.id), fromLibrary = true)) },
-                                    accent = Accent(accent.content, accent.container),
-                                )
-                            },
-                        )
-                    }
-                }
-                items(if (tab <= 1) emptyList() else rows, key = { it.id }) { row ->
-                    TaskRow(
-                        title = row.title,
-                        subtitle = row.subtitle,
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
-                        leading = {
-                            val tile = row.accent ?: Accent(colors.surfaceHigh, colors.ink)
-                            Box(Modifier.size(48.dp).background(tile.container, RoundedCornerShape(16.dp)), contentAlignment = Alignment.Center) {
-                                Text(row.value, style = BrandTextStyles.points.copy(fontSize = MaterialTheme.typography.titleMedium.fontSize), color = tile.content)
-                            }
+                item {
+                    OutlinedTextField(
+                        value = query,
+                        onValueChange = { query = it },
+                        placeholder = { Text("Search the library") },
+                        leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
+                        trailingIcon = if (query.isNotEmpty()) {
+                            { IconButton(onClick = { query = "" }) { Icon(Icons.Rounded.Close, contentDescription = "Clear the search") } }
+                        } else {
+                            null
                         },
+                        singleLine = true,
+                        shape = CircleShape,
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
                     )
+                }
+                item {
+                    PillTabs(listOf("Tasks", "Rewards", "Store", "Wheel"), tab, { tab = it }, modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp))
+                }
+                when (tab) {
+                    0 -> {
+                        val tasks = data.taskTemplates.filter { matches(it.title) }
+                        if (tasks.isEmpty()) item { LibraryEmpty(if (query.isBlank()) "No tasks yet. Make one with New task." else "No tasks match.") }
+                        items(tasks, key = { it.id }) { t ->
+                            val accent = MemberColors.accentForReward(t.themeColor, t.title)
+                            TaskTemplateCard(
+                                t,
+                                onClick = { home.actions.navigate(TaskEditorKey(t.id)) },
+                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
+                                actions = {
+                                    BrandButton(
+                                        "Assign",
+                                        onClick = { parent.openGive(GiveRequest(GiftKind.TASK, templateIds = listOf(t.id), fromLibrary = true)) },
+                                        accent = Accent(accent.content, accent.container),
+                                    )
+                                },
+                            )
+                        }
+                    }
+                    1 -> {
+                        val rewards = data.rewardTemplates.filter { matches(it.title) }
+                        if (rewards.isEmpty()) item { LibraryEmpty(if (query.isBlank()) "No rewards yet. Make one with New reward." else "No rewards match.") }
+                        items(rewards, key = { it.id }) { r ->
+                            val accent = MemberColors.accentForReward(r.themeColor, r.title)
+                            RewardTemplateCard(
+                                r,
+                                onClick = { home.actions.navigate(RewardEditorKey(r.id)) },
+                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
+                                actions = {
+                                    BrandButton(
+                                        "Assign",
+                                        onClick = { parent.openGive(GiveRequest(GiftKind.REWARD, templateIds = listOf(r.id), fromLibrary = true)) },
+                                        accent = Accent(accent.content, accent.container),
+                                    )
+                                },
+                            )
+                        }
+                    }
+                    2 -> {
+                        val shop = data.storeItems.filter { matches(it.title) }
+                        if (shop.isEmpty()) item { LibraryEmpty(if (query.isBlank()) "The shop is empty. Add something with New item." else "Nothing in the shop matches.") }
+                        items(shop, key = { it.id }) { item ->
+                            LibraryTile(
+                                title = item.title,
+                                subtitle = item.description?.takeIf { it.isNotBlank() } ?: "in the shop",
+                                value = item.cost.toString(),
+                                tile = colors.recap,
+                                onClick = { home.actions.navigate(StoreItemEditorKey(item.id)) },
+                            )
+                        }
+                    }
+                    else -> {
+                        val wheel = data.wheel
+                        item {
+                            Text(
+                                wheel?.let { "A spin costs ${it.config.spinCost} tickets. Tap a slice to change the wheel." } ?: "Loading the wheel…",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = colors.muted,
+                                modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
+                            )
+                        }
+                        val total = wheel?.segments?.sumOf { it.probability }?.takeIf { it > 0 } ?: 1.0
+                        items(wheel?.segments.orEmpty().filter { matches(it.label) }, key = { it.id }) { w ->
+                            LibraryTile(
+                                title = w.label,
+                                subtitle = "${(w.probability / total * 100).roundToInt()}% chance",
+                                value = "",
+                                tile = colors.win,
+                                onClick = { home.actions.navigate(WheelEditorKey) },
+                            )
+                        }
+                    }
                 }
                 item { Spacer(Modifier.height(72.dp)) }
             }
         }
         BrandFab(
             text = when (tab) { 0 -> "New task"; 1 -> "New reward"; 2 -> "New item"; else -> "Edit wheel" },
-            icon = Icons.Rounded.Add,
-            onClick = { home.actions.message(COMING_EDIT) },
+            icon = if (tab == 3) Icons.Rounded.Edit else Icons.Rounded.Add,
+            onClick = {
+                home.actions.navigate(
+                    when (tab) {
+                        0 -> TaskEditorKey()
+                        1 -> RewardEditorKey()
+                        2 -> StoreItemEditorKey()
+                        else -> WheelEditorKey
+                    },
+                )
+            },
             modifier = Modifier
                 .align(Alignment.BottomEnd)
                 .padding(homeContentPadding())
@@ -355,7 +440,55 @@ fun LibraryScreen() {
     }
 }
 
-private data class LibraryRow(val id: String, val title: String, val subtitle: String, val value: String, val accent: Accent?)
+@Composable
+private fun LibraryEmpty(text: String) {
+    Text(text, style = MaterialTheme.typography.bodyMedium, color = BribeBankTheme.colors.muted, modifier = Modifier.padding(20.dp))
+}
+
+@Composable
+private fun LibraryTile(title: String, subtitle: String, value: String, tile: Accent, onClick: () -> Unit) {
+    TaskRow(
+        title = title,
+        subtitle = subtitle,
+        modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+        onClick = onClick,
+        leading = {
+            Box(Modifier.size(48.dp).background(tile.container, RoundedCornerShape(16.dp)), contentAlignment = Alignment.Center) {
+                Text(value, style = BrandTextStyles.points.copy(fontSize = MaterialTheme.typography.titleMedium.fontSize), color = tile.content)
+            }
+        },
+    )
+}
+
+/** Save the tasks or rewards to a file, or add some from one. */
+@Composable
+private fun LibraryMenu(busy: Boolean, onExport: (TemplateKind) -> Unit, onImport: () -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    Box {
+        TileIconButton(Icons.Rounded.MoreVert, if (busy) "Library files, working" else "Library files", onClick = { open = true })
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            DropdownMenuItem(
+                text = { Text("Save tasks to a file") },
+                leadingIcon = { Icon(Icons.Rounded.FileDownload, contentDescription = null) },
+                enabled = !busy,
+                onClick = { open = false; onExport(TemplateKind.TASKS) },
+            )
+            DropdownMenuItem(
+                text = { Text("Save rewards to a file") },
+                leadingIcon = { Icon(Icons.Rounded.FileDownload, contentDescription = null) },
+                enabled = !busy,
+                onClick = { open = false; onExport(TemplateKind.REWARDS) },
+            )
+            DropdownMenuItem(
+                text = { Text("Add from a file") },
+                leadingIcon = { Icon(Icons.Rounded.FileUpload, contentDescription = null) },
+                enabled = !busy,
+                onClick = { open = false; onImport() },
+            )
+        }
+    }
+}
+
 
 /** The parents, owner first, then "Add someone" with how full the family is. */
 @Composable

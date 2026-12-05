@@ -371,7 +371,7 @@ fun NotificationDto.toDomain() = AppNotification(
     timestamp = createdAt,
 )
 
-fun TemplateImportResultDto.toDomain() = TemplateImportResult(imported = imported, errors = errors.orEmpty(), message = message)
+fun TemplateImportResultDto.toDomain() = TemplateImportResult(imported = imported, errors = errors.orEmpty(), message = message, created = created)
 
 // ---- API 2.0 aggregates -------------------------------------------------------------------
 

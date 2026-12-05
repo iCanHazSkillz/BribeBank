@@ -83,3 +83,16 @@ data object ParentAddMemberKey : AppNavKey
 /** One person's account (yourself, a kid, or for the owner another parent). Both shells. */
 @Serializable
 data class MemberKey(val userId: String) : AppNavKey, ClosesOnTabSwitch
+
+// ---- Library editors (parent): null id = a new one ----
+@Serializable
+data class TaskEditorKey(val templateId: String? = null) : AppNavKey, ClosesOnTabSwitch
+
+@Serializable
+data class RewardEditorKey(val templateId: String? = null) : AppNavKey, ClosesOnTabSwitch
+
+@Serializable
+data class StoreItemEditorKey(val itemId: String? = null) : AppNavKey, ClosesOnTabSwitch
+
+@Serializable
+data object WheelEditorKey : AppNavKey, ClosesOnTabSwitch

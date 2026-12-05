@@ -56,6 +56,7 @@ import com.homeflixlab.bribebank.core.designsystem.theme.BrandTextStyles
 import com.homeflixlab.bribebank.core.designsystem.theme.BribeBankTheme
 import com.homeflixlab.bribebank.core.model.Family
 import com.homeflixlab.bribebank.core.model.FamilyLimits
+import com.homeflixlab.bribebank.core.data.invite.JoinInvite
 import com.homeflixlab.bribebank.core.model.Role
 import com.homeflixlab.bribebank.core.model.User
 import com.homeflixlab.bribebank.core.network.ApiResult
@@ -337,18 +338,24 @@ fun JoinCodeCard(role: Role, modifier: Modifier = Modifier) {
                     "Share",
                     icon = Icons.Rounded.Share,
                     onClick = {
-                        home.actions.share(
-                            if (role == Role.PARENT) {
-                                "Join our family on BribeBank as a parent! Our code is $code (it works for 24 hours)."
-                            } else {
-                                "Join our family on BribeBank! Our join code is $code (it works for 24 hours)."
-                            },
-                        )
+                        home.actions.share(JoinShare.text(role, code, home.ui.settings.serverUrl))
                     },
                 )
             } else {
                 BrandButton("New code", loading = renewing, onClick = { parent.renewJoinCode(role) })
             }
         }
+    }
+}
+
+/** What Share sends: the code, and the server's join link that opens the app with it filled in. */
+internal object JoinShare {
+    fun text(role: Role, code: String, serverUrl: String?): String {
+        val intro = if (role == Role.PARENT) {
+            "Join our family on BribeBank as a parent! Our code is $code (it works for 24 hours)."
+        } else {
+            "Join our family on BribeBank! Our join code is $code (it works for 24 hours)."
+        }
+        return if (serverUrl == null) intro else "$intro\n\nOpen this on your phone to join: ${JoinInvite.link(serverUrl, code)}"
     }
 }

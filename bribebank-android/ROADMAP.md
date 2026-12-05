@@ -255,7 +255,7 @@ Original M3 scope:
   - Give sent tickets to two kids, a task from Library and a reward from a kid's page
   - quick-give worked from the Kids tab
 
-**M9 — Parent: Kids & Library**
+**M9 — Parent: Kids & Library** ✅
 - *Kids*: a color block per kid with balance, open tasks, streak and goal, plus inline quick-give (stepper + Give). "Add a kid" card shares the join code (share sheet).
 - *One kid*: color header with the balance and Tickets / Reward / Task actions, then tabs:
   - Tasks: status labels; pause/resume/cancel a series
@@ -301,15 +301,47 @@ Original M3 scope:
      - Rewards and tasks to give sit in a stack of their cards (`GiftStack`). "Add another" opens the list; swipe a card away (or tap its "remove", or use the TalkBack action) to drop it. Used by the Give sheet and the Library.
      - Library "Assign" opens its own sheet (`AssignSheet`): only that kind, starting with the card tapped, no tickets tab.
      - Each gift goes to each chosen kid, one request at a time. The message counts any that didn't go through; there's no server batch, so it isn't all-or-none.
-  5. ✅ **Task cards** (`TaskCard`): a page from a to-do pad with ruled lines, a margin rule and binding holes. The emoji sits in a tick box, the payout is a rubber stamp, and chips show deadline, photo and streak. Used in the Library and on a kid's Tasks tab, and the Library rewards are coupons. *Still to do:* the teen's own list.
+  5. ✅ **Task cards** (`TaskCard`): a page from a to-do pad with ruled lines, a margin rule and binding holes. The emoji sits in a tick box, the payout is a rubber stamp, and chips show deadline, photo and streak. Used in the Library, on a kid's Tasks tab and on the kid's own Today list (a redo or a close deadline gets a ring), and the Library rewards are coupons.
   - ✅ **Accounts, from the 2026-12-04 review** (`MemberScreen`, `AccountViewModel`):
     - Everyone has "Edit my account" on Me: name, username and password. Your own password needs the current one, and the server returns a fresh token, so this phone stays signed in while the others are signed out.
     - Parents open a kid's account from the pencil on the kid's page; the owner opens a parent's from the Kids tab. Sections: name and username, set a new password, kid or parent (owner), "Make X the owner" (owner), and remove (type the username to confirm). Parents can delete their own account; the last parent is warned that this deletes the family.
     - Me → Family: who the owner is. The owner also gets a new recovery key (shown once, screenshots blocked) and "Delete the family" (type its name).
     - Member limits only show when two places or fewer are left.
     - The add-someone and account forms sit above the keyboard (`imePadding`).
-  6. **Nav bar labels always shown.** Every tab shows its icon and label; the selected one is highlighted, nothing grows or shrinks. Revisit only if a fourth tab makes it cramped.
-  7. **Join link** (from the share question): sharing the code sends `https://<server>/join/<CODE>`. The API serves a small page with "Open BribeBank" (an intent link to `bribebank://join?code=…&server=…`) and "Copy code". The app opens "Join your family" with both filled in. App Links can't be verified because every family's server differs, so the page is always the first step.
+  6. ✅ **Nav bar labels always shown.** Every tab shows its icon and label in an equal share of the width; the selected one sits on a highlight pill and nothing grows or shrinks. Counts (inbox, unread activity) are a number badge on the icon.
+  7. ✅ **Join link**: Share sends the code and `https://<server>/join/<CODE>`. *Done:*
+     - *API*: `GET /join/:code` serves a small page with the code, "Open BribeBank" (an intent link to `bribebank://join?code=…&server=…`) and "Copy code". It never looks the code up (no way to test codes), only accepts the code alphabet, and sends a nonce CSP, `no-store` and `no-referrer`. The page works out the server from its own address, so a proxy path prefix survives.
+     - *App*: the link opens a "Join a family?" question. Signed out, "Join" checks the link's server is BribeBank (asking for local network access when it's on the home network), switches to it if it's different, and opens "Join your family" with the code filled in. Signed in, it only says to sign out first. Only http(s) servers and well-formed codes are accepted.
+     - App Links can't be verified because every family's server differs, so the page is always the first step.
+
+- ✅ **The rest of M9** (2026-12-05):
+  - *Library*: search, then tap any card to edit it; the FAB makes a new one. Each editor shows a live preview card and keeps its Save button above the keyboard; half-typed forms survive rotation.
+    - Tasks: name, emoji, color (7 swatches, one per pastel; stored as the web's Tailwind classes), tickets (with what they're worth in dollars) or a custom prize, repeat (daily; weekly on a day; monthly on a date or the nth weekday; yearly), photo, deadline and first-come (one-off only), streak bonuses (tickets or a prize). Options that don't go with repeating are hidden and never sent.
+    - Rewards: name, details, kind, emoji, color. Shop items: name, price (with its dollar value), details, link (http(s) only), a picture (shrunk and uploaded), and "let the kids know" for new items. Deleting asks first.
+    - Wheel: spin price and slices with whole-percent chances that must add up to 100 (largest-remainder rounding when loading), add, remove, "even out", a pie preview, and "start over". *API*: saving the wheel is now one transaction, so a failed save can't leave it empty.
+    - Library files (⋮): save tasks or rewards to a JSON file through the system picker, and add from one. The file is checked first (type, 1–1000 named items, ≤2 MB). *API*: import is now parents only and tells other phones to refresh. Export and import carry the photo requirement and deadline. A template with no color stays without one, so importing an exported file adds nothing twice. A new `created` count lets the app say "Added 3 tasks. 2 were already there".
+  - *A kid's tasks*: tap one for pause / resume / stop repeating (a repeating task) or take it off the list (a one-off). Stopping and removing ask first.
+  - *Accounts*: a picture for anyone you manage (add, change, remove).
+  - *Family* (Me → Family, owner): tickets per $1 and the family timezone, with errors shown in the dialog. *API*: both are now owner-only, like the other family settings.
+  - Renaming the family is still missing: there's no API for it yet.
+  - *Verified*:
+    - Live API checks (10 of 10):
+      - the join page and its CSP; a bad code gets a 404
+      - a kid's import is refused and a parent's goes through
+      - export carries the photo requirement and deadline
+      - a non-owner can't change the rate or timezone
+      - a wheel that doesn't add up is rejected, and a failed save leaves the wheel as it was
+    - On the S25:
+      - Today task cards, and the nav bar on both shells
+      - the join link signed in and signed out, including switching servers and an unreachable one
+      - a weekly task with a streak bonus: created, edited and deleted (it leaves the Library once)
+      - pausing and stopping it from a kid's page
+      - a shop item with a picture
+      - the wheel: a bad total is blocked, then saved
+      - a reward edited
+      - an invalid then a valid timezone
+      - saving tasks to a file and adding it back: nothing new is created
+      - adding and removing an account picture
 
 **M10 — Push, notifications & widgets**
 - *App*:

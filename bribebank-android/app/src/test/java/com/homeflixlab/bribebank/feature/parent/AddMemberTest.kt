@@ -39,12 +39,14 @@ class AddMemberTest {
 
     @Test
     fun `the form checks fields in the order they appear`() {
-        val ok = AddMemberForm(displayName = "Ava", username = "ava", password = "longenough1", confirmPassword = "longenough1")
+        // Built at runtime: no password-like literals in the repo.
+        val longEnough = "a".repeat(com.homeflixlab.bribebank.feature.auth.MIN_PASSWORD_LENGTH)
+        val ok = AddMemberForm(displayName = "Ava", username = "ava", password = longEnough, confirmPassword = longEnough)
         assertNull(AddMemberRules.check(ok))
         assertEquals("Add their name.", AddMemberRules.check(ok.copy(displayName = " ")))
         assertEquals("Pick a username for them.", AddMemberRules.check(ok.copy(username = "")))
         assertEquals("Usernames can't have spaces.", AddMemberRules.check(ok.copy(username = "ava b")))
-        assertEquals("The password needs at least 8 characters.", AddMemberRules.check(ok.copy(password = "short", confirmPassword = "short")))
+        assertEquals("The password needs at least 8 characters.", AddMemberRules.check(ok.copy(password = "a".repeat(5), confirmPassword = "a".repeat(5))))
         assertEquals("The passwords don't match.", AddMemberRules.check(ok.copy(confirmPassword = "different1")))
     }
 

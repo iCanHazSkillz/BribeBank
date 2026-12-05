@@ -22,11 +22,12 @@ export const TemplateItemSchema = z.object({
     .optional()
     .default('Zap'), // Accept any string (emoji or icon name)
   color: z.string()
-    .optional()
-    .default('bg-blue-500'), // Accept any color string
+    .optional(), // Any color string; left out = no color
   rewardType: z.enum(['CUSTOM', 'TICKETS']).optional(), // For bounties: CUSTOM or TICKETS
   rewardValue: z.string().optional(), // For bounties: the custom text or ticket count
   isFCFS: z.boolean().optional(), // For bounties: fast grab/first come first served
+  requiresPhoto: z.boolean().optional(),
+  deadlineHours: z.number().int().min(1).max(8760).optional(),
   recurrenceEnabled: z.boolean().optional(),
   recurrenceCadence: z.enum(['DAILY', 'WEEKLY', 'MONTHLY', 'YEARLY']).optional(),
   recurrencePattern: z.enum(['DAY_OF_WEEK', 'DAY_OF_MONTH']).optional(),

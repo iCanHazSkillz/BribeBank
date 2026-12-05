@@ -111,13 +111,37 @@ class ParentViewModel @Inject constructor(
         handle(claim.id, "not now for $kidName$refund") { rewards.reject(claim.id) }
     }
 
+    // ---- A kid's tasks ------------------------------------------------------------------------
+
+    /** Pause a repeating task: no new ones come until it's resumed (the next one is skipped). */
+    fun pauseSeries(task: BountyAssignment) {
+        val series = task.series ?: return
+        handle(task.id, "${task.bounty?.title ?: "Task"} is paused", hide = false) { bounties.pauseSeries(series.id) }
+    }
+
+    fun resumeSeries(task: BountyAssignment) {
+        val series = task.series ?: return
+        handle(task.id, "${task.bounty?.title ?: "Task"} is back on", hide = false) { bounties.resumeSeries(series.id) }
+    }
+
+    /** Stop repeating: today's one goes too. */
+    fun stopSeries(task: BountyAssignment, kidName: String) {
+        val series = task.series ?: return
+        handle(task.id, "${task.bounty?.title ?: "Task"} won't repeat for $kidName anymore") { bounties.stopSeries(series.id) }
+    }
+
+    fun removeTask(task: BountyAssignment, kidName: String) {
+        handle(task.id, "${task.bounty?.title ?: "Task"} taken off $kidName's list") { bounties.delete(task.id) }
+    }
+
     /**
-     * Hides the item at once, runs [block], then refreshes. On failure the item comes back with
-     * a message. Ignored while the same item is in flight (a double tap, or swipe then button).
+     * Hides the item at once (unless [hide] is false), runs [block], then refreshes. On failure
+     * the item comes back with a message. Ignored while the same item is in flight (a double
+     * tap, or swipe then button).
      */
-    private fun handle(id: String, done: String, block: suspend () -> ApiResult<*>) {
+    private fun handle(id: String, done: String, hide: Boolean = true, block: suspend () -> ApiResult<*>) {
         if (id in _ui.value.busy) return
-        _ui.update { it.copy(busy = it.busy + id, hidden = it.hidden + id) }
+        _ui.update { it.copy(busy = it.busy + id, hidden = if (hide) it.hidden + id else it.hidden) }
         viewModelScope.launch {
             val result = block()
             if (result is ApiResult.Failure) {
@@ -207,6 +231,7 @@ class ParentViewModel @Inject constructor(
                 "INVALID_STATUS", "NOT_FOUND" -> "That was already handled. Here's the latest."
                 "CANNOT_DENY_OWN_TASK", "CANNOT_VERIFY_OWN_TASK" -> "You can't check your own task."
                 "SERIES_PAUSED" -> "That task is paused."
+                "SERIES_INACTIVE" -> "That task doesn't repeat anymore."
                 "OWNER_ONLY" -> "Only the family's owner can do that."
                 "FAMILY_FULL_KIDS" -> "Your family already has ${FamilyLimits.MAX_KIDS} kids, the most it can have."
                 "FAMILY_FULL_PARENTS" -> "Your family already has ${FamilyLimits.MAX_PARENTS} parents, the most it can have."

@@ -1,6 +1,13 @@
 package com.homeflixlab.bribebank.feature.account
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.border
+import androidx.compose.material.icons.rounded.Image
+import androidx.compose.ui.Alignment
+import com.homeflixlab.bribebank.core.designsystem.component.UserAvatar
+import com.homeflixlab.bribebank.core.designsystem.theme.MemberColors
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -112,6 +119,29 @@ fun MemberScreen(userId: String, viewModel: AccountViewModel = hiltViewModel(key
                     enabled = name.trim() != target.displayName || username.trim().lowercase() != target.username,
                     loading = AccountJob.PROFILE in ui.busy,
                 )
+            }
+        }
+
+        // Picture.
+        item {
+            val pick = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+                if (uri != null) viewModel.setAvatar(target, uri)
+            }
+            Section("Picture") {
+                AuthErrorBanner(ui.errors[AccountJob.AVATAR])
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    UserAvatar(target.displayName, target.avatarUrl, MemberColors.accentFor(target, home.data.members, colors), size = 64.dp)
+                    BrandButton(
+                        if (target.avatarUrl == null) "Add a picture" else "Change it",
+                        icon = Icons.Rounded.Image,
+                        style = BrandButtonStyle.Secondary,
+                        loading = AccountJob.AVATAR in ui.busy,
+                        onClick = { pick.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
+                    )
+                    if (target.avatarUrl != null) {
+                        BrandButton("Remove", style = BrandButtonStyle.Outline, onClick = { viewModel.removeAvatar(target) })
+                    }
+                }
             }
         }
 
@@ -266,13 +296,24 @@ fun FamilySettings(row: @Composable (title: String, subtitle: String?, onClick: 
     var confirmKey by rememberSaveable { mutableStateOf(false) }
     var confirmDelete by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(viewModel) { viewModel.messages.collect(home.actions.message) }
-    LaunchedEffect(ui.errors) { ui.errors.values.firstOrNull()?.let { home.actions.message(it); viewModel.clearError(ui.errors.keys.first()) } }
+    // Problems go to the snackbar, except the two settings dialogs, which show theirs inline.
+    val inline = setOf(AccountJob.CONVERSION_RATE, AccountJob.TIMEZONE)
+    LaunchedEffect(ui.errors) {
+        ui.errors.entries.firstOrNull { it.key !in inline }?.let { (job, text) -> home.actions.message(text); viewModel.clearError(job) }
+    }
 
     row(
         "Owner: ${owner?.displayName ?: "nobody yet"}",
         if (isOwner) "That's you. Hand it over from another parent's account." else "Only the owner can change family settings.",
         null,
     )
+    var editRate by rememberSaveable { mutableStateOf(false) }
+    var editZone by rememberSaveable { mutableStateOf(false) }
+    val config = home.data.wheel?.config
+    if (isOwner && config != null) {
+        row("Tickets per \$1: ${config.ticketConversionRate}", "What a ticket is worth, shown to parents when pricing") { editRate = true }
+        row("Timezone: ${config.timezone ?: "the server's"}", "When days start for streaks, deadlines and the week") { editZone = true }
+    }
     if (isOwner) {
         row("New recovery key", "For resetting a parent password. The old key stops working.") { confirmKey = true }
         row("Delete the family", "Every account, task and reward, for good") { confirmDelete = true }
@@ -288,6 +329,42 @@ fun FamilySettings(row: @Composable (title: String, subtitle: String?, onClick: 
         )
     }
     ui.newRecoveryKey?.let { key -> RecoveryKeyDialog(key, onDone = viewModel::recoveryKeyShown) }
+    // Close a dialog once its value is saved (not on first show or rotation).
+    var seenRate by rememberSaveable { mutableStateOf(ui.saved[AccountJob.CONVERSION_RATE]) }
+    var seenZone by rememberSaveable { mutableStateOf(ui.saved[AccountJob.TIMEZONE]) }
+    LaunchedEffect(ui.saved[AccountJob.CONVERSION_RATE]) {
+        if (ui.saved[AccountJob.CONVERSION_RATE] != seenRate) { editRate = false; seenRate = ui.saved[AccountJob.CONVERSION_RATE] }
+    }
+    LaunchedEffect(ui.saved[AccountJob.TIMEZONE]) {
+        if (ui.saved[AccountJob.TIMEZONE] != seenZone) { editZone = false; seenZone = ui.saved[AccountJob.TIMEZONE] }
+    }
+    if (editRate && config != null) {
+        ValueDialog(
+            title = "Tickets per \$1",
+            text = "How many tickets make \$1. The library shows what tasks and shop prices are worth with it: at 10, 50 tickets is \$5.",
+            initial = config.ticketConversionRate.toString(),
+            number = true,
+            busy = AccountJob.CONVERSION_RATE in ui.busy,
+            error = ui.errors[AccountJob.CONVERSION_RATE],
+            onEdit = { viewModel.clearError(AccountJob.CONVERSION_RATE) },
+            onSave = viewModel::setConversionRate,
+            onDismiss = { editRate = false; viewModel.clearError(AccountJob.CONVERSION_RATE) },
+        )
+    }
+    if (editZone && config != null) {
+        val phone = java.time.ZoneId.systemDefault().id
+        ValueDialog(
+            title = "Family timezone",
+            text = "This phone is on $phone.",
+            initial = config.timezone ?: phone,
+            number = false,
+            busy = AccountJob.TIMEZONE in ui.busy,
+            error = ui.errors[AccountJob.TIMEZONE],
+            onEdit = { viewModel.clearError(AccountJob.TIMEZONE) },
+            onSave = viewModel::setTimezone,
+            onDismiss = { editZone = false; viewModel.clearError(AccountJob.TIMEZONE) },
+        )
+    }
     if (confirmDelete) {
         TypeToConfirmDialog(
             title = "Delete ${family.name}?",
@@ -298,6 +375,43 @@ fun FamilySettings(row: @Composable (title: String, subtitle: String?, onClick: 
             onDismiss = { confirmDelete = false },
         )
     }
+}
+
+@Composable
+private fun ValueDialog(
+    title: String,
+    text: String,
+    initial: String,
+    number: Boolean,
+    busy: Boolean,
+    error: String?,
+    onEdit: () -> Unit,
+    onSave: (String) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    var value by rememberSaveable { mutableStateOf(initial) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(text)
+                OutlinedTextField(
+                    value,
+                    { value = if (number) it.filter(Char::isDigit).take(5) else it; onEdit() },
+                    singleLine = true,
+                    isError = error != null,
+                    supportingText = error?.let { { Text(it) } },
+                    keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
+                        keyboardType = if (number) androidx.compose.ui.text.input.KeyboardType.Number else androidx.compose.ui.text.input.KeyboardType.Text,
+                    ),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        },
+        confirmButton = { TextButton(onClick = { onSave(value) }, enabled = !busy) { Text(if (busy) "Saving…" else "Save") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+    )
 }
 
 @Composable
@@ -341,7 +455,7 @@ private fun Section(title: String, content: @Composable ColumnScope.() -> Unit) 
 }
 
 @Composable
-private fun ConfirmDialog(title: String, text: String, confirm: String, onConfirm: () -> Unit, onDismiss: () -> Unit) {
+internal fun ConfirmDialog(title: String, text: String, confirm: String, onConfirm: () -> Unit, onDismiss: () -> Unit) {
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(title) },
@@ -352,7 +466,7 @@ private fun ConfirmDialog(title: String, text: String, confirm: String, onConfir
 }
 
 @Composable
-private fun TypeToConfirmDialog(title: String, text: String, expected: String, confirm: String, onConfirm: () -> Unit, onDismiss: () -> Unit) {
+internal fun TypeToConfirmDialog(title: String, text: String, expected: String, confirm: String, onConfirm: () -> Unit, onDismiss: () -> Unit) {
     val colors = BribeBankTheme.colors
     var typed by rememberSaveable { mutableStateOf("") }
     val matches = typed.trim().equals(expected.trim(), ignoreCase = true)

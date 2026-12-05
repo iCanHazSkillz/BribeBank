@@ -79,6 +79,7 @@ import com.homeflixlab.bribebank.core.designsystem.component.StatusTag
 import com.homeflixlab.bribebank.core.designsystem.component.Sticker
 import com.homeflixlab.bribebank.core.designsystem.component.StreakCard
 import com.homeflixlab.bribebank.core.designsystem.component.TaskRow
+import com.homeflixlab.bribebank.core.designsystem.component.TaskCard
 import com.homeflixlab.bribebank.core.designsystem.component.TicketChip
 import com.homeflixlab.bribebank.core.designsystem.component.TileIconButton
 import com.homeflixlab.bribebank.core.designsystem.theme.Accent
@@ -316,16 +317,28 @@ private fun TodayTaskRow(
 ) {
     val colors = BribeBankTheme.colors
     val (line, highlight) = HomeFormat.taskLine(task, now, zone)
-    val title = task.bounty?.title ?: "Task"
-    TaskRow(
+    val bounty = task.bounty
+    val title = bounty?.title ?: "Task"
+    val label = when {
+        task.status == BountyStatus.DENIED -> "redo"
+        task.status == BountyStatus.COMPLETED -> "sent"
+        task.series?.paused == true -> "paused"
+        task.status == BountyStatus.OFFERED && bounty?.isFcfs == true -> "up for grabs"
+        task.isRecurring -> HomeFormat.cadence(bounty?.recurrence?.cadence)
+        else -> "to do"
+    }
+    TaskCard(
         title = title,
-        subtitle = line,
-        subtitleAccent = highlight,
+        emoji = bounty?.emoji.orEmpty(),
+        label = label,
+        // The label already says "redo" or "daily": don't say it twice.
+        subtitle = line.removePrefix("redo · ").takeUnless { it.equals(label, ignoreCase = true) },
+        outline = if (highlight) colors.ink else null,
+        accent = MemberColors.accentForReward(bounty?.themeColor, title),
         points = HomeFormat.points(task),
-        outline = if (highlight) colors.attention else null,
-        modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+        modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
         onClick = onOpen,
-        trailing = {
+        actions = {
             when (taskAction(task)) {
                 TaskAction.WAITING -> StatusTag("sent", Accent(colors.surfaceHigh, colors.ink))
                 TaskAction.PAUSED -> StatusTag("paused", Accent(colors.surfaceHigh, colors.muted))
