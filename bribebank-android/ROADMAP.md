@@ -268,6 +268,14 @@ Original M3 scope:
   - store items and wheel segments CRUD; ticket conversion rate
   - template import/export via SAF and the share sheet (port `lib/templateValidator.ts`)
 - *Family* (behind the profile picture): family name, timezone, join-code regeneration, recovery key status/regeneration (shown once), other parents, family teardown.
+- *Added from the 2026-12-04 review* (in priority order):
+  1. **Parents and kids, made by a parent.** "Add a kid" becomes "Add someone": a kid or a parent, either by join code or by setting up the account on the spot (`POST /families/:id/users` already takes a role). *API*: a family owner (`Family.ownerId`, set to the creator; 1.x families get their oldest parent), at most 10 kids and 10 parents per family (checked in sign-up, join and create, with a clear error), and a join link that says which role it adds. Other parents can do everything the owner can except family-level settings: recovery key, removing parents, deleting the family, handing over ownership.
+  2. **Kids take back a sent task** while no parent has checked it. *API*: `POST /bounty-assignments/:id/unsubmit` moves COMPLETED back to IN_PROGRESS with one conditional update (`WHERE status = COMPLETED`), so if a parent approves or sends it back first, the kid gets "too late, a parent already checked it" (409) and approval can't pay for a task that was taken back. The uploaded photo is kept for the resend. The inbox drops the card live.
+  3. **Check the photo before sending.** After the camera or gallery, the kid sees the photo full size with "Send it" and "Retake"; nothing uploads until "Send it".
+  4. **Give several at once.** The Give sheet and Library take more than one reward or task (multi-select with a count), each given to every chosen kid. *API*: a batch endpoint that assigns all or none.
+  5. **Task cards.** Tasks get their own look to go with the reward coupons: a clipboard/checklist card with the ticket payout as a stamp, a deadline or repeat strip, and a photo-proof mark. Used in Library, a kid's Tasks tab and the teen's list. Parent screens that still show plain reward rows switch to `RewardCard`.
+  6. **Nav bar labels always shown.** Every tab shows its icon and label; the selected one is highlighted, nothing grows or shrinks. Revisit only if a fourth tab makes it cramped.
+  7. **Join link** (from the share question): sharing the code sends `https://<server>/join/<CODE>`. The API serves a small page with "Open BribeBank" (an intent link to `bribebank://join?code=…&server=…`) and "Copy code". The app opens "Join your family" with both filled in. App Links can't be verified because every family's server differs, so the page is always the first step.
 
 **M10 — Push, notifications & widgets**
 - *App*:
@@ -275,6 +283,7 @@ Original M3 scope:
   - notification actions: parents Approve / Review; kids Done / Remind me / Get it. Actions run in the background with an idempotent retry; taps deep-link to the right screen.
 - *Glance widgets*: kid balance + goal (lime block), streak (coral), kid to-do list; parent "N waiting" + open inbox. They refresh on push and on app data changes.
 - App shortcuts (kids: "Mark a task done", "Shop"; parents: "Inbox", "Give tickets").
+- *Added from the 2026-12-04 review*: **unbox a new reward.** A reward a parent gives arrives as a wrapped present on the kid's screen (live, or on the next open, like the win moment). Tapping shakes it, opens it and reveals the coupon. Several rewards stack and open one by one. It follows "remove animations" and the win-animation setting (off: the coupon just appears). It shares the "not seen yet" tracking with the new-reward push, which is why it sits here.
 
 **M11 — Quick login**
 - Biometric unlock: the server device token wrapped by a Keystore key, using the existing `/auth/device-token/*` routes.
