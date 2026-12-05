@@ -182,8 +182,12 @@ class UserRemoteDataSource @Inject constructor(
     suspend fun updateUser(userId: String, update: UserUpdate): ApiResult<User> =
         call { api.updateUser(userId, update.toRequestBody()).toDomain() }
 
-    suspend fun changePassword(userId: String, newPassword: String): ApiResult<Unit> =
-        call { api.changePassword(userId, PasswordChangeRequest(newPassword)) }
+    /**
+     * Sets [userId]'s password. Your own needs [currentPassword] and returns a fresh session
+     * token (every other device is signed out); a kid's, reset by a parent, returns null.
+     */
+    suspend fun changePassword(userId: String, newPassword: String, currentPassword: String? = null): ApiResult<String?> =
+        call { api.changePassword(userId, PasswordChangeRequest(newPassword, currentPassword)).token }
 
     suspend fun deleteUser(userId: String): ApiResult<Unit> = call { api.deleteUser(userId) }
 }

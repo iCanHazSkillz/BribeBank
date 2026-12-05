@@ -60,4 +60,19 @@ class AddMemberTest {
         assertFalse(family.isOwner("dad"))
         assertFalse(family.copy(ownerId = null).isOwner(null))
     }
+
+    @Test
+    fun `limits only show once the family is close to one`() {
+        val kids = { n: Int -> (1..n).map { user("k$it", Role.CHILD) } }
+        assertNull(FamilyRoom.of(kids(7) + owner, family, owner).nearNote)
+        assertEquals("8 of 10 kids", FamilyRoom.of(kids(8) + owner, family, owner).nearNote)
+    }
+
+    @Test
+    fun `giving several reads naturally`() {
+        val r = { t: String -> Gift.Reward(com.homeflixlab.bribebank.core.model.RewardTemplate(t, "f", t, "🎁", "", com.homeflixlab.bribebank.core.model.PrizeType.FOOD, null)) }
+        assertEquals("Give Pizza to Ava", ParentCopy.giveButton(listOf(r("Pizza")), listOf("Ava")))
+        assertEquals("Give 2 rewards to Ava and Leo", ParentCopy.giveButton(listOf(r("Pizza"), r("Movie")), listOf("Ava", "Leo")))
+        assertEquals("2 rewards for Ava", ParentCopy.gave(listOf(r("Pizza"), r("Movie")), listOf("Ava")))
+    }
 }

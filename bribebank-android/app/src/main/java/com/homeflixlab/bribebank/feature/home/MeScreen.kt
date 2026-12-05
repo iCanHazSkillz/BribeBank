@@ -4,6 +4,10 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.material.icons.rounded.DeleteForever
+import androidx.compose.material.icons.rounded.FamilyRestroom
+import androidx.compose.material.icons.rounded.ManageAccounts
+import com.homeflixlab.bribebank.feature.account.FamilySettings
+import com.homeflixlab.bribebank.navigation.MemberKey
 import androidx.compose.material.icons.rounded.PhotoCamera
 import androidx.compose.material.icons.rounded.PhotoLibrary
 import androidx.compose.material3.CircularProgressIndicator
@@ -159,6 +163,27 @@ fun MeScreen() {
                         pair.forEach { theme ->
                             ThemeOption(theme, selected = theme == selected, onSelect = { home.actions.setTheme(theme) }, modifier = Modifier.weight(1f))
                         }
+                    }
+                }
+            }
+        }
+        item { SectionHeader("account") }
+        item {
+            Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                SettingRow(
+                    Icons.Rounded.ManageAccounts,
+                    "Edit my account",
+                    subtitle = "Name, username and password",
+                    onClick = { home.actions.navigate(MemberKey(me.id)) },
+                )
+            }
+        }
+        if (me.isParent) {
+            item { SectionHeader("family") }
+            item {
+                Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    FamilySettings { title, subtitle, onClick ->
+                        SettingRow(Icons.Rounded.FamilyRestroom, title, onClick = onClick ?: {}, subtitle = subtitle)
                     }
                 }
             }

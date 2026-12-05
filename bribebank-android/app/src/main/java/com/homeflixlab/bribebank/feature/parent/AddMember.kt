@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
@@ -82,6 +83,13 @@ data class FamilyRoom(val kids: Int, val parents: Int, val owner: Boolean) {
     val roles: List<Role> get() = if (owner) listOf(Role.CHILD, Role.PARENT) else listOf(Role.CHILD)
 
     fun full(role: Role): Boolean = if (role == Role.PARENT) parentsFull else kidsFull
+
+    /** Only worth mentioning once the family is close to a limit (two places or fewer left). */
+    fun near(role: Role): Boolean = if (role == Role.PARENT) parents >= FamilyLimits.MAX_PARENTS - 2 else kids >= FamilyLimits.MAX_KIDS - 2
+
+    /** "9 of 10 kids", for the roles close to their limit; null when neither is. */
+    val nearNote: String?
+        get() = listOf(Role.CHILD, Role.PARENT).filter(::near).map(::count).ifEmpty { null }?.joinToString(" · ")
 
     fun count(role: Role): String = when (role) {
         Role.PARENT -> "$parents of ${FamilyLimits.MAX_PARENTS} parents"
@@ -172,12 +180,13 @@ fun AddMemberScreen(viewModel: AddMemberViewModel = hiltViewModel()) {
     val who = if (role == Role.PARENT) "parent" else "kid"
     val full = room.full(role)
 
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = homeContentPadding()) {
+    // imePadding: the list ends above the keyboard, so the focused field scrolls into view.
+    LazyColumn(Modifier.fillMaxSize().imePadding(), contentPadding = homeContentPadding()) {
         item {
             Row(Modifier.padding(start = 12.dp, top = 12.dp)) {
                 TileIconButton(Icons.AutoMirrored.Rounded.ArrowBack, "Back", onClick = home.actions.back)
             }
-            BrandTopBar(title = "add someone", overline = room.count(Role.CHILD) + " · " + room.count(Role.PARENT))
+            BrandTopBar(title = "add someone", overline = room.nearNote)
         }
         item {
             if (room.roles.size > 1) {

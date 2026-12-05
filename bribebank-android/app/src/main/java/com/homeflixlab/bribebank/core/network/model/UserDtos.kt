@@ -38,4 +38,8 @@ data class CreateUserRequest(
 )
 
 @Serializable
-data class PasswordChangeRequest(val newPassword: String)
+data class PasswordChangeRequest(val newPassword: String, val currentPassword: String? = null)
+
+/** A fresh session token when you changed your own password (the old one is now stale). */
+@Serializable
+data class PasswordChangeResponse(val token: String? = null)

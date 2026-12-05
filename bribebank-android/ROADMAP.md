@@ -283,14 +283,31 @@ Original M3 scope:
      - The flip is conditional (`WHERE status = COMPLETED`), and approve and send-back flip the same way, so whichever lands first wins. The loser gets `409 ALREADY_CHECKED` ("too late. a parent already checked it") or the existing "already handled", and no tickets are paid for a taken-back task. Checked live: 20 simultaneous approve/take-back rounds, exactly one winner each.
      - *App*: the task sheet of a sent task has "Take it back" (photo tasks warn that a new photo is needed).
   3. ✅ **Check the photo before sending.** *Done:* after the camera or gallery, `PhotoConfirm` shows the photo full screen with "Send it" and "Retake" (or "Pick another"). Closing drops it; nothing uploads until "Send it".
+  - *Verified on the S25* (second round):
+    - two tasks stacked from the Library to one kid; a swipe dropped a card
+    - the Give sheet's "Add another reward"
+    - a kid's account screen; removing a throwaway kid with the typed confirmation
+    - handing the family to Mom from the app (her screen closed, since Dad no longer manages her) and back
+    - Me → Family showing the owner
+    - a wrong current password gives "That isn't your current password."
+    - fields stay above the keyboard
   - *Verified on the S25*:
     - a kid took back a sent photo task and it returned to the list
     - a gallery photo showed in the check screen; "Don't send" left the task unsent, and "Send it" sent it
     - the parent Kids tab showed the owner and the counts
     - the parent code auto-renewed
     - a parent account made on the phone appeared, could use the inbox, and could not rotate the recovery key
-  4. **Give several at once.** The Give sheet and Library take more than one reward or task (multi-select with a count), each given to every chosen kid. *API*: a batch endpoint that assigns all or none.
-  5. **Task cards.** Tasks get their own look to go with the reward coupons: a clipboard/checklist card with the ticket payout as a stamp, a deadline or repeat strip, and a photo-proof mark. Used in Library, a kid's Tasks tab and the teen's list. Parent screens that still show plain reward rows switch to `RewardCard`.
+  4. ✅ **Give several at once.** *Done:*
+     - Rewards and tasks to give sit in a stack of their cards (`GiftStack`). "Add another" opens the list; swipe a card away (or tap its "remove", or use the TalkBack action) to drop it. Used by the Give sheet and the Library.
+     - Library "Assign" opens its own sheet (`AssignSheet`): only that kind, starting with the card tapped, no tickets tab.
+     - Each gift goes to each chosen kid, one request at a time. The message counts any that didn't go through; there's no server batch, so it isn't all-or-none.
+  5. ✅ **Task cards** (`TaskCard`): a page from a to-do pad with ruled lines, a margin rule and binding holes. The emoji sits in a tick box, the payout is a rubber stamp, and chips show deadline, photo and streak. Used in the Library and on a kid's Tasks tab, and the Library rewards are coupons. *Still to do:* the teen's own list.
+  - ✅ **Accounts, from the 2026-12-04 review** (`MemberScreen`, `AccountViewModel`):
+    - Everyone has "Edit my account" on Me: name, username and password. Your own password needs the current one, and the server returns a fresh token, so this phone stays signed in while the others are signed out.
+    - Parents open a kid's account from the pencil on the kid's page; the owner opens a parent's from the Kids tab. Sections: name and username, set a new password, kid or parent (owner), "Make X the owner" (owner), and remove (type the username to confirm). Parents can delete their own account; the last parent is warned that this deletes the family.
+    - Me → Family: who the owner is. The owner also gets a new recovery key (shown once, screenshots blocked) and "Delete the family" (type its name).
+    - Member limits only show when two places or fewer are left.
+    - The add-someone and account forms sit above the keyboard (`imePadding`).
   6. **Nav bar labels always shown.** Every tab shows its icon and label; the selected one is highlighted, nothing grows or shrinks. Revisit only if a fourth tab makes it cramped.
   7. **Join link** (from the share question): sharing the code sends `https://<server>/join/<CODE>`. The API serves a small page with "Open BribeBank" (an intent link to `bribebank://join?code=…&server=…`) and "Copy code". The app opens "Join your family" with both filled in. App Links can't be verified because every family's server differs, so the page is always the first step.
 

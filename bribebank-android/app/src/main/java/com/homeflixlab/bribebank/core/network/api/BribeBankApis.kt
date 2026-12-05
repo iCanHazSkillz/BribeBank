@@ -29,6 +29,7 @@ import com.homeflixlab.bribebank.core.network.model.PasskeyChallengeDto
 import com.homeflixlab.bribebank.core.network.model.PasskeyDto
 import com.homeflixlab.bribebank.core.network.model.PasskeyVerifyRequest
 import com.homeflixlab.bribebank.core.network.model.PasswordChangeRequest
+import com.homeflixlab.bribebank.core.network.model.PasswordChangeResponse
 import com.homeflixlab.bribebank.core.network.model.PauseSeriesRequest
 import com.homeflixlab.bribebank.core.network.model.PurchaseRequest
 import com.homeflixlab.bribebank.core.network.model.PurchaseResultDto
@@ -169,7 +170,7 @@ interface UserApi {
     suspend fun updateUser(@Path("id") userId: String, @Body body: JsonObject): UserDto
 
     @PATCH("users/{id}/password")
-    suspend fun changePassword(@Path("id") userId: String, @Body body: PasswordChangeRequest)
+    suspend fun changePassword(@Path("id") userId: String, @Body body: PasswordChangeRequest): PasswordChangeResponse
 
     /** Self-delete or parent deleting a member; may tear down the family (see API rules). */
     @DELETE("users/{id}")

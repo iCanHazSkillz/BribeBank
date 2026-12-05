@@ -49,6 +49,7 @@ import com.homeflixlab.bribebank.core.designsystem.component.PillTabs
 import com.homeflixlab.bribebank.core.designsystem.component.RewardCard
 import com.homeflixlab.bribebank.core.designsystem.component.StatusTag
 import com.homeflixlab.bribebank.core.designsystem.component.TaskRow
+import com.homeflixlab.bribebank.core.designsystem.component.TaskCard
 import com.homeflixlab.bribebank.core.designsystem.component.TileIconButton
 import com.homeflixlab.bribebank.core.designsystem.theme.Accent
 import com.homeflixlab.bribebank.core.designsystem.theme.BrandTextStyles
@@ -63,6 +64,11 @@ import com.homeflixlab.bribebank.feature.home.LocalHome
 import com.homeflixlab.bribebank.feature.home.homeContentPadding
 import com.homeflixlab.bribebank.feature.teen.FeedRow
 import com.homeflixlab.bribebank.navigation.ParentAddMemberKey
+import com.homeflixlab.bribebank.navigation.MemberKey
+import com.homeflixlab.bribebank.feature.account.FamilyPermissions
+import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.foundation.clickable
+import androidx.compose.ui.draw.clip
 import com.homeflixlab.bribebank.navigation.ParentKidKey
 import com.homeflixlab.bribebank.core.designsystem.component.UserAvatar
 import com.homeflixlab.bribebank.core.model.Role
@@ -171,6 +177,8 @@ fun KidScreen(userId: String) {
             ) {
                 Row {
                     TileIconButton(Icons.AutoMirrored.Rounded.ArrowBack, "Back", onClick = home.actions.back)
+                    Spacer(Modifier.weight(1f))
+                    TileIconButton(Icons.Rounded.Edit, "Edit ${kid.displayName}'s account", onClick = { home.actions.navigate(MemberKey(kid.id)) })
                 }
                 Row(Modifier.padding(top = 8.dp, start = 4.dp, end = 4.dp), verticalAlignment = Alignment.Bottom) {
                     Column(Modifier.weight(1f)) {
@@ -195,7 +203,7 @@ fun KidScreen(userId: String) {
         }
         when (tab) {
             0 -> items(tasks, key = { it.id }) { task ->
-                val (line, redo) = HomeFormat.taskLine(task, now, zone)
+                val (line, _) = HomeFormat.taskLine(task, now, zone)
                 val (tag, tagAccent) = when (task.status) {
                     BountyStatus.COMPLETED -> "Check it" to colors.attention
                     BountyStatus.IN_PROGRESS -> "On it" to colors.hero
@@ -203,19 +211,21 @@ fun KidScreen(userId: String) {
                     BountyStatus.OFFERED -> "Offered" to Accent(colors.surfaceHigh, colors.ink)
                     else -> "To do" to Accent(colors.surfaceHigh, colors.ink)
                 }
-                TaskRow(
-                    title = task.bounty?.title ?: "Task",
-                    subtitle = if (task.series?.paused == true) "paused" else line,
-                    subtitleAccent = redo,
+                val bounty = task.bounty
+                TaskCard(
+                    title = bounty?.title ?: "Task",
+                    emoji = bounty?.emoji.orEmpty(),
+                    label = if (task.series?.paused == true) "paused" else line,
+                    accent = MemberColors.accentForReward(bounty?.themeColor, bounty?.title ?: task.id),
                     points = HomeFormat.points(task),
-                    outline = if (task.status == BountyStatus.COMPLETED) colors.attention else null,
+                    chips = bounty?.let(TaskCopy::chips).orEmpty(),
                     onClick = if (task.status == BountyStatus.COMPLETED) {
                         { home.actions.navigate(ParentReviewKey(task.id)) }
                     } else {
                         null
                     },
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
-                    trailing = { StatusTag(if (task.series?.paused == true) "Paused" else tag, tagAccent) },
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
+                    actions = { StatusTag(if (task.series?.paused == true) "Paused" else tag, tagAccent) },
                 )
             }
             1 -> items(rewards, key = { it.id }) { reward ->
@@ -285,28 +295,39 @@ fun LibraryScreen() {
                 if (rows.isEmpty()) {
                     item { Text("Nothing here yet.", style = MaterialTheme.typography.bodyMedium, color = colors.muted, modifier = Modifier.padding(20.dp)) }
                 }
-                if (tab == 1) {
-                    items(data.rewardTemplates, key = { it.id }) { r ->
-                        val accent = MemberColors.accentForReward(r.themeColor, r.title)
-                        RewardCard(
-                            title = r.title,
-                            emoji = r.emoji,
-                            label = MemberColors.rewardLabel(r.type),
-                            accent = accent,
-                            seed = r.id,
-                            description = r.description,
+                if (tab == 0) {
+                    items(data.taskTemplates, key = { it.id }) { t ->
+                        val accent = MemberColors.accentForReward(t.themeColor, t.title)
+                        TaskTemplateCard(
+                            t,
                             modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
                             actions = {
                                 BrandButton(
                                     "Assign",
-                                    onClick = { parent.openGive(GiveRequest(GiftKind.REWARD, templateId = r.id)) },
+                                    onClick = { parent.openGive(GiveRequest(GiftKind.TASK, templateIds = listOf(t.id), fromLibrary = true)) },
                                     accent = Accent(accent.content, accent.container),
                                 )
                             },
                         )
                     }
                 }
-                items(if (tab == 1) emptyList() else rows, key = { it.id }) { row ->
+                if (tab == 1) {
+                    items(data.rewardTemplates, key = { it.id }) { r ->
+                        val accent = MemberColors.accentForReward(r.themeColor, r.title)
+                        RewardTemplateCard(
+                            r,
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
+                            actions = {
+                                BrandButton(
+                                    "Assign",
+                                    onClick = { parent.openGive(GiveRequest(GiftKind.REWARD, templateIds = listOf(r.id), fromLibrary = true)) },
+                                    accent = Accent(accent.content, accent.container),
+                                )
+                            },
+                        )
+                    }
+                }
+                items(if (tab <= 1) emptyList() else rows, key = { it.id }) { row ->
                     TaskRow(
                         title = row.title,
                         subtitle = row.subtitle,
@@ -316,17 +337,6 @@ fun LibraryScreen() {
                             Box(Modifier.size(48.dp).background(tile.container, RoundedCornerShape(16.dp)), contentAlignment = Alignment.Center) {
                                 Text(row.value, style = BrandTextStyles.points.copy(fontSize = MaterialTheme.typography.titleMedium.fontSize), color = tile.content)
                             }
-                        },
-                        trailing = if (tab <= 1) {
-                            {
-                                BrandButton(
-                                    "Assign",
-                                    onClick = { parent.openGive(GiveRequest(if (tab == 0) GiftKind.TASK else GiftKind.REWARD, templateId = row.id)) },
-                                    style = BrandButtonStyle.Secondary,
-                                )
-                            }
-                        } else {
-                            null
                         },
                     )
                 }
@@ -359,10 +369,13 @@ private fun ParentsAndAdd() {
     Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text("PARENTS", style = BrandTextStyles.overline, color = colors.muted, modifier = Modifier.padding(start = 4.dp, top = 8.dp))
         parents.forEach { p ->
+            val manage = FamilyPermissions.canManage(data.me, p, family)
             Row(
                 Modifier
                     .fillMaxWidth()
-                    .background(colors.surface, MaterialTheme.shapes.medium)
+                    .clip(MaterialTheme.shapes.medium)
+                    .background(colors.surface)
+                    .then(if (manage) Modifier.clickable(onClickLabel = "Edit ${p.displayName}'s account") { home.actions.navigate(MemberKey(p.id)) } else Modifier)
                     .padding(horizontal = 12.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -386,7 +399,7 @@ private fun ParentsAndAdd() {
                 Icon(Icons.Rounded.PersonAdd, contentDescription = null)
                 Column(Modifier.weight(1f)) {
                     Text(if (room.owner) "Add a kid or parent" else "Add a kid", style = MaterialTheme.typography.titleMedium)
-                    Text(room.count(Role.CHILD) + " · " + room.count(Role.PARENT), style = MaterialTheme.typography.bodySmall, color = colors.muted)
+                    Text(room.nearNote ?: "Share a code, or set up their account here", style = MaterialTheme.typography.bodySmall, color = colors.muted)
                 }
             }
         }

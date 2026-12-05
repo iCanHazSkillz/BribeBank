@@ -3,6 +3,7 @@ import { Role } from "@prisma/client";
 import { prisma } from "../lib/prisma.js";
 import { assertFamilyMember, assertParent, getRequestUser } from "../lib/authHelpers.js";
 import bcrypt from "bcryptjs";
+import { signSessionToken } from "../lib/sessionToken.js";
 import { deleteMediaByUrl, resolveImageInput } from "../services/mediaService.js";
 import { deleteUserWithRules } from "../services/accountDeletionService.js";
 import { broadcastToFamily } from "../realtime/eventBus.js";
@@ -296,7 +297,7 @@ export const updateUser = async (req: Request, res: Response) => {
 
 export const updateUserPassword = async (req: Request, res: Response) => {
   const { id } = req.params;
-  const { newPassword } = req.body;
+  const { newPassword, currentPassword } = req.body;
 
   if (!id || !newPassword) {
     return res.status(400).json({ error: "MISSING_FIELDS" });
@@ -315,9 +316,18 @@ export const updateUserPassword = async (req: Request, res: Response) => {
     assertCanManage(requester, target, await ownerIdOf(prisma, target.familyId));
     assertPasswordLength(newPassword);
 
+    // Changing your own password proves you know the current one (a borrowed phone that is
+    // signed in can't lock you out). A parent resetting a kid's doesn't need it.
+    const isSelf = requester.id === target.id;
+    if (isSelf) {
+      const ok = typeof currentPassword === "string" && (await bcrypt.compare(currentPassword, target.password));
+      if (!ok) return res.status(400).json({ error: "WRONG_PASSWORD" });
+    }
+
     const hashed = await bcrypt.hash(newPassword, 10);
 
-    await prisma.user.update({
+    // Every device signed in as them is signed out...
+    const updated = await prisma.user.update({
       where: { id },
       data: {
         password: hashed,
@@ -325,7 +335,8 @@ export const updateUserPassword = async (req: Request, res: Response) => {
       },
     });
 
-    return res.status(204).send();
+    // ...except this one, when it's their own change: it gets a fresh token.
+    return res.json({ token: isSelf ? signSessionToken(updated.id, updated.sessionVersion) : null });
   } catch (err: any) {
     if (err && typeof err === "object" && "status" in err && "error" in err) {
       return res.status(err.status).json({ error: err.error });

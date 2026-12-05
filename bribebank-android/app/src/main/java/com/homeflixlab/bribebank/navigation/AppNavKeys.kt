@@ -79,3 +79,7 @@ data class ParentReviewKey(val assignmentId: String) : AppNavKey
 /** Add a kid or (owner only) a parent: share a code or set the account up here. From the Kids tab. */
 @Serializable
 data object ParentAddMemberKey : AppNavKey
+
+/** One person's account (yourself, a kid, or for the owner another parent). Both shells. */
+@Serializable
+data class MemberKey(val userId: String) : AppNavKey, ClosesOnTabSwitch
