@@ -166,6 +166,16 @@ class SessionRepository @Inject constructor(
 
     suspend fun logout() = scope.async { signOut(reason = null) }.await()
 
+    /** Swaps in a fresh token after changing your own password, so this phone stays signed in. */
+    suspend fun replaceToken(token: String) {
+        mutex.withLock {
+            val current = session ?: return
+            val updated = current.copy(token = token)
+            sessionStore.save(updated)
+            session = updated
+        }
+    }
+
     /**
      * Runs in the application scope: publishing SignedIn swaps the UI to the home flow, which
      * cancels the sign-in screen's coroutine, so nothing here may depend on the caller's scope.

@@ -1705,6 +1705,131 @@ export const completeAssignedBounty = async (req: Request, res: Response) => {
   }
 };
 
+// POST /bounty-assignments/:id/unsubmit
+/**
+ * The kid takes back a task they sent, while no parent has checked it. It goes back to exactly
+ * where it was: to do, or a redo with the parent's reason and the sent-back photo. The photo they
+ * just sent is discarded. The flip only happens if the task is still waiting (`status = COMPLETED`),
+ * and approve/send-back flip the same way, so whichever lands first wins and the other gets 409.
+ */
+export const unsubmitAssignedBounty = async (req: Request, res: Response) => {
+  const { id } = req.params;
+  if (!id) {
+    return res.status(400).json({ error: "MISSING_ASSIGNMENT_ID" });
+  }
+
+  try {
+    const assignment = await prisma.bountyAssignment.findUnique({
+      where: { id },
+      include: { bounty: true, user: true },
+    });
+    if (!assignment) {
+      return res.status(404).json({ error: "NOT_FOUND" });
+    }
+    const user = await assertFamilyMember(req, assignment.familyId);
+    if (user.id !== assignment.userId) {
+      return res.status(403).json({ error: "ONLY_ASSIGNEE_CAN_UNSUBMIT" });
+    }
+    if (assignment.status !== BountyStatus.COMPLETED) {
+      return res.status(409).json({ error: "ALREADY_CHECKED", status: assignment.status });
+    }
+
+    const lastDenial = await prisma.historyEvent.findFirst({
+      where: {
+        familyId: assignment.familyId,
+        userId: assignment.userId,
+        action: "DENIED_TASK",
+        metadata: { contains: assignment.id },
+      },
+      orderBy: { createdAt: "desc" },
+      select: { createdAt: true, metadata: true },
+    });
+    const data = unsubmitData(assignment, lastDenial);
+
+    const result = await prisma.$transaction(async (tx) => {
+      const flipped = await tx.bountyAssignment.updateMany({
+        where: { id, status: BountyStatus.COMPLETED },
+        data,
+      });
+      if (flipped.count === 0) return null;
+      // The "sent it" entry goes too, so the feeds read as if it was never sent.
+      const sent = await tx.historyEvent.findFirst({
+        where: {
+          familyId: assignment.familyId,
+          userId: assignment.userId,
+          action: "TASK_COMPLETED",
+          metadata: { contains: assignment.id },
+        },
+        orderBy: { createdAt: "desc" },
+        select: { id: true },
+      });
+      if (sent) await tx.historyEvent.delete({ where: { id: sent.id } });
+      return tx.bountyAssignment.findUnique({ where: { id } });
+    });
+
+    if (!result) {
+      const now = await prisma.bountyAssignment.findUnique({ where: { id }, select: { status: true } });
+      return res.status(409).json({ error: "ALREADY_CHECKED", status: now?.status ?? null });
+    }
+
+    // The photo just sent is no longer anyone's.
+    if (assignment.photoUrl && assignment.photoUrl !== result.photoUrl) {
+      await deleteMediaByUrl(assignment.photoUrl);
+    }
+
+    broadcastToFamily(assignment.familyId, {
+      type: "CHILD_ACTION",
+      familyId: assignment.familyId,
+      subtype: "TASK_UNSUBMITTED",
+      id,
+      userId: user.id,
+      timestamp: Date.now(),
+    });
+
+    return res.json(result);
+  } catch (err: any) {
+    if (err && typeof err === "object" && "status" in err) {
+      return res.status(err.status).json({ error: err.error });
+    }
+    console.error("unsubmitAssignedBounty error:", err);
+    return res.status(500).json({ error: "INTERNAL_SERVER_ERROR" });
+  }
+};
+
+/** What a taken-back task returns to; [lastDenial] is its latest send-back, if it had one. */
+export function unsubmitData(
+  assignment: { previousPhotoUrl: string | null },
+  lastDenial: { createdAt: Date; metadata: string | null } | null,
+) {
+  if (!lastDenial) {
+    return {
+      status: BountyStatus.IN_PROGRESS,
+      completedAt: null,
+      photoUrl: null,
+      previousPhotoUrl: null,
+    };
+  }
+  let meta: Record<string, unknown> = {};
+  try {
+    meta = JSON.parse(lastDenial.metadata ?? "{}") ?? {};
+  } catch {
+    meta = {};
+  }
+  const reason = typeof meta.denialReason === "string" && meta.denialReason in DenialReason
+    ? (meta.denialReason as DenialReason)
+    : DenialReason.NOT_COMPLETED_ADEQUATELY;
+  return {
+    status: BountyStatus.DENIED,
+    completedAt: null,
+    denialReason: reason,
+    denialNotes: typeof meta.denialNotes === "string" && meta.denialNotes ? meta.denialNotes : null,
+    deniedAt: lastDenial.createdAt,
+    // The redo shows the photo the parent sent back again, as before it was sent.
+    photoUrl: assignment.previousPhotoUrl,
+    previousPhotoUrl: null,
+  };
+}
+
 // POST /bounty-assignments/:id/verify
 export const verifyAssignedBounty = async (req: Request, res: Response) => {
   const { id } = req.params;

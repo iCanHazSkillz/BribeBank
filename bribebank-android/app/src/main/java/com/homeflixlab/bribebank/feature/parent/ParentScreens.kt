@@ -1,17 +1,5 @@
 package com.homeflixlab.bribebank.feature.parent
 
-import android.content.ClipData
-import androidx.compose.material.icons.rounded.ContentCopy
-import androidx.compose.material.icons.rounded.Share
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.ui.platform.ClipEntry
-import androidx.compose.ui.platform.LocalClipboard
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.unit.em
-import androidx.compose.ui.unit.sp
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import kotlinx.coroutines.launch
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -46,6 +34,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
@@ -61,6 +51,7 @@ import com.homeflixlab.bribebank.core.designsystem.component.PillTabs
 import com.homeflixlab.bribebank.core.designsystem.component.RewardCard
 import com.homeflixlab.bribebank.core.designsystem.component.StatusTag
 import com.homeflixlab.bribebank.core.designsystem.component.TaskRow
+import com.homeflixlab.bribebank.core.designsystem.component.TaskCard
 import com.homeflixlab.bribebank.core.designsystem.component.TileIconButton
 import com.homeflixlab.bribebank.core.designsystem.theme.Accent
 import com.homeflixlab.bribebank.core.designsystem.theme.BrandTextStyles
@@ -74,12 +65,41 @@ import com.homeflixlab.bribebank.feature.home.HomeFormat
 import com.homeflixlab.bribebank.feature.home.LocalHome
 import com.homeflixlab.bribebank.feature.home.homeContentPadding
 import com.homeflixlab.bribebank.feature.teen.FeedRow
+import com.homeflixlab.bribebank.navigation.ParentAddMemberKey
+import com.homeflixlab.bribebank.navigation.MemberKey
+import com.homeflixlab.bribebank.feature.account.FamilyPermissions
+import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.foundation.clickable
+import androidx.compose.ui.draw.clip
 import com.homeflixlab.bribebank.navigation.ParentKidKey
+import com.homeflixlab.bribebank.core.designsystem.component.UserAvatar
+import com.homeflixlab.bribebank.core.model.Role
+import androidx.compose.material.icons.rounded.PersonAdd
 import com.homeflixlab.bribebank.navigation.ParentReviewKey
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.FileDownload
+import androidx.compose.material.icons.rounded.FileUpload
+import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.runtime.LaunchedEffect
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import com.homeflixlab.bribebank.feature.library.TemplateFile
+import com.homeflixlab.bribebank.feature.library.TemplateKind
+import com.homeflixlab.bribebank.feature.library.TemplateTransferViewModel
+import com.homeflixlab.bribebank.navigation.RewardEditorKey
+import com.homeflixlab.bribebank.navigation.StoreItemEditorKey
+import com.homeflixlab.bribebank.navigation.TaskEditorKey
+import com.homeflixlab.bribebank.navigation.WheelEditorKey
+import kotlin.math.roundToInt
 import java.time.Instant
 import java.time.ZoneId
 
-private const val COMING_EDIT = "Editing the library arrives in a later update"
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -108,7 +128,7 @@ fun KidsScreen() {
                     onGive = { amount -> parent.give(Gift.Tickets(amount), listOf(kid)) },
                 )
             }
-            item { AddKidCard() }
+            item { ParentsAndAdd() }
             item { Spacer(Modifier.height(72.dp)) }
         }
     }
@@ -165,7 +185,9 @@ fun KidScreen(userId: String) {
     val zone = remember { ZoneId.systemDefault() }
     val now = remember(data) { Instant.now() }
     var tab by rememberSaveable { mutableIntStateOf(0) }
-    val tasks = data.allAssignments.filter { it.userId == userId && it.status != BountyStatus.VERIFIED }
+    var managing by rememberSaveable { mutableStateOf<String?>(null) }
+    val parentUi by parent.ui.collectAsStateWithLifecycle()
+    val tasks = data.allAssignments.filter { it.userId == userId && it.status != BountyStatus.VERIFIED && it.id !in parentUi.hidden }
     val rewards = data.allRewards.filter { it.userId == userId && it.status != PrizeStatus.REDEEMED }
     val history = data.history.filter { it.userId == userId }.take(40)
 
@@ -179,6 +201,8 @@ fun KidScreen(userId: String) {
             ) {
                 Row {
                     TileIconButton(Icons.AutoMirrored.Rounded.ArrowBack, "Back", onClick = home.actions.back)
+                    Spacer(Modifier.weight(1f))
+                    TileIconButton(Icons.Rounded.Edit, "Edit ${kid.displayName}'s account", onClick = { home.actions.navigate(MemberKey(kid.id)) })
                 }
                 Row(Modifier.padding(top = 8.dp, start = 4.dp, end = 4.dp), verticalAlignment = Alignment.Bottom) {
                     Column(Modifier.weight(1f)) {
@@ -203,7 +227,7 @@ fun KidScreen(userId: String) {
         }
         when (tab) {
             0 -> items(tasks, key = { it.id }) { task ->
-                val (line, redo) = HomeFormat.taskLine(task, now, zone)
+                val (line, _) = HomeFormat.taskLine(task, now, zone)
                 val (tag, tagAccent) = when (task.status) {
                     BountyStatus.COMPLETED -> "Check it" to colors.attention
                     BountyStatus.IN_PROGRESS -> "On it" to colors.hero
@@ -211,19 +235,21 @@ fun KidScreen(userId: String) {
                     BountyStatus.OFFERED -> "Offered" to Accent(colors.surfaceHigh, colors.ink)
                     else -> "To do" to Accent(colors.surfaceHigh, colors.ink)
                 }
-                TaskRow(
-                    title = task.bounty?.title ?: "Task",
-                    subtitle = if (task.series?.paused == true) "paused" else line,
-                    subtitleAccent = redo,
+                val bounty = task.bounty
+                TaskCard(
+                    title = bounty?.title ?: "Task",
+                    emoji = bounty?.emoji.orEmpty(),
+                    label = if (task.series?.paused == true) "paused" else line,
+                    accent = MemberColors.accentForReward(bounty?.themeColor, bounty?.title ?: task.id),
                     points = HomeFormat.points(task),
-                    outline = if (task.status == BountyStatus.COMPLETED) colors.attention else null,
+                    chips = bounty?.let(TaskCopy::chips).orEmpty(),
                     onClick = if (task.status == BountyStatus.COMPLETED) {
                         { home.actions.navigate(ParentReviewKey(task.id)) }
                     } else {
-                        null
+                        { managing = task.id }
                     },
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
-                    trailing = { StatusTag(if (task.series?.paused == true) "Paused" else tag, tagAccent) },
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
+                    actions = { StatusTag(if (task.series?.paused == true) "Paused" else tag, tagAccent) },
                 )
             }
             1 -> items(rewards, key = { it.id }) { reward ->
@@ -258,6 +284,9 @@ fun KidScreen(userId: String) {
             }
         }
     }
+    tasks.firstOrNull { it.id == managing }?.let { task ->
+        KidTaskSheet(task, kid, parent, onDismiss = { managing = null })
+    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -268,83 +297,141 @@ fun LibraryScreen() {
     val data = home.data
     val colors = BribeBankTheme.colors
     var tab by rememberSaveable { mutableIntStateOf(0) }
+    var query by rememberSaveable { mutableStateOf("") }
+    val transfer: TemplateTransferViewModel = hiltViewModel()
+    val transferring by transfer.busy.collectAsStateWithLifecycle()
+    LaunchedEffect(transfer) { transfer.messages.collect(home.actions.message) }
+    var exporting by rememberSaveable { mutableStateOf<TemplateKind?>(null) }
+    val saveFile = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
+        val kind = exporting
+        exporting = null
+        if (uri != null && kind != null) transfer.export(kind, uri)
+    }
+    val openFile = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> if (uri != null) transfer.import(uri) }
+    val matches: (String) -> Boolean = { title -> query.isBlank() || title.contains(query.trim(), ignoreCase = true) }
+
     Box(Modifier.fillMaxSize()) {
         PullToRefreshBox(isRefreshing = home.ui.refreshing, onRefresh = home.actions.refresh, modifier = Modifier.fillMaxSize()) {
             LazyColumn(Modifier.fillMaxSize(), contentPadding = homeContentPadding()) {
-                item { BrandTopBar(title = "library") { ProfileButton() } }
                 item {
-                    PillTabs(listOf("Tasks", "Rewards", "Store", "Wheel"), tab, { tab = it }, modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp))
-                }
-                val rows: List<LibraryRow> = when (tab) {
-                    0 -> data.taskTemplates.map { t ->
-                        val bits = buildList {
-                            t.recurrence?.let { add(HomeFormat.cadence(it.cadence)) }
-                            t.deadlineHours?.let { add("due $it h after assigning") }
-                            if (t.requiresPhoto) add("photo needed")
-                            if (t.isFcfs) add("first kid to grab it")
-                            if (t.ticketReward == null) add("reward: ${t.rewardValue}")
-                        }
-                        LibraryRow(t.id, t.title, bits.joinToString(" · "), t.ticketReward?.let { "+$it" } ?: "★", MemberColors.accentForTemplate(t.themeColor, colors))
-                    }
-                    1 -> data.rewardTemplates.map { r -> LibraryRow(r.id, r.title, r.description.ifBlank { r.type.name.lowercase() }, "★", MemberColors.accentForTemplate(r.themeColor, colors)) }
-                    2 -> data.storeItems.map { s -> LibraryRow(s.id, s.title, s.description ?: "store item", s.cost.toString(), colors.recap) }
-                    else -> data.wheel?.segments.orEmpty().map { w -> LibraryRow(w.id, w.label, "${(w.probability * 100).toInt()}% chance", "", colors.win) }
-                }
-                if (rows.isEmpty()) {
-                    item { Text("Nothing here yet.", style = MaterialTheme.typography.bodyMedium, color = colors.muted, modifier = Modifier.padding(20.dp)) }
-                }
-                if (tab == 1) {
-                    items(data.rewardTemplates, key = { it.id }) { r ->
-                        val accent = MemberColors.accentForReward(r.themeColor, r.title)
-                        RewardCard(
-                            title = r.title,
-                            emoji = r.emoji,
-                            label = MemberColors.rewardLabel(r.type),
-                            accent = accent,
-                            seed = r.id,
-                            description = r.description,
-                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
-                            actions = {
-                                BrandButton(
-                                    "Assign",
-                                    onClick = { parent.openGive(GiveRequest(GiftKind.REWARD, templateId = r.id)) },
-                                    accent = Accent(accent.content, accent.container),
-                                )
-                            },
+                    BrandTopBar(title = "library") {
+                        LibraryMenu(
+                            busy = transferring,
+                            onExport = { kind -> exporting = kind; saveFile.launch(TemplateFile.fileName(kind)) },
+                            onImport = { openFile.launch(arrayOf("application/json", "text/plain", "application/octet-stream")) },
                         )
+                        ProfileButton()
                     }
                 }
-                items(if (tab == 1) emptyList() else rows, key = { it.id }) { row ->
-                    TaskRow(
-                        title = row.title,
-                        subtitle = row.subtitle,
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
-                        leading = {
-                            val tile = row.accent ?: Accent(colors.surfaceHigh, colors.ink)
-                            Box(Modifier.size(48.dp).background(tile.container, RoundedCornerShape(16.dp)), contentAlignment = Alignment.Center) {
-                                Text(row.value, style = BrandTextStyles.points.copy(fontSize = MaterialTheme.typography.titleMedium.fontSize), color = tile.content)
-                            }
-                        },
-                        trailing = if (tab <= 1) {
-                            {
-                                BrandButton(
-                                    "Assign",
-                                    onClick = { parent.openGive(GiveRequest(if (tab == 0) GiftKind.TASK else GiftKind.REWARD, templateId = row.id)) },
-                                    style = BrandButtonStyle.Secondary,
-                                )
-                            }
+                item {
+                    OutlinedTextField(
+                        value = query,
+                        onValueChange = { query = it },
+                        placeholder = { Text("Search the library") },
+                        leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
+                        trailingIcon = if (query.isNotEmpty()) {
+                            { IconButton(onClick = { query = "" }) { Icon(Icons.Rounded.Close, contentDescription = "Clear the search") } }
                         } else {
                             null
                         },
+                        singleLine = true,
+                        shape = CircleShape,
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
                     )
+                }
+                item {
+                    PillTabs(listOf("Tasks", "Rewards", "Store", "Wheel"), tab, { tab = it }, modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp))
+                }
+                when (tab) {
+                    0 -> {
+                        val tasks = data.taskTemplates.filter { matches(it.title) }
+                        if (tasks.isEmpty()) item { LibraryEmpty(if (query.isBlank()) "No tasks yet. Make one with New task." else "No tasks match.") }
+                        items(tasks, key = { it.id }) { t ->
+                            val accent = MemberColors.accentForReward(t.themeColor, t.title)
+                            TaskTemplateCard(
+                                t,
+                                onClick = { home.actions.navigate(TaskEditorKey(t.id)) },
+                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
+                                actions = {
+                                    BrandButton(
+                                        "Assign",
+                                        onClick = { parent.openGive(GiveRequest(GiftKind.TASK, templateIds = listOf(t.id), fromLibrary = true)) },
+                                        accent = Accent(accent.content, accent.container),
+                                    )
+                                },
+                            )
+                        }
+                    }
+                    1 -> {
+                        val rewards = data.rewardTemplates.filter { matches(it.title) }
+                        if (rewards.isEmpty()) item { LibraryEmpty(if (query.isBlank()) "No rewards yet. Make one with New reward." else "No rewards match.") }
+                        items(rewards, key = { it.id }) { r ->
+                            val accent = MemberColors.accentForReward(r.themeColor, r.title)
+                            RewardTemplateCard(
+                                r,
+                                onClick = { home.actions.navigate(RewardEditorKey(r.id)) },
+                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
+                                actions = {
+                                    BrandButton(
+                                        "Assign",
+                                        onClick = { parent.openGive(GiveRequest(GiftKind.REWARD, templateIds = listOf(r.id), fromLibrary = true)) },
+                                        accent = Accent(accent.content, accent.container),
+                                    )
+                                },
+                            )
+                        }
+                    }
+                    2 -> {
+                        val shop = data.storeItems.filter { matches(it.title) }
+                        if (shop.isEmpty()) item { LibraryEmpty(if (query.isBlank()) "The shop is empty. Add something with New item." else "Nothing in the shop matches.") }
+                        items(shop, key = { it.id }) { item ->
+                            LibraryTile(
+                                title = item.title,
+                                subtitle = item.description?.takeIf { it.isNotBlank() } ?: "in the shop",
+                                value = item.cost.toString(),
+                                tile = colors.recap,
+                                onClick = { home.actions.navigate(StoreItemEditorKey(item.id)) },
+                            )
+                        }
+                    }
+                    else -> {
+                        val wheel = data.wheel
+                        item {
+                            Text(
+                                wheel?.let { "A spin costs ${it.config.spinCost} tickets. Tap a slice to change the wheel." } ?: "Loading the wheel…",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = colors.muted,
+                                modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
+                            )
+                        }
+                        val total = wheel?.segments?.sumOf { it.probability }?.takeIf { it > 0 } ?: 1.0
+                        items(wheel?.segments.orEmpty().filter { matches(it.label) }, key = { it.id }) { w ->
+                            LibraryTile(
+                                title = w.label,
+                                subtitle = "${(w.probability / total * 100).roundToInt()}% chance",
+                                value = "",
+                                tile = colors.win,
+                                onClick = { home.actions.navigate(WheelEditorKey) },
+                            )
+                        }
+                    }
                 }
                 item { Spacer(Modifier.height(72.dp)) }
             }
         }
         BrandFab(
             text = when (tab) { 0 -> "New task"; 1 -> "New reward"; 2 -> "New item"; else -> "Edit wheel" },
-            icon = Icons.Rounded.Add,
-            onClick = { home.actions.message(COMING_EDIT) },
+            icon = if (tab == 3) Icons.Rounded.Edit else Icons.Rounded.Add,
+            onClick = {
+                home.actions.navigate(
+                    when (tab) {
+                        0 -> TaskEditorKey()
+                        1 -> RewardEditorKey()
+                        2 -> StoreItemEditorKey()
+                        else -> WheelEditorKey
+                    },
+                )
+            },
             modifier = Modifier
                 .align(Alignment.BottomEnd)
                 .padding(homeContentPadding())
@@ -353,74 +440,106 @@ fun LibraryScreen() {
     }
 }
 
-private data class LibraryRow(val id: String, val title: String, val subtitle: String, val value: String, val accent: Accent?)
-
-/**
- * The family's join code, big enough to read out, with Copy (just the code) and Share. Codes
- * last 24 hours; a missing or expired one is replaced as soon as this card shows.
- */
 @Composable
-private fun AddKidCard() {
-    val home = LocalHome.current
-    val parent = LocalParent.current ?: return
-    val ui by parent.ui.collectAsStateWithLifecycle()
-    val colors = BribeBankTheme.colors
-    val clipboard = LocalClipboard.current
-    val scope = rememberCoroutineScope()
-    val family = home.ui.currentUser?.family
-    val now = remember(family) { Instant.now() }
-    val code = family?.joinCode?.takeIf { family.joinCodeExpiry?.isAfter(now) ?: true }
-    LaunchedEffect(code == null, home.ui.offline) {
-        if (code == null && !home.ui.offline) parent.renewJoinCode(quiet = true)
+private fun LibraryEmpty(text: String) {
+    Text(text, style = MaterialTheme.typography.bodyMedium, color = BribeBankTheme.colors.muted, modifier = Modifier.padding(20.dp))
+}
+
+@Composable
+private fun LibraryTile(title: String, subtitle: String, value: String, tile: Accent, onClick: () -> Unit) {
+    TaskRow(
+        title = title,
+        subtitle = subtitle,
+        modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+        onClick = onClick,
+        leading = {
+            Box(Modifier.size(48.dp).background(tile.container, RoundedCornerShape(16.dp)), contentAlignment = Alignment.Center) {
+                Text(value, style = BrandTextStyles.points.copy(fontSize = MaterialTheme.typography.titleMedium.fontSize), color = tile.content)
+            }
+        },
+    )
+}
+
+/** Save the tasks or rewards to a file, or add some from one. */
+@Composable
+private fun LibraryMenu(busy: Boolean, onExport: (TemplateKind) -> Unit, onImport: () -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    Box {
+        TileIconButton(Icons.Rounded.MoreVert, if (busy) "Library files, working" else "Library files", onClick = { open = true })
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            DropdownMenuItem(
+                text = { Text("Save tasks to a file") },
+                leadingIcon = { Icon(Icons.Rounded.FileDownload, contentDescription = null) },
+                enabled = !busy,
+                onClick = { open = false; onExport(TemplateKind.TASKS) },
+            )
+            DropdownMenuItem(
+                text = { Text("Save rewards to a file") },
+                leadingIcon = { Icon(Icons.Rounded.FileDownload, contentDescription = null) },
+                enabled = !busy,
+                onClick = { open = false; onExport(TemplateKind.REWARDS) },
+            )
+            DropdownMenuItem(
+                text = { Text("Add from a file") },
+                leadingIcon = { Icon(Icons.Rounded.FileUpload, contentDescription = null) },
+                enabled = !busy,
+                onClick = { open = false; onImport() },
+            )
+        }
     }
-    Column(
-        Modifier
-            .padding(16.dp)
-            .fillMaxWidth()
-            .border(2.dp, colors.line, MaterialTheme.shapes.large)
-            .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        Text("Add a kid", style = MaterialTheme.typography.titleMedium, color = colors.ink)
-        Text(
-            "On their phone, they pick \"Join a family\" and enter this code.",
-            style = MaterialTheme.typography.bodySmall,
-            color = colors.muted,
-        )
-        Text(
-            code?.chunked(3)?.joinToString(" ") ?: "······",
-            style = BrandTextStyles.points.copy(fontSize = 34.sp, lineHeight = 38.sp, letterSpacing = 0.12.em),
-            color = if (code != null) colors.ink else colors.muted,
-            modifier = Modifier.semantics { contentDescription = code?.let { "Join code ${it.toList().joinToString(" ")}" } ?: "Getting a join code" },
-        )
-        Text(
-            when {
-                code == null && ui.renewingCode -> "Getting a fresh code…"
-                code == null -> "No code right now"
-                else -> family.joinCodeExpiry?.let { "Works until ${JoinCodeFormat.until(it, now)}" } ?: "Works for 24 hours"
-            },
-            style = MaterialTheme.typography.bodySmall,
-            color = colors.muted,
-        )
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (code != null) {
-                BrandButton(
-                    "Copy",
-                    icon = Icons.Rounded.ContentCopy,
-                    style = BrandButtonStyle.Secondary,
-                    onClick = { scope.launch { clipboard.setClipEntry(ClipEntry(ClipData.newPlainText("Join code", code))) } },
-                )
-                BrandButton(
-                    "Share",
-                    icon = Icons.Rounded.Share,
-                    onClick = { home.actions.share("Join our family on BribeBank! Our join code is $code (it works for 24 hours).") },
-                )
-            } else {
-                BrandButton("New code", loading = ui.renewingCode, onClick = { parent.renewJoinCode() })
+}
+
+
+/** The parents, owner first, then "Add someone" with how full the family is. */
+@Composable
+private fun ParentsAndAdd() {
+    val home = LocalHome.current
+    val data = home.data
+    val colors = BribeBankTheme.colors
+    val family = home.ui.currentUser?.family
+    val room = FamilyRoom.of(data.members, family, data.me)
+    val parents = data.members.filter { it.isParent }.sortedWith(compareBy({ !family.isOwnerOf(it) }, { it.createdAt }))
+    Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text("PARENTS", style = BrandTextStyles.overline, color = colors.muted, modifier = Modifier.padding(start = 4.dp, top = 8.dp))
+        parents.forEach { p ->
+            val manage = FamilyPermissions.canManage(data.me, p, family)
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .clip(MaterialTheme.shapes.medium)
+                    .background(colors.surface)
+                    .then(if (manage) Modifier.clickable(onClickLabel = "Edit ${p.displayName}'s account") { home.actions.navigate(MemberKey(p.id)) } else Modifier)
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                UserAvatar(p.displayName, p.avatarUrl, MemberColors.accentFor(p, data.members, colors), size = 36.dp)
+                Column(Modifier.weight(1f)) {
+                    Text(p.displayName + if (p.id == data.me?.id) " (you)" else "", style = MaterialTheme.typography.titleSmall, color = colors.ink)
+                    Text("@${p.username}", style = MaterialTheme.typography.bodySmall, color = colors.muted)
+                }
+                if (family.isOwnerOf(p)) StatusTag("Owner", Accent(colors.surfaceHigh, colors.ink))
+            }
+        }
+        Surface(
+            onClick = { home.actions.navigate(ParentAddMemberKey) },
+            shape = MaterialTheme.shapes.large,
+            color = colors.surface,
+            contentColor = colors.ink,
+            modifier = Modifier.fillMaxWidth().padding(top = 10.dp).border(2.dp, colors.line, MaterialTheme.shapes.large),
+        ) {
+            Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Icon(Icons.Rounded.PersonAdd, contentDescription = null)
+                Column(Modifier.weight(1f)) {
+                    Text(if (room.owner) "Add a kid or parent" else "Add a kid", style = MaterialTheme.typography.titleMedium)
+                    Text(room.nearNote ?: "Share a code, or set up their account here", style = MaterialTheme.typography.bodySmall, color = colors.muted)
+                }
             }
         }
     }
 }
+
+private fun com.homeflixlab.bribebank.core.model.Family?.isOwnerOf(user: User) = this?.isOwner(user.id) == true
 
 internal object JoinCodeFormat {
     private val time = java.time.format.DateTimeFormatter.ofPattern("h:mm a")

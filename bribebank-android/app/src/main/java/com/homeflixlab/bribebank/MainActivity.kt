@@ -1,5 +1,6 @@
 package com.homeflixlab.bribebank
 
+import android.content.Intent
 import android.graphics.Color
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -15,18 +16,24 @@ import com.homeflixlab.bribebank.core.designsystem.theme.BribeBankTheme
 import com.homeflixlab.bribebank.ui.BribeBankApp
 import com.homeflixlab.bribebank.ui.MainUiState
 import com.homeflixlab.bribebank.ui.MainViewModel
+import com.homeflixlab.bribebank.core.data.invite.InviteRepository
 import dagger.hilt.android.AndroidEntryPoint
+import javax.inject.Inject
 
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {
 
     private val viewModel: MainViewModel by viewModels()
 
+    @Inject lateinit var invites: InviteRepository
+
     override fun onCreate(savedInstanceState: Bundle?) {
         val splash = installSplashScreen()
         super.onCreate(savedInstanceState)
         // Keep the splash up until settings and the saved session are loaded (no network wait).
         splash.setKeepOnScreenCondition { viewModel.uiState.value is MainUiState.Loading }
+        // A join link (only on a fresh start: a recreated activity already handled it).
+        if (savedInstanceState == null) invites.offer(intent?.data?.toString())
 
         setContent {
             val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -42,8 +49,13 @@ class MainActivity : ComponentActivity() {
                 onDispose {}
             }
             BribeBankTheme(theme = theme) {
-                BribeBankApp(flow = ready.flow)
+                BribeBankApp(flow = ready.flow, invites = invites)
             }
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        invites.offer(intent.data?.toString())
     }
 }

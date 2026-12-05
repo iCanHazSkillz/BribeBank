@@ -2,6 +2,7 @@ import { Request, Response } from 'express';
 import { PrismaClient } from '@prisma/client';
 import { TemplateExportSchema, TemplateItem, RewardsExport, BountiesExport } from '../lib/templateValidator.js';
 import { getRequestUser } from '../lib/authHelpers.js';
+import { broadcastToFamily } from '../realtime/eventBus.js';
 
 const prisma = new PrismaClient();
 
@@ -41,7 +42,7 @@ const rewardToTemplateItem = (reward: any): TemplateItem => ({
   description: reward.description || '',
   cost: 0, // Rewards don't have a cost field in schema, default to 0
   icon: reward.emoji || '🎁', // Export the actual emoji stored in database
-  color: reward.themeColor || 'bg-blue-500', // Export original theme color
+  color: reward.themeColor ?? undefined, // No color stays no color, so a re-import matches
 });
 
 /**
@@ -62,10 +63,12 @@ const bountyToTemplateItem = (bounty: any): TemplateItem => {
     description: '', // Bounties don't have description in schema
     cost, // Numeric cost, defaults to 0 if rewardValue is non-numeric
     icon: bounty.emoji || '✓', // Export the actual emoji stored in database
-    color: bounty.themeColor || 'bg-blue-500', // Export original theme color
+    color: bounty.themeColor ?? undefined, // No color stays no color, so a re-import matches
     rewardType: bounty.rewardType || undefined, // Export CUSTOM or TICKETS
     rewardValue: bounty.rewardValue || undefined, // Export custom text or ticket count
     isFCFS: bounty.isFCFS || false, // Export fast grab status
+    requiresPhoto: bounty.requiresPhoto || false,
+    deadlineHours: bounty.deadlineHours ?? undefined,
     recurrenceEnabled: bounty.recurrenceEnabled || false,
     recurrenceCadence: bounty.recurrenceCadence || undefined,
     recurrencePattern: bounty.recurrencePattern || undefined,
@@ -164,6 +167,11 @@ export const importTemplate = async (req: Request, res: Response) => {
 
     const familyId = user.familyId;
 
+    // Only parents change the library.
+    if (user.role !== 'PARENT') {
+      return res.status(403).json({ error: 'PARENT_ONLY' });
+    }
+
     // Validate the imported data structure
     let validated;
     try {
@@ -190,6 +198,8 @@ export const importTemplate = async (req: Request, res: Response) => {
 
     const { type, items } = validated;
     const importedItems: any[] = [];
+    // New templates only (importedItems also counts ones that were already in the library).
+    let createdCount = 0;
     const errors: string[] = [];
 
     if (type === 'rewards') {
@@ -200,7 +210,7 @@ export const importTemplate = async (req: Request, res: Response) => {
           const sanitizedItem = {
             title: sanitizeText(item.name),
             description: sanitizeText(item.description || ''),
-            themeColor: item.color || 'bg-blue-500',
+            themeColor: item.color || null,
             emoji: item.icon || '🎁', // Use imported icon/emoji, default to gift
           };
 
@@ -238,6 +248,7 @@ export const importTemplate = async (req: Request, res: Response) => {
               },
             });
             importedItems.push(created);
+            createdCount++;
           }
         } catch (itemError: any) {
           errors.push(`Item "${item.name}": ${itemError.message}`);
@@ -250,7 +261,7 @@ export const importTemplate = async (req: Request, res: Response) => {
           // Sanitize text fields
           const sanitizedItem = {
             title: sanitizeText(item.name),
-            themeColor: item.color || 'bg-blue-500',
+            themeColor: item.color || null,
             emoji: item.icon || '✓', // Use imported icon/emoji, default to checkmark
             rewardValue: item.rewardValue || item.cost.toString(), // Use rewardValue if available, fallback to cost
             isFCFS: item.isFCFS ?? false, // Use imported isFCFS status, default to false
@@ -267,6 +278,8 @@ export const importTemplate = async (req: Request, res: Response) => {
             recurrenceMonthOfYear:
               item.recurrenceMonthOfYear !== undefined ? item.recurrenceMonthOfYear : null,
             streakEnabled: item.streakEnabled ?? false,
+            requiresPhoto: item.requiresPhoto ?? false,
+            deadlineHours: item.deadlineHours ?? null,
             streakMilestones: Array.isArray(item.streakMilestones)
               ? item.streakMilestones
               : [],
@@ -304,6 +317,9 @@ export const importTemplate = async (req: Request, res: Response) => {
                 rewardValue: sanitizedItem.rewardValue,
                 isFCFS: sanitizedItem.isFCFS,
                 rewardType: sanitizedItem.rewardType,
+                requiresPhoto: sanitizedItem.requiresPhoto,
+                // A recurring task can't have a deadline (the same rule as creating one).
+                deadlineHours: sanitizedItem.recurrenceEnabled ? null : sanitizedItem.deadlineHours,
                 recurrenceEnabled: sanitizedItem.recurrenceEnabled,
                 recurrenceCadence: sanitizedItem.recurrenceEnabled
                   ? sanitizedItem.recurrenceCadence
@@ -343,6 +359,7 @@ export const importTemplate = async (req: Request, res: Response) => {
               });
             }
             importedItems.push(created);
+            createdCount++;
           }
         } catch (itemError: any) {
           errors.push(`Item "${item.name}": ${itemError.message}`);
@@ -350,9 +367,20 @@ export const importTemplate = async (req: Request, res: Response) => {
       }
     }
 
+    if (createdCount > 0) {
+      broadcastToFamily(familyId, {
+        type: 'TEMPLATE_UPDATE',
+        familyId,
+        target: type === 'rewards' ? 'REWARD_TEMPLATE' : 'BOUNTY_TEMPLATE',
+        action: 'CREATED',
+        timestamp: Date.now(),
+      });
+    }
+
     return res.json({
       success: true,
       imported: importedItems.length,
+      created: createdCount,
       errors: errors.length > 0 ? errors : undefined,
       message: `Successfully imported ${importedItems.length} items${
         errors.length > 0 ? ` with ${errors.length} errors` : ''

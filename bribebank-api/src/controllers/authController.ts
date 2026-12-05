@@ -13,6 +13,15 @@ import {
   deleteFamilyCascade,
 } from "../services/accountDeletionService.js";
 import { isValidIanaTimezone } from "../lib/timezone.js";
+import {
+  JOIN_CODE_TTL_MS,
+  assertOwner,
+  assertPasswordLength,
+  assertRoomFor,
+  generateJoinCode,
+  isOwner,
+} from "../lib/familyRules.js";
+import { broadcastToFamily } from "../realtime/eventBus.js";
 
 const AVATAR_COLORS = [
   "bg-indigo-500",
@@ -26,11 +35,6 @@ const AVATAR_COLORS = [
 function pickAvatarColor(): string {
   const idx = Math.floor(Math.random() * AVATAR_COLORS.length);
   return AVATAR_COLORS[idx];
-}
-
-// Generate join code
-function generateJoinCode(): string {
-    return Math.random().toString(36).substring(2, 8).toUpperCase();
 }
 
 function signToken(userId: string, sessionVersion: number) {
@@ -169,6 +173,7 @@ export const registerParent = async (req: Request, res: Response) => {
       return res.status(400).json({ error: "MISSING_FIELDS" });
     }
 
+    assertPasswordLength(password);
     const normalizedUsername = username.trim().toLowerCase();
 
     console.log("Hashing password...");
@@ -183,7 +188,7 @@ export const registerParent = async (req: Request, res: Response) => {
         data: {
           name: familyName,
           joinCode,
-          joinCodeExpiry: new Date(Date.now() + 86400000),
+          joinCodeExpiry: new Date(Date.now() + JOIN_CODE_TTL_MS),
           timezone:
             typeof timezone === "string" && isValidIanaTimezone(timezone)
               ? timezone
@@ -202,6 +207,7 @@ export const registerParent = async (req: Request, res: Response) => {
           avatarColor: pickAvatarColor(),
         },
       });
+      await tx.family.update({ where: { id: family.id }, data: { ownerId: user.id } });
 
       // Seed starter content for first-run family experience.
       await tx.reward.createMany({
@@ -251,6 +257,9 @@ export const registerParent = async (req: Request, res: Response) => {
       joinCode,
     });
   } catch (err: unknown) {
+    if (isHttpError(err)) {
+      return res.status(err.status).json({ error: err.error });
+    }
     if (err instanceof Prisma.PrismaClientKnownRequestError) {
       // Unique constraint violation on username
       if (err.code === "P2002") {
@@ -320,13 +329,18 @@ export const joinFamily = async (req: Request, res: Response) => {
       return res.status(400).json({ error: "MISSING_FIELDS" });
     }
 
+    assertPasswordLength(password);
     const normalizedJoinCode = joinCode.trim().toUpperCase();
     const normalizedUsername = username.trim().toLowerCase();
+    const now = new Date();
 
+    // One field, two codes: the kid code, or the parent code only the owner hands out.
     const family = await prisma.family.findFirst({
       where: {
-        joinCode: normalizedJoinCode,
-        joinCodeExpiry: { gt: new Date() },
+        OR: [
+          { joinCode: normalizedJoinCode, joinCodeExpiry: { gt: now } },
+          { parentJoinCode: normalizedJoinCode, parentJoinCodeExpiry: { gt: now } },
+        ],
       },
     });
 
@@ -335,26 +349,41 @@ export const joinFamily = async (req: Request, res: Response) => {
         .status(400)
         .json({ error: "Invalid or expired join code" });
     }
+    const role = family.parentJoinCode === normalizedJoinCode ? Role.PARENT : Role.CHILD;
 
     const hashed = await bcrypt.hash(password, 10);
 
-    const user = await prisma.user.create({
-      data: {
-        familyId: family.id,
-        username: normalizedUsername, // <-- canonical lowercase
-        password: hashed,
-        displayName,
-        role: "CHILD",
-        avatarColor: pickAvatarColor(),
-      },
+    const user = await prisma.$transaction(async (tx) => {
+      await assertRoomFor(tx, family.id, role);
+      return tx.user.create({
+        data: {
+          familyId: family.id,
+          username: normalizedUsername, // <-- canonical lowercase
+          password: hashed,
+          displayName,
+          role,
+          avatarColor: pickAvatarColor(),
+        },
+      });
+    });
+
+    broadcastToFamily(family.id, {
+      type: "WALLET_UPDATE",
+      familyId: family.id,
+      reason: "FAMILY_MEMBERS_UPDATED",
+      timestamp: Date.now(),
     });
 
     return res.json({
-      message: "Child account created",
+      message: role === Role.PARENT ? "Parent account created" : "Child account created",
       token: signToken(user.id, user.sessionVersion),
       familyName: family.name,
+      role,
     });
   } catch (err: unknown) {
+    if (isHttpError(err)) {
+      return res.status(err.status).json({ error: err.error });
+    }
     if (err instanceof Prisma.PrismaClientKnownRequestError) {
       if (err.code === "P2002") {
         // unique constraint violation (likely username)
@@ -376,26 +405,41 @@ export const regenerateCode = async (req: Request, res: Response) => {
 
         const user = await prisma.user.findUnique({
             where: { id: req.userId },
+            include: { family: { select: { ownerId: true } } },
         });
 
         if (!user || user.role !== "PARENT") {
             return res.status(403).json({ error: "Unauthorized" });
         }
 
-        const newCode = generateJoinCode();
+        // `role: "PARENT"` renews the code that adds a parent; only the owner has that one.
+        const forParent = req.body?.role === "PARENT";
+        if (forParent && !isOwner(user, user.family.ownerId)) {
+            return res.status(403).json({ error: "OWNER_ONLY" });
+        }
 
-        const family = await prisma.family.update({
-            where: { id: user.familyId },
-            data: {
-                joinCode: newCode,
-                joinCodeExpiry: new Date(Date.now() + 1000 * 60 * 60 * 24),
-            },
-        });
-
-        return res.json({
-            joinCode: family.joinCode,
-            expires: family.joinCodeExpiry,
-        });
+        const expires = new Date(Date.now() + JOIN_CODE_TTL_MS);
+        // Codes are unique across both columns; a clash is astronomically rare, but retry anyway.
+        for (let attempt = 0; attempt < 5; attempt++) {
+            const newCode = generateJoinCode();
+            const taken = await prisma.family.findFirst({
+                where: { OR: [{ joinCode: newCode }, { parentJoinCode: newCode }] },
+                select: { id: true },
+            });
+            if (taken) continue;
+            const family = await prisma.family.update({
+                where: { id: user.familyId },
+                data: forParent
+                    ? { parentJoinCode: newCode, parentJoinCodeExpiry: expires }
+                    : { joinCode: newCode, joinCodeExpiry: expires },
+            });
+            return res.json(
+                forParent
+                    ? { joinCode: family.parentJoinCode, expires: family.parentJoinCodeExpiry, role: "PARENT" }
+                    : { joinCode: family.joinCode, expires: family.joinCodeExpiry, role: "CHILD" }
+            );
+        }
+        return res.status(500).json({ error: "Failed to regenerate code" });
     } catch {
         return res.status(400).json({ error: "Failed to regenerate code" });
     }
@@ -413,12 +457,26 @@ export const getMe = async (req: Request, res: Response) => {
             select: {
                 ...PUBLIC_USER_SELECT,
                 family: {
-                    select: { id: true, name: true, joinCode: true, joinCodeExpiry: true },
+                    select: {
+                        id: true, name: true, joinCode: true, joinCodeExpiry: true, ownerId: true,
+                        parentJoinCode: true, parentJoinCodeExpiry: true,
+                    },
                 },
             },
         });
+        if (!user) return res.status(404).json({ error: "NOT_FOUND" });
 
-        return res.json(user);
+        // Join codes are for parents; the parent code only for the owner (it makes parents).
+        const { parentJoinCode, parentJoinCodeExpiry, joinCode, joinCodeExpiry, ...family } = user.family;
+        const owner = isOwner(user, family.ownerId);
+        return res.json({
+            ...user,
+            family: {
+                ...family,
+                ...(user.role === Role.PARENT ? { joinCode, joinCodeExpiry } : {}),
+                ...(owner ? { parentJoinCode, parentJoinCodeExpiry } : {}),
+            },
+        });
     } catch {
         return res.status(400).json({ error: "Failed" });
     }
@@ -470,6 +528,7 @@ export const regenerateRecoveryKey = async (req: Request, res: Response) => {
       return res.status(401).json({ error: "UNAUTHENTICATED" });
     }
     assertParent(requester);
+    assertOwner(requester, (await prisma.family.findUnique({ where: { id: requester.familyId }, select: { ownerId: true } }))?.ownerId);
 
     const { recoveryKey, updatedAt } = await rotateFamilyRecoveryKey(
       requester.familyId
@@ -498,6 +557,7 @@ export const deleteCurrentFamily = async (req: Request, res: Response) => {
       return res.status(401).json({ error: "UNAUTHENTICATED" });
     }
     assertParent(requester);
+    assertOwner(requester, (await prisma.family.findUnique({ where: { id: requester.familyId }, select: { ownerId: true } }))?.ownerId);
 
     await deleteFamilyCascade(requester.familyId, {
       source: "APP_USER",
@@ -597,3 +657,60 @@ export const resetForgottenPassword = async (req: Request, res: Response) => {
     return res.status(500).json({ error: "INTERNAL_SERVER_ERROR" });
   }
 };
+
+// -----------------------------------------------------
+// HAND THE FAMILY TO ANOTHER PARENT (OWNER ONLY)
+// -----------------------------------------------------
+export const transferOwnership = async (req: Request, res: Response) => {
+  try {
+    const requester = await getRequestUser(req);
+    if (!requester) {
+      return res.status(401).json({ error: "UNAUTHENTICATED" });
+    }
+    const { userId } = req.body as { userId?: string };
+    if (!userId) {
+      return res.status(400).json({ error: "MISSING_FIELDS" });
+    }
+
+    const family = await prisma.family.findUnique({
+      where: { id: requester.familyId },
+      select: { ownerId: true },
+    });
+    assertOwner(requester, family?.ownerId);
+
+    const target = await prisma.user.findUnique({ where: { id: userId } });
+    if (!target || target.familyId !== requester.familyId) {
+      return res.status(404).json({ error: "NOT_FOUND" });
+    }
+    if (target.role !== Role.PARENT) {
+      return res.status(400).json({ error: "OWNER_MUST_BE_PARENT" });
+    }
+
+    // Conditional, so two hand-overs at once can't both win.
+    const moved = await prisma.family.updateMany({
+      where: { id: requester.familyId, ownerId: requester.id },
+      data: { ownerId: target.id },
+    });
+    if (moved.count === 0) {
+      return res.status(409).json({ error: "OWNER_CHANGED" });
+    }
+
+    broadcastToFamily(requester.familyId, {
+      type: "WALLET_UPDATE",
+      familyId: requester.familyId,
+      reason: "FAMILY_SETTINGS_UPDATED",
+      timestamp: Date.now(),
+    });
+    return res.json({ ownerId: target.id });
+  } catch (err: unknown) {
+    if (isHttpError(err)) {
+      return res.status(err.status).json({ error: err.error });
+    }
+    console.error("transferOwnership error:", err);
+    return res.status(500).json({ error: "INTERNAL_SERVER_ERROR" });
+  }
+};
+
+function isHttpError(err: unknown): err is { status: number; error: string } {
+  return !!err && typeof err === "object" && "status" in err && "error" in err;
+}

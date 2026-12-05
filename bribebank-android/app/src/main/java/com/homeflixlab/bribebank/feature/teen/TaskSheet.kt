@@ -15,6 +15,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.Undo
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.PhotoCamera
 import androidx.compose.material.icons.rounded.PhotoLibrary
@@ -74,6 +75,7 @@ fun TaskSheet(
     uploading: Boolean,
     onStart: () -> Unit,
     onDone: () -> Unit,
+    onTakeBack: () -> Unit,
     capture: PhotoCapture,
     onDismiss: () -> Unit,
 ) {
@@ -165,7 +167,21 @@ fun TaskSheet(
 
             Spacer(Modifier.height(4.dp))
             when (taskAction(task)) {
-                TaskAction.WAITING -> StatusTag("sent. waiting for a check", Accent(colors.surfaceHigh, colors.ink))
+                TaskAction.WAITING -> {
+                    StatusTag("sent. waiting for a check", Accent(colors.surfaceHigh, colors.ink))
+                    // Until a parent looks at it, the kid can still change their mind.
+                    BrandButton(
+                        "Take it back",
+                        onTakeBack,
+                        Modifier.fillMaxWidth(),
+                        style = BrandButtonStyle.Outline,
+                        icon = Icons.AutoMirrored.Rounded.Undo,
+                        loading = busy,
+                    )
+                    if (bounty?.requiresPhoto == true) {
+                        Text("you'll need a new photo when you send it again", style = MaterialTheme.typography.bodySmall, color = colors.muted)
+                    }
+                }
                 TaskAction.PAUSED -> StatusTag("paused for now", Accent(colors.surfaceHigh, colors.muted))
                 TaskAction.GRAB -> BrandButton("Grab it", onStart, Modifier.fillMaxWidth(), accent = colors.win, loading = busy)
                 TaskAction.START -> BrandButton("Start · timer begins", onStart, Modifier.fillMaxWidth(), loading = busy)

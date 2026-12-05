@@ -75,7 +75,13 @@ fun ParentHost(onMessage: (String) -> Unit, content: @Composable () -> Unit) {
     // Text outside cards and sheets takes the theme's ink instead of the default black.
     CompositionLocalProvider(LocalParent provides parent, LocalContentColor provides BribeBankTheme.colors.ink) {
         content()
-        ui.give?.let { request -> GiveSheet(request, ui.giving, onGive = parent::give, onDismiss = parent::closeGive) }
+        ui.give?.let { request ->
+            if (request.fromLibrary) {
+                AssignSheet(request, ui.giving, onGive = { gifts, kids -> parent.give(gifts, kids) }, onDismiss = parent::closeGive)
+            } else {
+                GiveSheet(request, ui.giving, onGive = { gifts, kids -> parent.give(gifts, kids) }, onDismiss = parent::closeGive)
+            }
+        }
     }
 }
 
@@ -87,20 +93,16 @@ private val QUICK_AMOUNTS = listOf(1, 5, 10, 25)
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun GiveSheet(request: GiveRequest, giving: Boolean, onGive: (Gift, List<User>) -> Unit, onDismiss: () -> Unit) {
+private fun GiveSheet(request: GiveRequest, giving: Boolean, onGive: (List<Gift>, List<User>) -> Unit, onDismiss: () -> Unit) {
     val data = LocalHome.current.data
     val colors = BribeBankTheme.colors
     val kids = data.kids
     var kind by rememberSaveable { mutableStateOf(request.kind) }
     var amount by rememberSaveable { mutableIntStateOf(5) }
-    var templateId by rememberSaveable { mutableStateOf(request.templateId) }
+    var templateIds by rememberSaveable { mutableStateOf(request.templateIds) }
     var chosen by rememberSaveable { mutableStateOf(request.kidIds.ifEmpty { if (kids.size == 1) setOf(kids[0].id) else emptySet() }.toList()) }
 
-    val gift: Gift? = when (kind) {
-        GiftKind.TICKETS -> Gift.Tickets(amount)
-        GiftKind.REWARD -> data.rewardTemplates.firstOrNull { it.id == templateId }?.let(Gift::Reward)
-        GiftKind.TASK -> data.taskTemplates.firstOrNull { it.id == templateId }?.let(Gift::Task)
-    }
+    val gifts: List<Gift> = if (kind == GiftKind.TICKETS) listOf(Gift.Tickets(amount)) else giftsFor(kind, templateIds)
     val picked = kids.filter { it.id in chosen }
 
     ModalBottomSheet(
@@ -123,49 +125,31 @@ private fun GiveSheet(request: GiveRequest, giving: Boolean, onGive: (Gift, List
                 kind.ordinal,
                 { index ->
                     val next = GiftKind.entries[index]
-                    if (next != kind) templateId = null
+                    if (next != kind) templateIds = emptyList()
                     kind = next
                 },
             )
             when (kind) {
                 GiftKind.TICKETS -> TicketPicker(amount) { amount = it }
-                GiftKind.REWARD -> TemplatePicker(
-                    rows = data.rewardTemplates.map { PickRow(it.id, it.emoji, it.title, it.description.takeIf { d -> d.isNotBlank() && !d.equals(it.title, ignoreCase = true) }) },
-                    selected = templateId,
-                    empty = "No rewards yet. Make some in Library.",
-                    onSelect = { templateId = it },
-                )
-                GiftKind.TASK -> TemplatePicker(
-                    rows = data.taskTemplates.map { PickRow(it.id, it.emoji, it.title, it.ticketReward?.let { p -> "+$p tickets" } ?: it.rewardValue) },
-                    selected = templateId,
-                    empty = "No tasks yet. Make some in Library.",
-                    onSelect = { templateId = it },
-                )
+                else -> GiftStack(kind, templateIds) { templateIds = it }
             }
 
             Text("TO", style = BrandTextStyles.overline, color = colors.muted)
             if (kids.isEmpty()) {
                 Text("Add a kid first. Share your join code from the Kids tab.", style = MaterialTheme.typography.bodyMedium, color = colors.muted)
             }
-            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                kids.forEach { kid ->
-                    KidToggle(kid, MemberColors.accentFor(kid, data.members, colors), kid.id in chosen) { on ->
-                        chosen = if (on) chosen + kid.id else chosen - kid.id
-                    }
-                }
-            }
+            KidPicker(kids, chosen) { chosen = it }
 
             BrandButton(
                 text = when {
-                    gift == null -> if (kind == GiftKind.TICKETS) "Give" else "Pick one above"
+                    gifts.isEmpty() -> "Pick one above"
                     picked.isEmpty() -> "Pick who gets it"
-                    gift is Gift.Task -> "Send ${ParentCopy.gift(gift)} to ${ParentCopy.names(picked.map(User::displayName))}"
-                    else -> "Give ${ParentCopy.gift(gift)} to ${ParentCopy.names(picked.map(User::displayName))}"
+                    else -> ParentCopy.giveButton(gifts, picked.map(User::displayName))
                 },
-                onClick = { if (gift != null) onGive(gift, picked) },
+                onClick = { onGive(gifts, picked) },
                 modifier = Modifier.fillMaxWidth(),
                 accent = colors.win,
-                enabled = gift != null && picked.isNotEmpty(),
+                enabled = gifts.isNotEmpty() && picked.isNotEmpty(),
                 loading = giving,
             )
         }
@@ -221,49 +205,8 @@ private fun RoundStep(icon: ImageVector, label: String, enabled: Boolean, onClic
     }
 }
 
-private data class PickRow(val id: String, val emoji: String, val title: String, val subtitle: String?)
-
-/** The list to pick from; once one is chosen (or it came chosen), just that one and "pick another". */
 @Composable
-private fun TemplatePicker(rows: List<PickRow>, selected: String?, empty: String, onSelect: (String) -> Unit) {
-    val colors = BribeBankTheme.colors
-    if (rows.isEmpty()) {
-        Text(empty, style = MaterialTheme.typography.bodyMedium, color = colors.muted)
-        return
-    }
-    var browsing by rememberSaveable { mutableStateOf(selected == null) }
-    val chosen = rows.filter { it.id == selected }
-    val collapsed = !browsing && chosen.isNotEmpty()
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        (if (collapsed) chosen else rows).forEach { row ->
-            val on = row.id == selected
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 56.dp)
-                    .border(2.dp, if (on) colors.ink else colors.line, RoundedCornerShape(18.dp))
-                    .background(if (on) colors.surfaceHigh else colors.surface, RoundedCornerShape(18.dp))
-                    .selectable(selected = on, role = Role.RadioButton) { onSelect(row.id); browsing = false }
-                    .padding(horizontal = 14.dp, vertical = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                if (row.emoji.isNotBlank()) Text(row.emoji, style = MaterialTheme.typography.titleLarge)
-                Column(Modifier.weight(1f)) {
-                    Text(row.title, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    row.subtitle?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = colors.muted, maxLines = 1, overflow = TextOverflow.Ellipsis) }
-                }
-                if (on) Icon(Icons.Rounded.Check, contentDescription = null)
-            }
-        }
-        if (collapsed) {
-            TextButton(onClick = { browsing = true }, modifier = Modifier.align(Alignment.End)) { Text("Pick another") }
-        }
-    }
-}
-
-@Composable
-private fun KidToggle(kid: User, accent: Accent, on: Boolean, onChange: (Boolean) -> Unit) {
+internal fun KidToggle(kid: User, accent: Accent, on: Boolean, onChange: (Boolean) -> Unit) {
     val colors = BribeBankTheme.colors
     Column(
         Modifier

@@ -7,6 +7,8 @@ import com.homeflixlab.bribebank.core.network.model.BountyAssignmentDto
 import com.homeflixlab.bribebank.core.network.model.BountyDto
 import com.homeflixlab.bribebank.core.network.model.BountyRequest
 import com.homeflixlab.bribebank.core.network.model.CompleteBountyRequest
+import com.homeflixlab.bribebank.core.network.model.RegenerateCodeRequest
+import com.homeflixlab.bribebank.core.network.model.TransferOwnershipRequest
 import com.homeflixlab.bribebank.core.network.model.ConversionRateDto
 import com.homeflixlab.bribebank.core.network.model.CreateUserRequest
 import com.homeflixlab.bribebank.core.network.model.DenyBountyRequest
@@ -27,6 +29,7 @@ import com.homeflixlab.bribebank.core.network.model.PasskeyChallengeDto
 import com.homeflixlab.bribebank.core.network.model.PasskeyDto
 import com.homeflixlab.bribebank.core.network.model.PasskeyVerifyRequest
 import com.homeflixlab.bribebank.core.network.model.PasswordChangeRequest
+import com.homeflixlab.bribebank.core.network.model.PasswordChangeResponse
 import com.homeflixlab.bribebank.core.network.model.PauseSeriesRequest
 import com.homeflixlab.bribebank.core.network.model.PurchaseRequest
 import com.homeflixlab.bribebank.core.network.model.PurchaseResultDto
@@ -91,9 +94,13 @@ interface AuthApi {
     @GET("auth/me")
     suspend fun me(): MeResponse
 
-    /** Parent only. New 6-character join code valid for 24h. */
+    /** Parent only (the parent code: owner only). New 6-character join code valid for 24h. */
     @POST("auth/regenerate-code")
-    suspend fun regenerateJoinCode(): JoinCodeResponse
+    suspend fun regenerateJoinCode(@Body body: RegenerateCodeRequest): JoinCodeResponse
+
+    /** Owner only: hands the family to another parent. */
+    @POST("auth/family/owner")
+    suspend fun transferOwnership(@Body body: TransferOwnershipRequest)
 
     @GET("auth/recovery-key/status")
     suspend fun recoveryKeyStatus(): RecoveryKeyStatusDto
@@ -163,7 +170,7 @@ interface UserApi {
     suspend fun updateUser(@Path("id") userId: String, @Body body: JsonObject): UserDto
 
     @PATCH("users/{id}/password")
-    suspend fun changePassword(@Path("id") userId: String, @Body body: PasswordChangeRequest)
+    suspend fun changePassword(@Path("id") userId: String, @Body body: PasswordChangeRequest): PasswordChangeResponse
 
     /** Self-delete or parent deleting a member; may tear down the family (see API rules). */
     @DELETE("users/{id}")
@@ -235,6 +242,10 @@ interface BountyApi {
     /** Child marks done → COMPLETED (awaiting verification). */
     @POST("bounty-assignments/{id}/complete")
     suspend fun complete(@Path("id") id: String, @Body body: CompleteBountyRequest)
+
+    /** The kid takes back a task they sent, while no parent has checked it (409 ALREADY_CHECKED after). */
+    @POST("bounty-assignments/{id}/unsubmit")
+    suspend fun unsubmit(@Path("id") id: String)
 
     @POST("bounty-assignments/{id}/verify")
     suspend fun verify(@Path("id") id: String)

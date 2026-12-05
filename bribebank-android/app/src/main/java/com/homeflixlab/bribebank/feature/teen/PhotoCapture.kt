@@ -22,11 +22,12 @@ class PhotoCapture internal constructor(
 )
 
 /**
- * [onPicked] gets a readable image Uri. Camera shots go to `cache/photos/` through our
- * FileProvider; [PhotoCompressor.discardCapture] removes them once uploaded.
+ * [onPicked] gets a readable image Uri, and whether it came from the camera. Camera shots go to
+ * `cache/photos/` through our FileProvider; [PhotoCompressor.discardCapture] removes them once
+ * uploaded or dropped.
  */
 @Composable
-fun rememberPhotoCapture(onPicked: (Uri) -> Unit): PhotoCapture {
+fun rememberPhotoCapture(onPicked: (Uri, Boolean) -> Unit): PhotoCapture {
     val context = LocalContext.current
     // Survives the camera app taking over (and our process possibly being recreated).
     var pending by rememberSaveable { mutableStateOf<String?>(null) }
@@ -34,10 +35,10 @@ fun rememberPhotoCapture(onPicked: (Uri) -> Unit): PhotoCapture {
     val camera = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { saved ->
         val uri = pending?.let(Uri::parse)
         pending = null
-        if (saved && uri != null) onPicked(uri)
+        if (saved && uri != null) onPicked(uri, true)
     }
     val gallery = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
-        if (uri != null) onPicked(uri)
+        if (uri != null) onPicked(uri, false)
     }
     return remember(camera, gallery) {
         PhotoCapture(

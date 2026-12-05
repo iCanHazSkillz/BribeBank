@@ -32,4 +32,10 @@ data class AppNotification(
 )
 
 @Serializable
-data class TemplateImportResult(val imported: Int, val errors: List<String>, val message: String?)
+data class TemplateImportResult(
+    val imported: Int,
+    val errors: List<String>,
+    val message: String?,
+    /** Newly added (the rest of [imported] were already in the library); null from older servers. */
+    val created: Int? = null,
+)

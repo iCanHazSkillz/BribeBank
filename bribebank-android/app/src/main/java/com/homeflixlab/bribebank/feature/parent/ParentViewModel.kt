@@ -13,7 +13,10 @@ import com.homeflixlab.bribebank.core.model.AssignedReward
 import com.homeflixlab.bribebank.core.model.BountyAssignment
 import com.homeflixlab.bribebank.core.model.BountyTemplate
 import com.homeflixlab.bribebank.core.model.DenialReason
+import com.homeflixlab.bribebank.core.model.FamilyLimits
+import com.homeflixlab.bribebank.feature.auth.MIN_PASSWORD_LENGTH
 import com.homeflixlab.bribebank.core.model.RewardTemplate
+import com.homeflixlab.bribebank.core.model.Role
 import com.homeflixlab.bribebank.core.model.User
 import com.homeflixlab.bribebank.core.network.ApiError
 import com.homeflixlab.bribebank.core.network.ApiResult
@@ -35,11 +38,15 @@ sealed interface Gift {
     data class Task(val template: BountyTemplate) : Gift
 }
 
-/** Where the Give sheet starts: a kid or a template may already be chosen. */
+/**
+ * Where the Give sheet starts: kids or templates may already be chosen. [fromLibrary] opens the
+ * Library's own sheet: just that kind of template, no tickets.
+ */
 data class GiveRequest(
     val kind: GiftKind = GiftKind.TICKETS,
     val kidIds: Set<String> = emptySet(),
-    val templateId: String? = null,
+    val templateIds: List<String> = emptyList(),
+    val fromLibrary: Boolean = false,
 )
 
 enum class GiftKind { TICKETS, REWARD, TASK }
@@ -52,8 +59,8 @@ data class ParentUiState(
     /** The Give sheet while it's open. */
     val give: GiveRequest? = null,
     val giving: Boolean = false,
-    /** A new join code is on its way. */
-    val renewingCode: Boolean = false,
+    /** Roles whose new join code is on its way. */
+    val renewingCodes: Set<Role> = emptySet(),
 )
 
 /**
@@ -104,13 +111,37 @@ class ParentViewModel @Inject constructor(
         handle(claim.id, "not now for $kidName$refund") { rewards.reject(claim.id) }
     }
 
+    // ---- A kid's tasks ------------------------------------------------------------------------
+
+    /** Pause a repeating task: no new ones come until it's resumed (the next one is skipped). */
+    fun pauseSeries(task: BountyAssignment) {
+        val series = task.series ?: return
+        handle(task.id, "${task.bounty?.title ?: "Task"} is paused", hide = false) { bounties.pauseSeries(series.id) }
+    }
+
+    fun resumeSeries(task: BountyAssignment) {
+        val series = task.series ?: return
+        handle(task.id, "${task.bounty?.title ?: "Task"} is back on", hide = false) { bounties.resumeSeries(series.id) }
+    }
+
+    /** Stop repeating: today's one goes too. */
+    fun stopSeries(task: BountyAssignment, kidName: String) {
+        val series = task.series ?: return
+        handle(task.id, "${task.bounty?.title ?: "Task"} won't repeat for $kidName anymore") { bounties.stopSeries(series.id) }
+    }
+
+    fun removeTask(task: BountyAssignment, kidName: String) {
+        handle(task.id, "${task.bounty?.title ?: "Task"} taken off $kidName's list") { bounties.delete(task.id) }
+    }
+
     /**
-     * Hides the item at once, runs [block], then refreshes. On failure the item comes back with
-     * a message. Ignored while the same item is in flight (a double tap, or swipe then button).
+     * Hides the item at once (unless [hide] is false), runs [block], then refreshes. On failure
+     * the item comes back with a message. Ignored while the same item is in flight (a double
+     * tap, or swipe then button).
      */
-    private fun handle(id: String, done: String, block: suspend () -> ApiResult<*>) {
+    private fun handle(id: String, done: String, hide: Boolean = true, block: suspend () -> ApiResult<*>) {
         if (id in _ui.value.busy) return
-        _ui.update { it.copy(busy = it.busy + id, hidden = it.hidden + id) }
+        _ui.update { it.copy(busy = it.busy + id, hidden = if (hide) it.hidden + id else it.hidden) }
         viewModelScope.launch {
             val result = block()
             if (result is ApiResult.Failure) {
@@ -135,26 +166,32 @@ class ParentViewModel @Inject constructor(
         if (!_ui.value.giving) _ui.update { it.copy(give = null) }
     }
 
-    /** Gives [gift] to each of [kids], one request per kid; reports who got it. */
-    fun give(gift: Gift, kids: List<User>) {
+    fun give(gift: Gift, kids: List<User>) = give(listOf(gift), kids)
+
+    /**
+     * Gives every one of [gifts] to each of [kids] (one request each) and reports how it went.
+     * Some can fail (a task was deleted meanwhile); the rest still go and the message says so.
+     */
+    fun give(gifts: List<Gift>, kids: List<User>) {
         val familyId = me?.familyId ?: return
-        if (kids.isEmpty() || _ui.value.giving) return
+        if (kids.isEmpty() || gifts.isEmpty() || _ui.value.giving) return
         _ui.update { it.copy(giving = true) }
         viewModelScope.launch {
             val failed = mutableListOf<ApiError>()
-            val got = kids.filter { kid ->
+            var sent = 0
+            for (gift in gifts) for (kid in kids) {
                 val result = when (gift) {
                     is Gift.Tickets -> economy.giveTickets(kid.id, gift.amount)
                     is Gift.Reward -> rewards.assign(familyId, gift.template.id, kid.id)
                     is Gift.Task -> bounties.assign(familyId, gift.template.id, kid.id)
                 }
-                (result is ApiResult.Success).also { ok -> if (!ok) failed += (result as ApiResult.Failure).error }
+                if (result is ApiResult.Success) sent++ else failed += (result as ApiResult.Failure).error
             }
             repository.refresh(GIVE_TARGETS)
-            _ui.update { it.copy(giving = false, give = if (got.isEmpty()) it.give else null) }
+            _ui.update { it.copy(giving = false, give = if (sent == 0) it.give else null) }
             when {
-                got.isNotEmpty() -> say(ParentCopy.gave(gift, got.map(User::displayName)) +
-                    if (failed.isNotEmpty()) ". didn't reach ${kids.size - got.size}" else "")
+                sent > 0 -> say(ParentCopy.gave(gifts, kids.map(User::displayName)) +
+                    if (failed.isNotEmpty()) ". ${failed.size} didn't go through" else "")
                 failed.isNotEmpty() -> say(errorText(failed.first()))
             }
         }
@@ -163,17 +200,18 @@ class ParentViewModel @Inject constructor(
     // ---- Join code ----------------------------------------------------------------------------
 
     /**
-     * Gets the family a fresh join code (codes last 24 hours) and reloads the profile so every
-     * screen shows it. [quiet] skips the error message, for the automatic renewal.
+     * Gets the family a fresh join code for [role] (codes last 24 hours; the parent code is the
+     * owner's) and reloads the profile so every screen shows it. [quiet] skips the error message,
+     * for the automatic renewal.
      */
-    fun renewJoinCode(quiet: Boolean = false) {
-        if (_ui.value.renewingCode) return
-        _ui.update { it.copy(renewingCode = true) }
+    fun renewJoinCode(role: Role = Role.CHILD, quiet: Boolean = false) {
+        if (role in _ui.value.renewingCodes) return
+        _ui.update { it.copy(renewingCodes = it.renewingCodes + role) }
         viewModelScope.launch {
-            val result = auth.regenerateJoinCode()
+            val result = auth.regenerateJoinCode(role)
             if (result is ApiResult.Success) sessionRepository.refresh()
             else if (!quiet) say(errorText((result as ApiResult.Failure).error))
-            _ui.update { it.copy(renewingCode = false) }
+            _ui.update { it.copy(renewingCodes = it.renewingCodes - role) }
         }
     }
 
@@ -193,6 +231,12 @@ class ParentViewModel @Inject constructor(
                 "INVALID_STATUS", "NOT_FOUND" -> "That was already handled. Here's the latest."
                 "CANNOT_DENY_OWN_TASK", "CANNOT_VERIFY_OWN_TASK" -> "You can't check your own task."
                 "SERIES_PAUSED" -> "That task is paused."
+                "SERIES_INACTIVE" -> "That task doesn't repeat anymore."
+                "OWNER_ONLY" -> "Only the family's owner can do that."
+                "FAMILY_FULL_KIDS" -> "Your family already has ${FamilyLimits.MAX_KIDS} kids, the most it can have."
+                "FAMILY_FULL_PARENTS" -> "Your family already has ${FamilyLimits.MAX_PARENTS} parents, the most it can have."
+                "USERNAME_TAKEN" -> "That username is taken. Try another."
+                "PASSWORD_TOO_SHORT" -> "The password needs at least $MIN_PASSWORD_LENGTH characters."
                 else -> "Something went wrong. Try again."
             }
             is ApiError.Network, ApiError.NoServer -> "You're offline. Try again when you're back."
@@ -217,9 +261,22 @@ object ParentCopy {
         is Gift.Task -> gift.template.title
     }
 
-    fun gave(gift: Gift, names: List<String>): String = when (gift) {
-        is Gift.Task -> "${gift(gift)} sent to ${names(names)}"
-        else -> "${gift(gift)} for ${names(names)}"
+    fun gave(gift: Gift, names: List<String>): String = gave(listOf(gift), names)
+
+    /** "Dishes sent to Ava", "3 rewards for Ava and Leo". */
+    fun gave(gifts: List<Gift>, names: List<String>): String = when {
+        gifts.size == 1 && gifts[0] is Gift.Task -> "${gift(gifts[0])} sent to ${names(names)}"
+        gifts.size == 1 -> "${gift(gifts[0])} for ${names(names)}"
+        gifts.all { it is Gift.Task } -> "${gifts.size} tasks sent to ${names(names)}"
+        gifts.all { it is Gift.Reward } -> "${gifts.size} rewards for ${names(names)}"
+        else -> "${gifts.size} things for ${names(names)}"
+    }
+
+    /** The give button: "Give Movie night to Ava", "Send 3 tasks to Ava and Leo". */
+    fun giveButton(gifts: List<Gift>, names: List<String>): String {
+        val what = if (gifts.size == 1) gift(gifts[0]) else "${gifts.size} ${if (gifts.all { it is Gift.Task }) "tasks" else "rewards"}"
+        val verb = if (gifts.all { it is Gift.Task }) "Send" else "Give"
+        return "$verb $what to ${names(names)}"
     }
 
     /** "Not done well enough", etc.: short chip labels for the send-back reasons. */

@@ -38,6 +38,8 @@ data class NotificationDto(
 data class TemplateImportResultDto(
     val success: Boolean = false,
     val imported: Int = 0,
+    /** New templates only (servers before 2.0 leave it out). */
+    val created: Int? = null,
     val errors: List<String>? = null,
     val message: String? = null,
 )

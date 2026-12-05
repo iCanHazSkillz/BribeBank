@@ -58,6 +58,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -78,6 +79,7 @@ import com.homeflixlab.bribebank.core.designsystem.component.StatusTag
 import com.homeflixlab.bribebank.core.designsystem.component.Sticker
 import com.homeflixlab.bribebank.core.designsystem.component.StreakCard
 import com.homeflixlab.bribebank.core.designsystem.component.TaskRow
+import com.homeflixlab.bribebank.core.designsystem.component.TaskCard
 import com.homeflixlab.bribebank.core.designsystem.component.TicketChip
 import com.homeflixlab.bribebank.core.designsystem.component.TileIconButton
 import com.homeflixlab.bribebank.core.designsystem.theme.Accent
@@ -117,12 +119,14 @@ fun TodayScreen() {
     val streakTask = tasks.filter { it.streakEnabled }.maxByOrNull { it.series?.currentStreak ?: 0 }
     val upForGrabs = tasks.filter { it.status != BountyStatus.COMPLETED }.sumOf { it.bounty?.ticketReward ?: 0 }
 
-    // The open task sheet and the task a camera/gallery pick is for (both survive the camera app).
+    // The open task sheet, the task a camera/gallery pick is for, and the photo waiting for
+    // "send it" (all survive the camera app).
     var sheetTaskId by rememberSaveable { mutableStateOf<String?>(null) }
     var photoTaskId by rememberSaveable { mutableStateOf<String?>(null) }
+    var preview by rememberSaveable(stateSaver = PhotoPreview.Saver) { mutableStateOf<PhotoPreview?>(null) }
     var rewardPrompt by remember { mutableStateOf<AssignedReward?>(null) }
-    val capture = rememberPhotoCapture { uri ->
-        tasks.firstOrNull { it.id == photoTaskId }?.let { teen.done(it, uri) }
+    val capture = rememberPhotoCapture { uri, fromCamera ->
+        photoTaskId?.let { preview = PhotoPreview(it, uri, fromCamera) }
         photoTaskId = null
     }
     fun takePhoto(task: BountyAssignment) {
@@ -235,12 +239,34 @@ fun TodayScreen() {
             // Each action closes the sheet; the row shows progress and the result.
             onStart = { sheetTaskId = null; teen.start(task) },
             onDone = { sheetTaskId = null; teen.done(task) },
+            onTakeBack = { sheetTaskId = null; teen.takeBack(task) },
             capture = PhotoCapture(
                 takePhoto = { sheetTaskId = null; takePhoto(task) },
                 chooseFromGallery = { sheetTaskId = null; pickPhoto(task) },
             ),
             onDismiss = { sheetTaskId = null },
         )
+    }
+
+    preview?.let { p ->
+        val task = tasks.firstOrNull { it.id == p.taskId }
+        if (task == null) {
+            // The task went away (a parent removed it) while the camera was open.
+            LaunchedEffect(p) { teen.discardPhoto(p.uri); preview = null }
+        } else {
+            PhotoConfirm(
+                photo = p.uri,
+                title = task.bounty?.title ?: "your task",
+                fromCamera = p.fromCamera,
+                onSend = { preview = null; teen.done(task, p.uri) },
+                onRetake = {
+                    teen.discardPhoto(p.uri)
+                    preview = null
+                    if (p.fromCamera) takePhoto(task) else pickPhoto(task)
+                },
+                onCancel = { teen.discardPhoto(p.uri); preview = null },
+            )
+        }
     }
 
     rewardPrompt?.let { reward ->
@@ -291,16 +317,28 @@ private fun TodayTaskRow(
 ) {
     val colors = BribeBankTheme.colors
     val (line, highlight) = HomeFormat.taskLine(task, now, zone)
-    val title = task.bounty?.title ?: "Task"
-    TaskRow(
+    val bounty = task.bounty
+    val title = bounty?.title ?: "Task"
+    val label = when {
+        task.status == BountyStatus.DENIED -> "redo"
+        task.status == BountyStatus.COMPLETED -> "sent"
+        task.series?.paused == true -> "paused"
+        task.status == BountyStatus.OFFERED && bounty?.isFcfs == true -> "up for grabs"
+        task.isRecurring -> HomeFormat.cadence(bounty?.recurrence?.cadence)
+        else -> "to do"
+    }
+    TaskCard(
         title = title,
-        subtitle = line,
-        subtitleAccent = highlight,
+        emoji = bounty?.emoji.orEmpty(),
+        label = label,
+        // The label already says "redo" or "daily": don't say it twice.
+        subtitle = line.removePrefix("redo · ").takeUnless { it.equals(label, ignoreCase = true) },
+        outline = if (highlight) colors.ink else null,
+        accent = MemberColors.accentForReward(bounty?.themeColor, title),
         points = HomeFormat.points(task),
-        outline = if (highlight) colors.attention else null,
-        modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+        modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
         onClick = onOpen,
-        trailing = {
+        actions = {
             when (taskAction(task)) {
                 TaskAction.WAITING -> StatusTag("sent", Accent(colors.surfaceHigh, colors.ink))
                 TaskAction.PAUSED -> StatusTag("paused", Accent(colors.surfaceHigh, colors.muted))
