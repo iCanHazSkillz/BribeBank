@@ -137,3 +137,27 @@ fun Rewards(@PreviewParameter(ThemeProvider::class) theme: AppTheme) = Frame(the
         )
     }
 }
+
+/** Tasks as pages from a to-do pad, payout stamped on. */
+@PreviewTest
+@Preview(widthDp = 390)
+@Composable
+fun Tasks(@PreviewParameter(ThemeProvider::class) theme: AppTheme) = Frame(theme) {
+    listOf(
+        Triple("Unload the dishwasher", "🍽️", listOf("📷 photo", "🔥 streak bonus")),
+        Triple("Walk the dog", "🐕", listOf("2h to finish")),
+        Triple("Read 20 minutes", "📚", emptyList()),
+    ).forEachIndexed { i, (title, emoji, chips) ->
+        val accent = MemberColors.accentForReward(null, title)
+        com.homeflixlab.bribebank.core.designsystem.component.TaskCard(
+            title = title,
+            emoji = emoji,
+            label = if (i == 0) "repeats daily" else "task",
+            accent = accent,
+            points = if (i == 2) null else "+${(i + 1) * 3}",
+            chips = chips,
+            modifier = Modifier.padding(horizontal = 16.dp),
+            actions = if (i == 1) ({ TagButton("Assign", Accent(accent.content, accent.container), {}) }) else null,
+        )
+    }
+}

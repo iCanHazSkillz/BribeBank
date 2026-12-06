@@ -278,6 +278,16 @@ export async function deleteUserWithRules(
 
     avatarUrl = target.avatarUrl;
     if (mode === "single_user_delete") {
+      // The owner leaving hands the family to the longest-standing other parent.
+      const family = await tx.family.findUnique({ where: { id: target.familyId }, select: { ownerId: true } });
+      if (family?.ownerId === target.id) {
+        const next = await tx.user.findFirst({
+          where: { familyId: target.familyId, role: Role.PARENT, id: { not: target.id } },
+          orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+          select: { id: true },
+        });
+        await tx.family.update({ where: { id: target.familyId }, data: { ownerId: next?.id ?? null } });
+      }
       const counts = await deleteSingleUserWithClient(tx, target.id);
       return {
         mode,

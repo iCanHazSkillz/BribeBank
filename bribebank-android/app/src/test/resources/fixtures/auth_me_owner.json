@@ -1,0 +1,23 @@
+{
+  "id": "cmx9t59nt00j49w6lzlhdp1pt",
+  "familyId": "cmx9t59nq00j29w6lmovdcm42",
+  "username": "fixture7aa9",
+  "displayName": "Mom",
+  "role": "PARENT",
+  "avatarColor": "bg-purple-500",
+  "avatarUrl": null,
+  "ticketBalance": 0,
+  "createdAt": "2026-12-05T02:42:57.449Z",
+  "theme": null,
+  "celebrations": true,
+  "goalStoreItemId": null,
+  "family": {
+    "id": "cmx9t59nq00j29w6lmovdcm42",
+    "name": "Fixture family",
+    "ownerId": "cmx9t59nt00j49w6lzlhdp1pt",
+    "joinCode": "H21Y19",
+    "joinCodeExpiry": "2026-12-06T02:42:57.445Z",
+    "parentJoinCode": "XMXP4X",
+    "parentJoinCodeExpiry": "2026-12-06T02:42:57.492Z"
+  }
+}

@@ -1,6 +1,11 @@
 package com.homeflixlab.bribebank.ui
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.homeflixlab.bribebank.core.data.invite.InviteRepository
+import com.homeflixlab.bribebank.feature.auth.InviteGate
 import androidx.compose.runtime.key
 import androidx.lifecycle.viewmodel.navigation3.rememberViewModelStoreNavEntryDecorator
 import androidx.navigation3.runtime.EntryProviderScope
@@ -30,14 +35,24 @@ import com.homeflixlab.bribebank.navigation.SettingsKey
  * rejecting the session) swaps in a fresh back stack, so Back never returns to a stale flow.
  */
 @Composable
-fun BribeBankApp(flow: AppFlow) {
+fun BribeBankApp(flow: AppFlow, invites: InviteRepository) {
+    InviteGate(signedIn = flow is AppFlow.SignedIn)
     when (flow) {
         AppFlow.ServerSetup -> key("setup") {
             // Saving the address changes the flow to SignedOut; nothing to navigate here.
             FlowNavDisplay(ServerSetupKey(initialSetup = true)) { _ -> }
         }
         AppFlow.SignedOut -> key("signed-out") {
-            FlowNavDisplay(LoginKey) { backStack ->
+            FlowNavDisplay(
+                LoginKey,
+                effects = { backStack ->
+                    // An accepted join link opens "Join your family" with the code filled in.
+                    val prefill by invites.prefill.collectAsStateWithLifecycle()
+                    LaunchedEffect(prefill) {
+                        if (prefill != null && backStack.lastOrNull() != JoinFamilyKey) backStack.add(JoinFamilyKey)
+                    }
+                },
+            ) { backStack ->
                 entry<LoginKey> {
                     LoginRoute(
                         onCreateFamily = { backStack.add(RegisterKey) },
@@ -62,7 +77,13 @@ fun BribeBankApp(flow: AppFlow) {
 /** A NavDisplay with its own back stack plus the destinations every flow shares (settings, server). */
 @Composable
 private fun FlowNavDisplay(start: NavKey, entries: EntryProviderScope<NavKey>.(NavBackStack<NavKey>) -> Unit) {
+    FlowNavDisplay(start, effects = {}, entries)
+}
+
+@Composable
+private fun FlowNavDisplay(start: NavKey, effects: @Composable (NavBackStack<NavKey>) -> Unit, entries: EntryProviderScope<NavKey>.(NavBackStack<NavKey>) -> Unit) {
     val backStack = rememberNavBackStack(start)
+    effects(backStack)
     NavDisplay(
         backStack = backStack,
         onBack = { if (backStack.size > 1) backStack.removeLastOrNull() },

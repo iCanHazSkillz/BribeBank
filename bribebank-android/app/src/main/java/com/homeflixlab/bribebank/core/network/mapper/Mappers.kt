@@ -127,7 +127,15 @@ fun UserDto.toDomain() = User(
     goalStoreItemId = goalStoreItemId,
 )
 
-fun FamilySummaryDto.toDomain() = Family(id = id, name = name, joinCode = joinCode, joinCodeExpiry = joinCodeExpiry)
+fun FamilySummaryDto.toDomain() = Family(
+    id = id,
+    name = name,
+    joinCode = joinCode,
+    joinCodeExpiry = joinCodeExpiry,
+    ownerId = ownerId,
+    parentJoinCode = parentJoinCode,
+    parentJoinCodeExpiry = parentJoinCodeExpiry,
+)
 
 fun MeResponse.toDomain() = CurrentUser(
     user = User(
@@ -162,7 +170,7 @@ fun UserUpdate.toRequestBody(): JsonObject = buildJsonObject {
     }
 }
 
-fun JoinCodeResponse.toDomain() = JoinCode(code = joinCode, expiresAt = expires)
+fun JoinCodeResponse.toDomain() = JoinCode(code = joinCode, expiresAt = expires, role = if (role == "PARENT") Role.PARENT else Role.CHILD)
 fun RecoveryKeyStatusDto.toDomain() = RecoveryKeyStatus(configured = configured, updatedAt = updatedAt)
 fun RecoveryKeyDto.toDomain() = RecoveryKey(key = recoveryKey, updatedAt = updatedAt)
 fun QuickLoginStatusDto.toDomain() = QuickLoginStatus(hasPasskey, hasDeviceTokenMethod, setupPromptSeen, needsInitialSetupPrompt)
@@ -363,7 +371,7 @@ fun NotificationDto.toDomain() = AppNotification(
     timestamp = createdAt,
 )
 
-fun TemplateImportResultDto.toDomain() = TemplateImportResult(imported = imported, errors = errors.orEmpty(), message = message)
+fun TemplateImportResultDto.toDomain() = TemplateImportResult(imported = imported, errors = errors.orEmpty(), message = message, created = created)
 
 // ---- API 2.0 aggregates -------------------------------------------------------------------
 

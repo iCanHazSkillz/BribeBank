@@ -8,7 +8,8 @@ import {
     getRecoveryKeyStatus,
     regenerateRecoveryKey,
     resetForgottenPassword,
-    deleteCurrentFamily
+    deleteCurrentFamily,
+    transferOwnership
 } from "../controllers/authController.js";
 import {
   createDeviceToken,
@@ -36,6 +37,7 @@ router.get("/me", authMiddleware, getMe);
 router.get("/recovery-key/status", authMiddleware, getRecoveryKeyStatus);
 router.post("/recovery-key/regenerate", authMiddleware, regenerateRecoveryKey);
 router.delete("/family", authMiddleware, deleteCurrentFamily);
+router.post("/family/owner", authMiddleware, transferOwnership);
 router.post("/forgot-password/reset", resetForgottenPassword);
 
 router.get("/quick-login/status", authMiddleware, getQuickLoginStatus);

@@ -9,7 +9,7 @@ export type SseEvent =
   | {
       type: "CHILD_ACTION";
       familyId: string;
-      subtype: "REWARD_CLAIMED" | "TASK_COMPLETED";
+      subtype: "REWARD_CLAIMED" | "TASK_COMPLETED" | "TASK_UNSUBMITTED";
       id: string;          // assignment id
       userId: string;      // child id
       timestamp: number;

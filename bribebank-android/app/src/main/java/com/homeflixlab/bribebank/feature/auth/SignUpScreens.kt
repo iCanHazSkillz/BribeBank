@@ -211,7 +211,7 @@ private fun RecoveryKeyResult(key: String, onDone: () -> Unit) {
 }
 
 /** Copies text marked as sensitive so the clipboard preview hides it. */
-private fun copySensitive(context: Context, text: String) {
+internal fun copySensitive(context: Context, text: String) {
     val clip = ClipData.newPlainText("BribeBank recovery key", text).apply {
         description.extras = PersistableBundle().apply { putBoolean(ClipDescription.EXTRA_IS_SENSITIVE, true) }
     }
@@ -220,7 +220,7 @@ private fun copySensitive(context: Context, text: String) {
 
 /** Blocks screenshots and the recents thumbnail while in composition. */
 @Composable
-private fun SecureWindow() {
+internal fun SecureWindow() {
     val activity = LocalContext.current as? Activity ?: return
     DisposableEffect(activity) {
         activity.window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)

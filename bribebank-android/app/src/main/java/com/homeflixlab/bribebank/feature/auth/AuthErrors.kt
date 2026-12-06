@@ -1,5 +1,6 @@
 package com.homeflixlab.bribebank.feature.auth
 
+import com.homeflixlab.bribebank.core.model.FamilyLimits
 import com.homeflixlab.bribebank.core.network.ApiError
 
 /** User-facing text for auth API failures. Codes come from bribebank-api's authController. */
@@ -15,6 +16,9 @@ fun ApiError.toAuthMessage(): String = when (this) {
         "INVALID_RECOVERY_CREDENTIALS" -> "Invalid recovery details. Check the username and recovery key."
         "TOO_MANY_ATTEMPTS" -> "Too many attempts. Please wait a few minutes and try again."
         "WEAK_PASSWORD" -> "The new password must be at least $MIN_PASSWORD_LENGTH characters."
+        "PASSWORD_TOO_SHORT" -> "The password must be at least $MIN_PASSWORD_LENGTH characters."
+        "FAMILY_FULL_KIDS" -> "This family already has ${FamilyLimits.MAX_KIDS} kids, the most it can have. Ask a parent."
+        "FAMILY_FULL_PARENTS" -> "This family already has ${FamilyLimits.MAX_PARENTS} parents, the most it can have."
         "MISSING_FIELDS" -> "Please fill in all fields."
         else -> if (status >= 500) "The server had a problem. Please try again." else "Something went wrong (${errorCode ?: status})."
     }

@@ -8,6 +8,7 @@ import { addHistoryEvent } from "../services/historyService.js";
 import { addNotification } from "../services/notificationService.js";
 import { PrizeStatus, PrizeType } from "@prisma/client";
 import { getEffectiveTimezone, isValidIanaTimezone } from "../lib/timezone.js";
+import { assertOwner, ownerIdOf } from "../lib/familyRules.js";
 
 /**
  * GET /families/:familyId/wheel-segments
@@ -107,33 +108,38 @@ export const updateWheelSegments = async (req: Request, res: Response) => {
         .json({ error: "PROBABILITIES_MUST_SUM_TO_ONE" });
     }
 
-    // Delete existing segments and create new ones
-    await prisma.wheelSegment.deleteMany({
-      where: { familyId },
+    // Replace the segments (and the spin cost) in one transaction, so a failure or a spin in
+    // the middle never sees an empty or half-written wheel.
+    const createdSegments = await prisma.$transaction(async (tx) => {
+      await tx.wheelSegment.deleteMany({
+        where: { familyId },
+      });
+
+      // Create segments sequentially to preserve order
+      const created = [];
+      for (let i = 0; i < segments.length; i++) {
+        const seg = segments[i];
+        created.push(
+          await tx.wheelSegment.create({
+            data: {
+              familyId,
+              label: seg.label,
+              color: seg.color,
+              prob: seg.prob || 0.1,
+            },
+          })
+        );
+      }
+
+      // Update spin cost if provided
+      if (typeof spinCost === "number" && spinCost >= 0) {
+        await tx.family.update({
+          where: { id: familyId },
+          data: { wheelSpinCost: spinCost },
+        });
+      }
+      return created;
     });
-
-    // Create segments sequentially to preserve order
-    const createdSegments = [];
-    for (let i = 0; i < segments.length; i++) {
-      const seg = segments[i];
-      const created = await prisma.wheelSegment.create({
-        data: {
-          familyId,
-          label: seg.label,
-          color: seg.color,
-          prob: seg.prob || 0.1,
-        },
-      });
-      createdSegments.push(created);
-    }
-
-    // Update spin cost if provided
-    if (typeof spinCost === "number" && spinCost >= 0) {
-      await prisma.family.update({
-        where: { id: familyId },
-        data: { wheelSpinCost: spinCost },
-      });
-    }
 
     // Broadcast update
     const event: SseEvent = {
@@ -411,6 +417,8 @@ export const updateTicketConversionRate = async (req: Request, res: Response) =>
   try {
     const user = await assertFamilyMember(req, familyId);
     assertParent(user);
+    // A family-level setting: the owner's to change.
+    assertOwner(user, await ownerIdOf(prisma, familyId));
 
     const updated = await prisma.family.update({
       where: { id: familyId },
@@ -461,6 +469,8 @@ export const updateFamilyTimezone = async (req: Request, res: Response) => {
   try {
     const user = await assertFamilyMember(req, familyId);
     assertParent(user);
+    // A family-level setting: the owner's to change.
+    assertOwner(user, await ownerIdOf(prisma, familyId));
 
     const updated = await prisma.family.update({
       where: { id: familyId },

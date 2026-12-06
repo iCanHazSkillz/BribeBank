@@ -88,6 +88,16 @@ class FixtureMappingTest {
         assertTrue(MediaUrls.isServerMedia(later.avatarUrl))
     }
 
+    @Test
+    fun `the owner sees both join codes and that they own the family`() {
+        val owner = decode<MeResponse>("auth_me_owner").toDomain()
+        val family = owner.family!!
+        assertTrue(family.isOwner(owner.user.id))
+        assertEquals(6, family.parentJoinCode!!.length)
+        assertNotNull(family.parentJoinCodeExpiry)
+        assertNotNull(family.joinCode)
+    }
+
     @Test fun `kid home`() {
         val home = decode<HomeDto>("home_child").toDomain()
         assertEquals("America/Edmonton", home.timezone)
@@ -160,6 +170,9 @@ class FixtureMappingTest {
 
     @Test fun `account endpoints`() {
         assertEquals(6, decode<JoinCodeResponse>("auth_regenerate_code").toDomain().code.length)
+        val parentCode = decode<JoinCodeResponse>("auth_regenerate_parent_code").toDomain()
+        assertEquals(com.homeflixlab.bribebank.core.model.Role.PARENT, parentCode.role)
+        assertEquals(com.homeflixlab.bribebank.core.model.Role.CHILD, decode<JoinCodeResponse>("auth_regenerate_code").toDomain().role)
         assertFalse(decode<RecoveryKeyStatusDto>("auth_recovery_key_status").toDomain().configured)
         assertTrue(decode<QuickLoginStatusDto>("auth_quick_login_status").toDomain().needsInitialSetupPrompt)
     }

@@ -22,6 +22,7 @@ import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import com.homeflixlab.bribebank.core.data.invite.InviteRepository
 import javax.inject.Inject
 
 // ---- Sign in -------------------------------------------------------------------------------
@@ -174,10 +175,18 @@ data class JoinFamilyUiState(
 @HiltViewModel
 class JoinFamilyViewModel @Inject constructor(
     private val sessionRepository: SessionRepository,
+    invites: InviteRepository,
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(JoinFamilyUiState())
     val uiState: StateFlow<JoinFamilyUiState> = _uiState.asStateFlow()
+
+    init {
+        // A code from a join link fills itself in (also when this screen is already open).
+        viewModelScope.launch {
+            invites.prefill.collect { code -> if (code != null) invites.takePrefill()?.let(::onJoinCodeChange) }
+        }
+    }
 
     fun update(transform: (JoinFamilyUiState) -> JoinFamilyUiState) = _uiState.update { transform(it).copy(error = null) }
 

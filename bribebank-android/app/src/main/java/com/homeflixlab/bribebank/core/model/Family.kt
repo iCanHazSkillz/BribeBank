@@ -36,9 +36,23 @@ data class User(
 data class Family(
     val id: String,
     val name: String,
+    /** The code that adds a kid; only parents get it. */
     val joinCode: String?,
     val joinCodeExpiry: Instant?,
-)
+    /** The family's owner: its creator, or whoever they handed it to. */
+    val ownerId: String? = null,
+    /** The code that adds a parent; only the owner gets it. */
+    val parentJoinCode: String? = null,
+    val parentJoinCodeExpiry: Instant? = null,
+) {
+    fun isOwner(userId: String?): Boolean = ownerId != null && ownerId == userId
+}
+
+/** Most kids and most parents one family can have (the server enforces it too). */
+object FamilyLimits {
+    const val MAX_KIDS = 10
+    const val MAX_PARENTS = 10
+}
 
 /** The signed-in user plus their family, from `GET /auth/me`. */
 @Serializable
@@ -66,7 +80,7 @@ sealed interface AvatarChange {
 }
 
 @Serializable
-data class JoinCode(val code: String, val expiresAt: Instant?)
+data class JoinCode(val code: String, val expiresAt: Instant?, val role: Role = Role.CHILD)
 
 @Serializable
 data class RecoveryKeyStatus(val configured: Boolean, val updatedAt: Instant?)
