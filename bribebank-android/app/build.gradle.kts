@@ -48,6 +48,43 @@ android {
     }
 }
 
+/*
+ * Firebase (push) is set up from app/google-services.json when it's there. The file is
+ * git-ignored and optional: without it the app builds and runs with push switched off. Instead
+ * of the google-services plugin, its values become BuildConfig fields per variant (the debug
+ * build has its own package name, so the file needs a client for both).
+ */
+val firebaseClients: Map<String, Map<String, String>> = run {
+    val file = file("google-services.json")
+    if (!file.exists()) return@run emptyMap()
+    @Suppress("UNCHECKED_CAST")
+    val json = groovy.json.JsonSlurper().parse(file) as Map<String, Any?>
+    val project = json["project_info"] as Map<String, Any?>
+    (json["client"] as List<Map<String, Any?>>).associate { client ->
+        val info = client["client_info"] as Map<String, Any?>
+        val pkg = (info["android_client_info"] as Map<String, Any?>)["package_name"] as String
+        val key = ((client["api_key"] as List<Map<String, Any?>>).first())["current_key"] as String
+        pkg to mapOf(
+            "FIREBASE_APP_ID" to info["mobilesdk_app_id"] as String,
+            "FIREBASE_API_KEY" to key,
+            "FIREBASE_PROJECT_ID" to project["project_id"] as String,
+            "FIREBASE_SENDER_ID" to project["project_number"] as String,
+        )
+    }
+}
+
+androidComponents {
+    onVariants { variant ->
+        val values = firebaseClients[variant.applicationId.get()].orEmpty()
+        listOf("FIREBASE_APP_ID", "FIREBASE_API_KEY", "FIREBASE_PROJECT_ID", "FIREBASE_SENDER_ID").forEach { name ->
+            variant.buildConfigFields?.put(
+                name,
+                com.android.build.api.variant.BuildConfigField("String", "\"${values[name].orEmpty()}\"", "from google-services.json"),
+            )
+        }
+    }
+}
+
 dependencies {
     screenshotTestImplementation(libs.screenshot.validation.api)
     screenshotTestImplementation(libs.androidx.compose.ui.tooling)
@@ -92,6 +129,15 @@ dependencies {
     implementation(libs.okhttp.sse)
     implementation(libs.coil.compose)
     implementation(libs.coil.network.okhttp)
+
+    // Push (FCM), background work and home-screen widgets
+    implementation(platform(libs.firebase.bom))
+    implementation(libs.firebase.messaging)
+    implementation(libs.androidx.work.runtime.ktx)
+    implementation(libs.androidx.hilt.work)
+    ksp(libs.androidx.hilt.compiler)
+    implementation(libs.androidx.glance.appwidget)
+    implementation(libs.androidx.glance.material3)
 
     // Unit tests
     testImplementation(libs.junit)

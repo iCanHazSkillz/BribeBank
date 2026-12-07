@@ -12,7 +12,7 @@ import {
 import { prisma } from "../lib/prisma.js";
 import { assertFamilyMember, assertParent, getRequestUser } from "../lib/authHelpers.js";
 import { broadcastToFamily } from "../realtime/eventBus.js";
-import { sendPushToUser } from "../services/pushService.js";
+import { kidTaskActions, sendPushToUser } from "../services/pushService.js";
 import { SseEvent } from "../types/sseEvents";
 import { addHistoryEvent } from "../services/historyService.js";
 import { addNotification } from "../services/notificationService.js";
@@ -1245,6 +1245,7 @@ export const assignBounty = async (req: Request, res: Response) => {
           familyId,
           bountyId: bounty.id,
           assignmentId: assignment.id,
+          actions: kidTaskActions("OFFERED", bounty.requiresPhoto),
 
           // Deep link for your App.tsx + WalletView parser
           url: "/?view=wallet&walletTab=tasks",

@@ -71,4 +71,9 @@ object DataModule {
         scope = scope,
         clock = clock,
     )
+
+    /** Signing out on purpose unregisters this phone's push token first. */
+    @Provides
+    fun provideBeforeLogout(pushTokens: dagger.Lazy<com.homeflixlab.bribebank.core.push.PushTokens>): com.homeflixlab.bribebank.core.data.auth.BeforeLogout =
+        com.homeflixlab.bribebank.core.data.auth.BeforeLogout { pushTokens.get().unregister() }
 }

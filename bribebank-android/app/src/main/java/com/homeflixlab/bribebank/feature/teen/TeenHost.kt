@@ -36,7 +36,16 @@ fun TeenHost(onMessage: (String) -> Unit, content: @Composable () -> Unit) {
     val win by teen.win.collectAsStateWithLifecycle()
     LaunchedEffect(teen) { teen.messages.collect(onMessage) }
     CompositionLocalProvider(LocalTeen provides teen) { content() }
-    win?.let { WinScreen(it, teen) }
+    val gifts by teen.gifts.collectAsStateWithLifecycle()
+    when {
+        win != null -> WinScreen(win!!, teen)
+        // Presents wait for the win moment to close, then open one by one.
+        gifts.isNotEmpty() -> GiftUnboxing(
+            gifts,
+            fromName = { gift -> gift.assignedBy.substringBefore(' ').takeIf { it.isNotBlank() } },
+            onUnwrapped = teen::unwrapped,
+        )
+    }
 }
 
 @Composable

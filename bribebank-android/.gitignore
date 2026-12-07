@@ -15,3 +15,6 @@
 local.properties
 .kotlin
 /dev/secrets/
+
+# Firebase config for push (optional, per developer / per release)
+google-services.json

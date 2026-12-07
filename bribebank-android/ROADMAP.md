@@ -343,13 +343,58 @@ Original M3 scope:
       - saving tasks to a file and adding it back: nothing new is created
       - adding and removing an account picture
 
-**M10 — Push, notifications & widgets**
-- *App*:
-  - `FirebaseMessagingService`, token sync via WorkManager, channels (approvals, deadlines, wins, tickets), `POST_NOTIFICATIONS` request at a meaningful moment
-  - notification actions: parents Approve / Review; kids Done / Remind me / Get it. Actions run in the background with an idempotent retry; taps deep-link to the right screen.
-- *Glance widgets*: kid balance + goal (lime block), streak (coral), kid to-do list; parent "N waiting" + open inbox. They refresh on push and on app data changes.
-- App shortcuts (kids: "Mark a task done", "Shop"; parents: "Inbox", "Give tickets").
-- *Added from the 2026-12-04 review*: **unbox a new reward.** A reward a parent gives arrives as a wrapped present on the kid's screen (live, or on the next open, like the win moment). Tapping shakes it, opens it and reveals the coupon. Several rewards stack and open one by one. It follows "remove animations" and the win-animation setting (off: the coupon just appears). It shares the "not seen yet" tracking with the new-reward push, which is why it sits here.
+**M10 — Push, notifications & widgets** ✅ *(done 2026-12-06, except the live FCM check: needs a Firebase project)*
+- *Done — push* (`core/push`):
+  - `PushService` (FirebaseMessagingService) builds every notification itself from the server's data message. It shows nothing while the app is on screen, since realtime already shows it there, and it refreshes the data and widgets.
+  - Channels:
+    - Waiting for you (high)
+    - Deadlines (high)
+    - Wins
+    - Tickets
+    - Tasks and family news
+  - The lock screen shows only the title (`VISIBILITY_PRIVATE`).
+  - The token is synced by `PushTokenWorker` on sign-in and on token rotation. Signing out on purpose unregisters it first (`BeforeLogout`). Any sign-out deletes the local token and clears notifications.
+  - **Firebase is optional.** The build reads `app/google-services.json` (git-ignored, no google-services plugin) into BuildConfig per variant. Without it, push is off and Me → Notifications says so.
+  - To turn it on, add a Firebase Android app for both `com.homeflixlab.bribebank` and `com.homeflixlab.bribebank.debug` and put the json in `app/`. On the server, set `FCM_SERVICE_ACCOUNT_FILE`; for dev: `bribebank-android/dev/secrets/` plus `BRIBEBANK_DEV_FCM_FILE`.
+- *Done — notification buttons*:
+  - Parents: **Approve** runs in the background, and **Review** opens the task. Send-back stays in the app, because it needs a reason.
+  - Kids: **Get it**, **Done** (takes the task and sends it for a check; only offered when no photo is needed) and **Remind me** (shown again in an hour).
+  - `PushActionReceiver` hands each one to `PushActionWorker`: expedited, needs the network, exponential retry. The server calls are idempotent.
+  - The notification shows "Approving…", then "Approved ✓" (gone after 4 s) or a plain reason ("Already taken care of", "This one needs a photo. Tap to add it").
+- *Done — taps and shortcuts*:
+  - A tap opens `bribebank://open?to=…` and the shell goes to the right tab or screen. A finished task opens its review screen; a goal or new shop item opens the Shop.
+  - Dynamic app shortcuts by role: kids get Mark done and Shop; parents get Inbox and Give tickets (opens the Give sheet). There are none when signed out.
+- *Done — asking for permission*:
+  - A card offers notifications at a moment that makes sense: on Today once the kid has sent a task for a check, and on Inbox when something is waiting.
+  - "Not now" hides it for good. Me → Notifications turns them on, or opens the system's per-channel settings.
+- *Done — Glance widgets* (`widget/`), drawn from a small saved snapshot (`noBackupFilesDir/widgets.json`) that follows the session and `/me/home`:
+  - kid tickets with today's gain and the goal bar (lime)
+  - kid streak (coral)
+  - kid to-do list, redos first
+  - parent "N waiting" with names (lilac)
+  - The right account type sees each one; others get a nudge. All open the matching screen.
+- *Done — unbox a new reward* (`GiftUnboxing`):
+  - A reward a parent gives arrives as a wrapped present, live or on the next open, after any win moment.
+  - Tap: it shakes (haptic ticks), the lid flies off and the coupon springs out. Several stack and open one by one ("Next present · 1 more").
+  - With "remove animations" it opens without motion. With win animations off, no present: the coupon just appears.
+  - The opened set is kept per account (`SeenRewardsStore`). The first sighting is a baseline, so nothing old floods in. Opening a present clears its "New reward" notification.
+- *Done — API*:
+  - `TASK_ASSIGNED` and `DEADLINE_WARNING` pushes now carry `familyId`, the assignment id and the buttons that can work (`kidTaskActions`: GET_IT/DONE, no DONE when a photo is needed).
+  - A payload can override the default actions.
+  - Old clients ignore the extra fields.
+- *Debug only*: `DebugPushReceiver` (src/debug, adb-only through the DUMP permission) fakes a push or asks the launcher to pin a widget, so notifications can be tested without Firebase.
+- *Also fixed*: two Compose lint errors (non-observable locale on Inbox; Activity cast in `SecureWindow`).
+- *Tests*:
+  - 197 app unit tests: push parsing, buttons, channels, links, outcomes, widget snapshot, gift tracking.
+  - 122 API tests.
+  - Release build (R8) and lint have no errors.
+- *Verified on the S25* (debug build without Firebase, pushes faked through adb):
+  - **Presents:** two given live, unwrapped one by one; no repeat after signing out and back in.
+  - **Kid notification:** Get it / Done / Remind me. Done from the shade took the task and sent it ("Sent for a check ✓", server COMPLETED).
+  - **Parent notification:** Approve from the shade ("Approved ✓", server VERIFIED). Tapping a notification opens Review.
+  - **Shortcuts and links:** the Give link opens the Give sheet. Shortcuts change with the role and are cleared on sign-out, and so are notifications.
+  - **Widgets:** the Tickets widget is on the home screen with the live balance and goal. The phone's launcher didn't place the other three, so only their code paths and the snapshot tests cover them.
+- *Left*: a live FCM round trip once a Firebase project exists (`google-services.json` + service account).
 
 **M11 — Quick login**
 - Biometric unlock: the server device token wrapped by a Keystore key, using the existing `/auth/device-token/*` routes.

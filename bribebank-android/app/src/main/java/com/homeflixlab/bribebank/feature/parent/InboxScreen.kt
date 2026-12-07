@@ -1,6 +1,8 @@
 package com.homeflixlab.bribebank.feature.parent
 
+import com.homeflixlab.bribebank.feature.home.NotificationAskCard
 import androidx.compose.foundation.background
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -91,7 +93,6 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.TextStyle
-import java.util.Locale
 
 /** One thing waiting on a parent. */
 sealed interface InboxEntry {
@@ -161,7 +162,7 @@ fun ParentInboxScreen() {
     val colors = BribeBankTheme.colors
     val zone = remember { ZoneId.systemDefault() }
     val now = remember(data) { Instant.now() }
-    val weekday = LocalDate.now(zone).dayOfWeek.getDisplayName(TextStyle.FULL, Locale.getDefault())
+    val weekday = LocalDate.now(zone).dayOfWeek.getDisplayName(TextStyle.FULL, LocalConfiguration.current.locales[0])
     val all = InboxFilter.entries(data, ui.hidden)
     var filter by rememberSaveable { mutableStateOf(InboxFilter.ALL) }
     // A kid filter with nothing left for that kid falls back to everything.
@@ -185,6 +186,7 @@ fun ParentInboxScreen() {
                     }
                 }
                 if (all.isNotEmpty()) {
+                    item { NotificationAskCard(isParent = true, modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) }
                     item { FilterChips(all, data.members, filter) { filter = it } }
                 }
                 if (all.isEmpty()) {

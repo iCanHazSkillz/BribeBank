@@ -116,7 +116,7 @@ One request per screen for the Android app. All need auth.
 - `POST /push/subscribe` (auth)
 - `POST /push/unsubscribe` (auth)
 - `POST /push/fcm/register`, `POST /push/fcm/unregister` (auth; Android, see App 2.0)
-- Every push also goes to the user's FCM tokens as a data-only message `{ type, title, body, tag, familyId, targetId, actions }`; `actions` is a comma list of `APPROVE`, `SEND_BACK`, `REJECT` for `TASK_COMPLETED`, `REWARD_CLAIMED` and `STORE_PURCHASE`.
+- Every push also goes to the user's FCM tokens as a data-only message `{ type, title, body, tag, familyId, targetId, actions }`; `actions` is a comma list of `APPROVE`, `SEND_BACK`, `REJECT` for `TASK_COMPLETED`, `REWARD_CLAIMED` and `STORE_PURCHASE`, and for a kid's `TASK_ASSIGNED` / `DEADLINE_WARNING` the ones that can work: `GET_IT` (take an offered task) and `DONE` (only when no photo is needed). `targetId` is the assignment id for all of these.
 
 ### Tickets
 - `POST /users/:userId/tickets` (auth)

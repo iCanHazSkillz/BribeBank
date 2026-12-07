@@ -23,6 +23,7 @@ import com.homeflixlab.bribebank.core.data.settings.AppSettingsRepository
 import com.homeflixlab.bribebank.core.data.win.SeenBalanceStore
 import com.homeflixlab.bribebank.core.data.win.Win
 import com.homeflixlab.bribebank.core.data.win.WinDetector
+import com.homeflixlab.bribebank.core.data.win.GiftDetector
 import com.homeflixlab.bribebank.core.model.AssignedReward
 import com.homeflixlab.bribebank.core.model.BountyAssignment
 import com.homeflixlab.bribebank.core.model.BountyStatus
@@ -91,6 +92,8 @@ class TeenViewModel @Inject constructor(
     private val app: AppRemoteDataSource,
     private val photos: PhotoCompressor,
     private val seenBalances: SeenBalanceStore,
+    private val seenRewards: com.homeflixlab.bribebank.core.data.win.SeenRewardsStore,
+    private val notifier: com.homeflixlab.bribebank.core.push.PushNotifier,
     private val users: UserRemoteDataSource,
     private val activity: ActivityRemoteDataSource,
     settings: AppSettingsRepository,
@@ -121,7 +124,41 @@ class TeenViewModel @Inject constructor(
         }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
+    private val givenRewards: Flow<List<AssignedReward>?> = repository.home.map { it.data?.rewards }
+
+    /** Rewards given since the kid last looked: unwrapped one by one, oldest first. */
+    val gifts: StateFlow<List<AssignedReward>> = me.flatMapLatest { user ->
+        if (user == null) return@flatMapLatest flowOf(emptyList())
+        combine(seenRewards.seenRewards(user.id), givenRewards, celebrations) { seen, rewards, on ->
+            if (!on || rewards == null) emptyList() else GiftDetector.unopened(seen, rewards)
+        }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    /** The present was opened: remember it, and clear its notification. */
+    fun unwrapped(reward: AssignedReward) {
+        notifier.cancelNewReward(reward.id)
+        viewModelScope.launch {
+            val user = me.first() ?: return@launch
+            val rewards = givenRewards.first().orEmpty()
+            seenRewards.setSeenRewards(user.id, GiftDetector.remember(seenRewards.seenRewards(user.id).first(), rewards, listOf(reward.id)))
+        }
+    }
+
     init {
+        // First sighting, or animations off: what's there is simply seen (the coupon just appears).
+        viewModelScope.launch {
+            me.flatMapLatest { user ->
+                if (user == null) flowOf(null)
+                else combine(seenRewards.seenRewards(user.id), givenRewards, celebrations) { seen, rewards, on -> Triple(user.id, seen, rewards to on) }
+            }.collect { state ->
+                val (userId, seen, rewardsOn) = state ?: return@collect
+                val (rewards, on) = rewardsOn
+                if (rewards == null) return@collect
+                if (seen == null || (!on && GiftDetector.unopened(seen, rewards).isNotEmpty())) {
+                    seenRewards.setSeenRewards(userId, seen.orEmpty() + GiftDetector.baseline(rewards))
+                }
+            }
+        }
         // Keep the "seen" baseline in step whenever there is nothing to celebrate: the first
         // sighting, spending, or win animations turned off.
         viewModelScope.launch {

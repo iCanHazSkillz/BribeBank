@@ -1,3 +1,13 @@
 <resources>
     <string name="app_name">BribeBank</string>
+    <string name="widget_tickets_description">Your tickets and how close your goal is</string>
+    <string name="widget_streak_description">Your longest streak</string>
+    <string name="widget_todo_description">What\'s left on your list</string>
+    <string name="widget_inbox_description">Tasks and rewards waiting for you</string>
+    <string name="shortcut_done_short">Mark done</string>
+    <string name="shortcut_done_long">Mark a task done</string>
+    <string name="shortcut_shop">Shop</string>
+    <string name="shortcut_inbox">Inbox</string>
+    <string name="shortcut_give_short">Give</string>
+    <string name="shortcut_give_long">Give tickets</string>
 </resources>

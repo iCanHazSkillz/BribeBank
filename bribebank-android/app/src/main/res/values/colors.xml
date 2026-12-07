@@ -3,4 +3,9 @@
     <!-- Splash / window background (gray-900, matches the web app's dark default). -->
     <color name="window_background_dark">#FF111827</color>
     <color name="window_background_light">#FFF3F4F6</color>
+    <!-- Notification accent and app-shortcut backgrounds (brand pastels). -->
+    <color name="notification_accent">#FF6A4BF0</color>
+    <color name="widget_lime">#FFD7FA5A</color>
+    <color name="widget_coral">#FFFF7B6E</color>
+    <color name="widget_lilac">#FFC4B0FF</color>
 </resources>
