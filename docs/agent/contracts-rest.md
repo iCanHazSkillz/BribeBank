@@ -163,3 +163,8 @@ One request per screen for the Android app. All need auth.
 - Add/remove route: update this file in the same change set.
 - Change auth behavior: update auth notes and endpoint annotations.
 - Change path params/query: document required/optional input changes.
+
+## Android app identity (M11)
+- `GET /.well-known/assetlinks.json` (public): Digital Asset Links for `ANDROID_APP_PACKAGES` / `ANDROID_APP_CERT_SHA256`; `[]` until a fingerprint is set.
+- Passkey ceremonies accept `WEBAUTHN_ORIGIN` (comma list) plus `android:apk-key-hash:<base64url SHA-256 of the signing cert>` for each configured fingerprint.
+- Changing or resetting a password revokes all of that user's device tokens (`/auth/device-token/login` then returns 401 `INVALID_DEVICE_TOKEN`).

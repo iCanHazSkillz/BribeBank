@@ -156,6 +156,16 @@ class SessionRepository @Inject constructor(
         }
     }
 
+    /** Fingerprint sign-in: the server's device token, unwrapped after a biometric check. */
+    suspend fun loginWithDeviceToken(deviceToken: String, username: String): ApiResult<CurrentUser> =
+        when (val token = authRemote.loginWithDeviceToken(deviceToken)) {
+            is ApiResult.Failure -> token
+            is ApiResult.Success -> completeSignIn(token.data, username)
+        }
+
+    /** Passkey sign-in: the server already checked the signature and sends a session token. */
+    suspend fun loginWithSessionToken(token: SessionToken): ApiResult<CurrentUser> = completeSignIn(token, null)
+
     /** Child self-signup with a parent's 6-character join code. */
     suspend fun joinFamily(joinCode: String, displayName: String, username: String, password: String): ApiResult<CurrentUser> {
         val normalized = username.trim().lowercase()
@@ -191,7 +201,7 @@ class SessionRepository @Inject constructor(
      * cancels the sign-in screen's coroutine, so nothing here may depend on the caller's scope.
      * Everything is persisted before the state is published.
      */
-    private suspend fun completeSignIn(token: SessionToken, username: String): ApiResult<CurrentUser> =
+    private suspend fun completeSignIn(token: SessionToken, username: String?): ApiResult<CurrentUser> =
         scope.async {
             val serverUrl = settingsRepository.settings.first().serverUrl
                 ?: return@async ApiResult.Failure(ApiError.NoServer)
@@ -203,7 +213,7 @@ class SessionRepository @Inject constructor(
                 }
                 is ApiResult.Success -> {
                     val stored = StoredSession(token.value, serverUrl, profile.data)
-                    settingsRepository.setLastUsername(username)
+                    settingsRepository.setLastUsername(username ?: profile.data.toDomain().user.username)
                     mutex.withLock {
                         sessionStore.save(stored)
                         session = stored

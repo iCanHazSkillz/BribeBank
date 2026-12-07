@@ -1,3 +1,4 @@
+import { revokeDeviceTokens } from "../lib/quickLogin.js";
 import { Request, Response } from "express";
 import { Role } from "@prisma/client";
 import { prisma } from "../lib/prisma.js";
@@ -334,6 +335,7 @@ export const updateUserPassword = async (req: Request, res: Response) => {
         sessionVersion: { increment: 1 },
       },
     });
+    await revokeDeviceTokens(prisma, id);
 
     // ...except this one, when it's their own change: it gets a fresh token.
     return res.json({ token: isSelf ? signSessionToken(updated.id, updated.sessionVersion) : null });

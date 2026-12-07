@@ -35,6 +35,13 @@ services:
       # Android push: path inside the container to the Firebase service account JSON
       # (put the file in BRIBEBANK_SECRETS_PATH). Leave empty to run without push.
       FCM_SERVICE_ACCOUNT_FILE: ${FCM_SERVICE_ACCOUNT_FILE:-}
+      # Passkeys: the domain people use, and (for the Android app) its package names and
+      # signing-cert SHA-256 fingerprints. /.well-known/assetlinks.json is served from these.
+      WEBAUTHN_RP_ID: ${WEBAUTHN_RP_ID:-}
+      WEBAUTHN_ORIGIN: ${WEBAUTHN_ORIGIN:-}
+      WEBAUTHN_RP_NAME: ${WEBAUTHN_RP_NAME:-BribeBank}
+      ANDROID_APP_PACKAGES: ${ANDROID_APP_PACKAGES:-com.homeflixlab.bribebank}
+      ANDROID_APP_CERT_SHA256: ${ANDROID_APP_CERT_SHA256:-}
     depends_on:
       bribebank-db:
         condition: service_healthy

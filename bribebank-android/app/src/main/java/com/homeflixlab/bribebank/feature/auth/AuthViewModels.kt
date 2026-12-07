@@ -1,5 +1,8 @@
 package com.homeflixlab.bribebank.feature.auth
 
+import com.homeflixlab.bribebank.core.data.auth.QuickLoginAccount
+import com.homeflixlab.bribebank.core.data.auth.QuickLoginRepository
+import javax.crypto.Cipher
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.homeflixlab.bribebank.core.data.auth.SessionRepository
@@ -40,6 +43,10 @@ data class LoginUiState(
     val serverStatus: ServerStatus = ServerStatus.CHECKING,
     /** Android 17+ blocks the LAN server until the user grants local network access. */
     val needsLocalNetworkPermission: Boolean = false,
+    /** Set up for fingerprint sign-in on this phone (and this server). */
+    val quickAccount: QuickLoginAccount? = null,
+    /** Fingerprint or passkey sign-in in progress. */
+    val quickBusy: Boolean = false,
 )
 
 @HiltViewModel
@@ -50,6 +57,8 @@ class LoginViewModel @Inject constructor(
     private val probe: ServerProbe,
     private val localNetwork: LocalNetworkPermission,
     @IoDispatcher private val ioDispatcher: CoroutineDispatcher,
+    private val quickLogin: QuickLoginRepository,
+    private val passkeys: Passkeys,
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(LoginUiState())
@@ -87,6 +96,55 @@ class LoginViewModel @Inject constructor(
         }
     }
 
+    init {
+        viewModelScope.launch {
+            quickLogin.account.collect { account ->
+                _uiState.update { it.copy(quickAccount = account?.takeIf { quickLogin.biometricsAvailable() }) }
+            }
+        }
+    }
+
+    /** Gets the vault's cipher ready, then [prompt] shows the fingerprint sheet with it. */
+    fun startQuickSignIn(prompt: (Cipher) -> Unit) {
+        if (_uiState.value.quickBusy) return
+        viewModelScope.launch {
+            val cipher = quickLogin.unlockCipher()
+            if (cipher == null) {
+                _uiState.update { it.copy(error = QUICK_RESET) }
+            } else {
+                prompt(cipher)
+            }
+        }
+    }
+
+    fun finishQuickSignIn(cipher: Cipher) {
+        _uiState.update { it.copy(quickBusy = true, error = null, signOutReason = null) }
+        viewModelScope.launch {
+            val result = quickLogin.signIn(cipher)
+            _uiState.update {
+                when (result) {
+                    QuickLoginRepository.SignInResult.Success -> it.copy(quickBusy = false)
+                    QuickLoginRepository.SignInResult.Revoked -> it.copy(quickBusy = false, error = QUICK_REVOKED)
+                    is QuickLoginRepository.SignInResult.Failed -> it.copy(quickBusy = false, error = result.error.toAuthMessage())
+                }
+            }
+        }
+    }
+
+    fun quickSignInError(message: String) = _uiState.update { it.copy(error = message) }
+
+    /** [activity]: the system passkey sheet opens over it. */
+    fun signInWithPasskey(activity: android.content.Context) {
+        if (_uiState.value.quickBusy) return
+        _uiState.update { it.copy(quickBusy = true, error = null, signOutReason = null) }
+        viewModelScope.launch {
+            val outcome = passkeys.signIn(activity)
+            _uiState.update {
+                it.copy(quickBusy = false, error = (outcome as? PasskeyOutcome.Failed)?.message)
+            }
+        }
+    }
+
     fun onUsernameChange(value: String) = _uiState.update { it.copy(username = value, error = null) }
     fun onPasswordChange(value: String) = _uiState.update { it.copy(password = value, error = null) }
 
@@ -110,6 +168,11 @@ class LoginViewModel @Inject constructor(
         }
     }
 }
+
+internal const val QUICK_RESET =
+    "Fingerprint sign-in was switched off because a fingerprint was added or changed. Sign in with your password, then turn it on again under Me."
+internal const val QUICK_REVOKED =
+    "Fingerprint sign-in isn't set up anymore (the password changed, or it was turned off). Sign in with your password."
 
 // ---- Create family (parent sign-up) ---------------------------------------------------------
 

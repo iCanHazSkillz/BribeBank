@@ -401,9 +401,34 @@ Original M3 scope:
   - **Dad:** "Task completed" came through on the Waiting for you channel, and **Approve** from the shade approved it (VERIFIED).
   - Dev run: `MSYS_NO_PATHCONV=1 BRIBEBANK_DEV_FCM_FILE=/run/bribebank/fcm.json docker compose -f bribebank-android/dev/docker-compose.yml up -d api`. The key lives in `dev/secrets/` (git-ignored). In Git Bash, path conversion must be off, or the container gets a Windows path.
 
-**M11 — Quick login**
-- Biometric unlock: the server device token wrapped by a Keystore key, using the existing `/auth/device-token/*` routes.
-- Passkeys through Credential Manager. *API*: add the Android origin to the WebAuthn expected origins and publish `assetlinks.json` for the release signing cert (needs a public HTTPS domain).
+**M11 — Quick login** ✅ *(done 2026-12-06; passkeys wait for an https domain to test end to end)*
+- *Done — fingerprint sign-in* (`QuickLoginVault`, `QuickLoginRepository`):
+  - The server's device token (`/auth/device-token/*`) is wrapped by an RSA key in the Keystore.
+  - The private key works only right after a strong biometric check, and is destroyed when a fingerprint is added.
+  - Wrapping uses the public key, so after you change your own password the token is renewed without asking.
+  - One account per phone and per server. The sign-in screen shows a lime "Continue as Kiddo" card.
+  - Signing out on purpose keeps it. A revoked token (password changed or reset, turned off elsewhere) or a lost key is forgotten, with a plain message to use the password.
+  - The offer comes once after a password sign-in (the server's `quick-login/prompt-seen`), and Me → Fingerprint sign-in switches it on or off. Off revokes the token on the server.
+  - The platform BiometricPrompt is used, so no FragmentActivity is needed.
+- *Done — passkeys* (`Passkeys`, Credential Manager 1.6):
+  - The sign-in screen has "Use a passkey". Me → Passkeys lists, adds and removes them.
+  - Cancelling stays quiet. When the address can't vouch for the app, the message explains that passkeys need an https web address.
+- *Done — API*:
+  - WebAuthn accepts the app's origin, `android:apk-key-hash:<base64url cert SHA-256>`, next to the web origin(s); `WEBAUTHN_ORIGIN` may be a list.
+  - `GET /.well-known/assetlinks.json` serves `handle_all_urls` and `get_login_creds` for `ANDROID_APP_PACKAGES` and `ANDROID_APP_CERT_SHA256` (both in `.env.example` and the compose files).
+  - **Fixed:** a password change, reset or recovery now revokes the user's device tokens. Before, a device token outlived the password.
+  - **Fixed:** passkey challenges are claimed atomically (`updateMany … usedAt: null`), so a replayed or doubled response can't sign in twice.
+- *To finish passkeys on a real server*:
+  1. Set `WEBAUTHN_RP_ID` and `WEBAUTHN_ORIGIN` to the https domain.
+  2. Set `ANDROID_APP_CERT_SHA256` to the release (M12) and debug fingerprints.
+  3. Route `https://<domain>/.well-known/assetlinks.json` to the API.
+- *Tests*: 203 app unit tests (`QuickLoginRepositoryTest`: on, sign-in, revoked, key lost, off, renew) and 127 API tests (asset links and origins, challenge replay).
+- *Verified*:
+  - **Live API:** a device token stops working after a parent resets the password, and asset links are served with the debug certificate.
+  - **On the S25:**
+    - The offer after a password sign-in, then the system fingerprint sheet.
+    - Signed out, then "Continue as Kiddo" with a fingerprint signed straight in (the server shows the token used).
+    - "Use a passkey" opens the system sheet, and cancelling is quiet.
 
 **M12 — Retire the web & release 2.0**
 - *Remove*:

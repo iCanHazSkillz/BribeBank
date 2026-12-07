@@ -1,3 +1,4 @@
+import { revokeDeviceTokens } from "../lib/quickLogin.js";
 import bcrypt from "bcryptjs";
 import { Role } from "@prisma/client";
 import { prisma } from "../lib/prisma.js";
@@ -83,6 +84,7 @@ async function run() {
       sessionVersion: { increment: 1 },
     },
   });
+  await revokeDeviceTokens(prisma, user.id);
 
   let newRecoveryKey: string | null = null;
   let rotatedAt: Date | null = null;

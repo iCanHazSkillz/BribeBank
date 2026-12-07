@@ -182,6 +182,8 @@ fun HomeRoute(onOpenSettings: () -> Unit, viewModel: HomeViewModel = hiltViewMod
                 viewModel.takeDestination()
                 openDestination(target, navigation, isParent, openGive = { parent?.openGive() })
             }
+            // Once, after a password sign-in: offer fingerprint sign-in.
+            com.homeflixlab.bribebank.feature.account.QuickLoginOffer(onMessage = actions.message)
             HomeShell(
                 tabs = tabs,
                 navigation = navigation,

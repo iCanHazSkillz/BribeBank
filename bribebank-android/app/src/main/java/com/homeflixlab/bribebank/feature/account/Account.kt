@@ -83,6 +83,7 @@ class AccountViewModel @Inject constructor(
     private val economy: EconomyRemoteDataSource,
     private val app: AppRemoteDataSource,
     private val photos: PhotoCompressor,
+    private val quickLogin: com.homeflixlab.bribebank.core.data.auth.QuickLoginRepository,
 ) : ViewModel() {
     private val _ui = MutableStateFlow(AccountUi())
     val ui: StateFlow<AccountUi> = _ui
@@ -116,7 +117,11 @@ class AccountViewModel @Inject constructor(
         run(AccountJob.PASSWORD) {
             val result = users.changePassword(target.id, newPassword, current.takeIf { self })
             if (result is ApiResult.Success) {
-                result.data?.let { sessionRepository.replaceToken(it) }
+                result.data?.let {
+                    sessionRepository.replaceToken(it)
+                    // The change ended fingerprint sign-in on the server; this phone keeps it.
+                    quickLogin.renewAfterPasswordChange()
+                }
                 say(
                     if (self) "Password changed. Your other phones were signed out."
                     else "${target.displayName}'s password is set. They'll sign in again with it.",

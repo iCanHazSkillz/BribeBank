@@ -93,6 +93,9 @@ abstract class DataBindingsModule {
     abstract fun bindSeenBalanceStore(impl: DataStoreSeenBalanceStore): SeenBalanceStore
 
     @Binds
+    abstract fun bindQuickLoginVault(impl: com.homeflixlab.bribebank.core.data.auth.KeystoreQuickLoginVault): com.homeflixlab.bribebank.core.data.auth.QuickLoginVault
+
+    @Binds
     abstract fun bindSeenRewardsStore(impl: com.homeflixlab.bribebank.core.data.win.DataStoreSeenRewardsStore): com.homeflixlab.bribebank.core.data.win.SeenRewardsStore
 
     /** The network layer reads the session token from the persistent session store. */

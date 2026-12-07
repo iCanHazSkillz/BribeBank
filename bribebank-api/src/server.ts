@@ -16,6 +16,7 @@ import wheelRoutes from "./routes/wheel.js";
 import templateRoutes from "./routes/templates.js";
 import appRoutes from "./routes/app.js";
 import joinRoutes from "./routes/join.js";
+import wellKnownRoutes from "./routes/wellKnown.js";
 import { migrateInlineMedia } from "./services/mediaService.js";
 import { startDeadlineMonitoring } from "./services/deadlineMonitor.js";
 import { startRecurrenceMonitoring } from "./services/recurrenceMonitor.js";
@@ -86,6 +87,7 @@ app.use(storeItemRoutes);
 app.use(wheelRoutes);
 app.use("/templates", templateRoutes);
 app.use(joinRoutes);
+app.use(wellKnownRoutes);
 
 app.get("/", (_req, res) => {
     res.json({ message: "BribeBank API Online" });

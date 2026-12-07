@@ -9,6 +9,7 @@ import {
 } from "@simplewebauthn/server";
 import { prisma } from "../lib/prisma.js";
 import { config } from "../config.js";
+import { expectedOrigins } from "../lib/androidApp.js";
 import { AuthChallengeType } from "@prisma/client";
 
 const CHALLENGE_TTL_MS = 5 * 60 * 1000;
@@ -202,7 +203,7 @@ export const verifyPasskeyRegistration = async (req: Request, res: Response) => 
     const verification = await verifyRegistrationResponse({
       response: response as any,
       expectedChallenge: challenge.challenge,
-      expectedOrigin: config.webauthnOrigin,
+      expectedOrigin: expectedOrigins(),
       expectedRPID: config.webauthnRpId,
       requireUserVerification: true,
     });
@@ -221,12 +222,15 @@ export const verifyPasskeyRegistration = async (req: Request, res: Response) => 
       return res.status(409).json({ error: "PASSKEY_ALREADY_REGISTERED" });
     }
 
-    await prisma.$transaction(async (tx) => {
-      await tx.authChallenge.update({
-        where: { id: challenge.id },
-        data: { usedAt: new Date() },
-      });
+    const claimed = await prisma.authChallenge.updateMany({
+      where: { id: challenge.id, usedAt: null },
+      data: { usedAt: new Date() },
+    });
+    if (claimed.count !== 1) {
+      return res.status(400).json({ error: "INVALID_CHALLENGE" });
+    }
 
+    await prisma.$transaction(async (tx) => {
       await tx.passkeyCredential.create({
         data: {
           userId: user.id,
@@ -397,7 +401,7 @@ export const verifyPasskeyAuthentication = async (req: Request, res: Response) =
     const verification = await verifyAuthenticationResponse({
       response: response as any,
       expectedChallenge: challenge.challenge,
-      expectedOrigin: config.webauthnOrigin,
+      expectedOrigin: expectedOrigins(),
       expectedRPID: config.webauthnRpId,
       requireUserVerification: true,
       authenticator: {
@@ -412,11 +416,16 @@ export const verifyPasskeyAuthentication = async (req: Request, res: Response) =
       return res.status(400).json({ error: "PASSKEY_AUTH_FAILED" });
     }
 
+    // One sign-in per challenge: claim it atomically, so a replayed or doubled request loses.
+    const claimed = await prisma.authChallenge.updateMany({
+      where: { id: challenge.id, usedAt: null },
+      data: { usedAt: new Date() },
+    });
+    if (claimed.count !== 1) {
+      return res.status(400).json({ error: "INVALID_CHALLENGE" });
+    }
+
     await prisma.$transaction(async (tx) => {
-      await tx.authChallenge.update({
-        where: { id: challenge.id },
-        data: { usedAt: new Date() },
-      });
       await tx.passkeyCredential.update({
         where: { id: passkey.id },
         data: {

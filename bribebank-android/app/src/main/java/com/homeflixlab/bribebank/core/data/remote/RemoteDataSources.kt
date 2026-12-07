@@ -71,9 +71,11 @@ import com.homeflixlab.bribebank.core.model.Preferences
 import com.homeflixlab.bribebank.core.model.UploadedMedia
 import com.homeflixlab.bribebank.core.model.Week
 import com.homeflixlab.bribebank.core.network.model.FcmRegisterRequest
+import com.homeflixlab.bribebank.core.network.model.PasskeyVerifyRequest
 import com.homeflixlab.bribebank.core.network.model.FcmUnregisterRequest
 import com.homeflixlab.bribebank.core.network.model.SetGoalRequest
 import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
@@ -91,6 +93,9 @@ import javax.inject.Singleton
 /** A session JWT returned by any login flow. */
 @JvmInline
 value class SessionToken(val value: String)
+
+/** A WebAuthn ceremony from the server: its id, and the options JSON Credential Manager takes. */
+data class PasskeyChallenge(val challengeId: String, val optionsJson: String)
 
 @Singleton
 class AuthRemoteDataSource @Inject constructor(
@@ -145,6 +150,18 @@ class AuthRemoteDataSource @Inject constructor(
     suspend fun listPasskeys(): ApiResult<List<Passkey>> = call { api.listPasskeys().map { it.toDomain() } }
 
     suspend fun removePasskey(id: String): ApiResult<Unit> = call { api.removePasskey(id) }
+
+    suspend fun passkeyRegisterOptions(): ApiResult<PasskeyChallenge> =
+        call { api.passkeyRegisterOptions().let { PasskeyChallenge(it.challengeId, it.options.toString()) } }
+
+    suspend fun verifyPasskeyRegistration(challengeId: String, responseJson: String): ApiResult<Unit> =
+        call { api.verifyPasskeyRegistration(PasskeyVerifyRequest(challengeId, Json.parseToJsonElement(responseJson))) }
+
+    suspend fun passkeyAuthOptions(): ApiResult<PasskeyChallenge> =
+        call { api.passkeyAuthOptions().let { PasskeyChallenge(it.challengeId, it.options.toString()) } }
+
+    suspend fun verifyPasskeyAuthentication(challengeId: String, responseJson: String): ApiResult<SessionToken> =
+        call { SessionToken(api.verifyPasskeyAuthentication(PasskeyVerifyRequest(challengeId, Json.parseToJsonElement(responseJson))).token) }
 
     suspend fun createDeviceToken(deviceKeyId: String): ApiResult<DeviceToken> =
         call { api.createDeviceToken(DeviceTokenCreateRequest(deviceKeyId)).toDomain() }
