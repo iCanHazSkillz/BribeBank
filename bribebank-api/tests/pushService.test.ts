@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 vi.mock("../src/lib/prisma.js", () => ({ prisma: {} }));
 vi.mock("../src/services/fcmService.js", () => ({ sendFcmToUser: vi.fn() }));
 
-import { fcmDataFor } from "../src/services/pushService.js";
+import { fcmDataFor, kidTaskActions } from "../src/services/pushService.js";
 
 describe("fcmDataFor", () => {
   it("carries type, target and the allowed notification actions", () => {
@@ -17,5 +17,15 @@ describe("fcmDataFor", () => {
     const data = fcmDataFor({ title: "New item", body: "b", type: "STORE_ITEM_ADDED", itemId: "i1" });
     expect(data).toMatchObject({ targetId: "i1", actions: "" });
     expect(fcmDataFor({ title: "t", body: "b" }).type).toBe("GENERAL");
+  });
+
+  it("gives a kid's task the buttons that can work for it", () => {
+    expect(kidTaskActions("OFFERED", false)).toEqual(["GET_IT", "DONE"]);
+    expect(kidTaskActions("OFFERED", true)).toEqual(["GET_IT"]);
+    expect(kidTaskActions("IN_PROGRESS", false)).toEqual(["DONE"]);
+    expect(kidTaskActions("IN_PROGRESS", true)).toEqual([]);
+    const data = fcmDataFor({ title: "t", body: "b", type: "TASK_ASSIGNED", assignmentId: "a1", actions: ["GET_IT"] });
+    expect(data).toMatchObject({ targetId: "a1", actions: "GET_IT" });
+    expect(fcmDataFor({ title: "t", body: "b", type: "DEADLINE_WARNING", actions: [] }).actions).toBe("");
   });
 });

@@ -92,6 +92,9 @@ abstract class DataBindingsModule {
     @Binds
     abstract fun bindSeenBalanceStore(impl: DataStoreSeenBalanceStore): SeenBalanceStore
 
+    @Binds
+    abstract fun bindSeenRewardsStore(impl: com.homeflixlab.bribebank.core.data.win.DataStoreSeenRewardsStore): com.homeflixlab.bribebank.core.data.win.SeenRewardsStore
+
     /** The network layer reads the session token from the persistent session store. */
     @Binds
     abstract fun bindAuthTokenProvider(impl: SessionStore): AuthTokenProvider

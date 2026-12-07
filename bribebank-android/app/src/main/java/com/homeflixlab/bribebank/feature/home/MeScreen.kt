@@ -84,6 +84,7 @@ fun MeScreen() {
     val colors = BribeBankTheme.colors
     var confirmLogout by rememberSaveable { mutableStateOf(false) }
     var previewWin by rememberSaveable { mutableStateOf(false) }
+    val notifications = rememberNotificationAccess()
     var avatarMenu by rememberSaveable { mutableStateOf(false) }
     var confirmDelete by rememberSaveable { mutableStateOf(false) }
     val accent = MemberColors.accentFor(me, home.data.members, colors)
@@ -198,9 +199,22 @@ fun MeScreen() {
                         colors = SwitchDefaults.colors(checkedTrackColor = colors.action.container, checkedThumbColor = colors.action.content),
                     )
                 }
-                SettingRow(Icons.Rounded.Notifications, "Notifications", subtitle = "Deadlines and approvals, coming soon", onClick = {
-                    home.actions.message("Push notifications arrive in a later update")
-                })
+                SettingRow(
+                    Icons.Rounded.Notifications,
+                    "Notifications",
+                    subtitle = when {
+                        !notifications.pushAvailable -> "Not set up in this version of the app"
+                        notifications.granted -> "On · choose which kinds"
+                        else -> "Off · tap to turn on"
+                    },
+                    onClick = {
+                        when {
+                            !notifications.pushAvailable -> home.actions.message("This copy of the app was built without push")
+                            notifications.granted -> notifications.openSettings()
+                            else -> notifications.request()
+                        }
+                    },
+                )
                 SettingRow(Icons.Rounded.Dns, "Server & app", subtitle = "Server address and app info", onClick = home.actions.openSettings)
                 SettingRow(Icons.AutoMirrored.Rounded.Logout, "Sign out", onClick = { confirmLogout = true })
                 if (teen != null) {

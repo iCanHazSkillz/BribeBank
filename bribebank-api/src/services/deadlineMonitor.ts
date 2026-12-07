@@ -1,5 +1,5 @@
 import { prisma } from "../lib/prisma.js";
-import { sendPushToUser } from "./pushService.js";
+import { kidTaskActions, sendPushToUser } from "./pushService.js";
 
 /**
  * Deadline Monitor Service
@@ -51,6 +51,9 @@ export async function checkApproachingDeadlines(): Promise<void> {
           body: `Hurry! Only ${minutesRemaining} minute${minutesRemaining !== 1 ? 's' : ''} left to complete this task!`,
           type: "DEADLINE_WARNING",
           tag: `deadline-${assignment.id}`,
+          familyId: assignment.familyId,
+          assignmentId: assignment.id,
+          actions: kidTaskActions("IN_PROGRESS", assignment.bounty.requiresPhoto),
           url: "/", // Opens wallet view
         });
 

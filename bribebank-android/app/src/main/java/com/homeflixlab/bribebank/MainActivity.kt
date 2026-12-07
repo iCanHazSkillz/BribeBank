@@ -17,6 +17,7 @@ import com.homeflixlab.bribebank.ui.BribeBankApp
 import com.homeflixlab.bribebank.ui.MainUiState
 import com.homeflixlab.bribebank.ui.MainViewModel
 import com.homeflixlab.bribebank.core.data.invite.InviteRepository
+import com.homeflixlab.bribebank.core.push.PushNavigation
 import dagger.hilt.android.AndroidEntryPoint
 import javax.inject.Inject
 
@@ -26,6 +27,7 @@ class MainActivity : ComponentActivity() {
     private val viewModel: MainViewModel by viewModels()
 
     @Inject lateinit var invites: InviteRepository
+    @Inject lateinit var pushNavigation: PushNavigation
 
     override fun onCreate(savedInstanceState: Bundle?) {
         val splash = installSplashScreen()
@@ -33,7 +35,7 @@ class MainActivity : ComponentActivity() {
         // Keep the splash up until settings and the saved session are loaded (no network wait).
         splash.setKeepOnScreenCondition { viewModel.uiState.value is MainUiState.Loading }
         // A join link (only on a fresh start: a recreated activity already handled it).
-        if (savedInstanceState == null) invites.offer(intent?.data?.toString())
+        if (savedInstanceState == null) openLink(intent)
 
         setContent {
             val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -56,6 +58,12 @@ class MainActivity : ComponentActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        invites.offer(intent.data?.toString())
+        openLink(intent)
+    }
+
+    /** A notification tap or shortcut (bribebank://open…), or a join link. */
+    private fun openLink(intent: Intent?) {
+        val uri = intent?.data?.toString()
+        if (!pushNavigation.offer(uri)) invites.offer(uri)
     }
 }

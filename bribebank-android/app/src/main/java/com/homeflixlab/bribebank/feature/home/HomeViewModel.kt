@@ -102,7 +102,13 @@ class HomeViewModel @Inject constructor(
     private val serverConfig: ServerConfig,
     private val localNetwork: LocalNetworkPermission,
     @IoDispatcher private val ioDispatcher: CoroutineDispatcher,
+    private val pushNavigation: com.homeflixlab.bribebank.core.push.PushNavigation,
 ) : ViewModel() {
+
+    /** A notification tap or shortcut waiting to be opened. */
+    val destination = pushNavigation.pending
+
+    fun takeDestination() = pushNavigation.take()
 
     private val refreshing = MutableStateFlow(false)
     private val localNetworkBlocked = MutableStateFlow(false)

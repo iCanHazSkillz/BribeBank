@@ -36,6 +36,11 @@ sealed interface SessionState {
     data class SignedIn(val currentUser: CurrentUser, val offline: Boolean = false) : SessionState
 }
 
+/** Runs while the token still works, when someone signs out on purpose (push unregisters here). */
+fun interface BeforeLogout {
+    suspend fun run()
+}
+
 enum class SignOutReason {
     /** Token rejected (expired/invalid). */
     SESSION_EXPIRED,
@@ -60,6 +65,7 @@ class SessionRepository @Inject constructor(
     private val settingsRepository: AppSettingsRepository,
     sessionEvents: SessionEventBus,
     @ApplicationScope private val scope: CoroutineScope,
+    private val beforeLogout: BeforeLogout = BeforeLogout {},
 ) {
     private val _state = MutableStateFlow<SessionState>(SessionState.Loading)
     val state: StateFlow<SessionState> = _state.asStateFlow()
@@ -164,7 +170,11 @@ class SessionRepository @Inject constructor(
     suspend fun resetForgottenPassword(username: String, recoveryKey: String, newPassword: String): ApiResult<RecoveryKey> =
         authRemote.resetForgottenPassword(username, recoveryKey, newPassword)
 
-    suspend fun logout() = scope.async { signOut(reason = null) }.await()
+    suspend fun logout() = scope.async {
+        // While the token still works: this phone stops getting the family's pushes.
+        beforeLogout.run()
+        signOut(reason = null)
+    }.await()
 
     /** Swaps in a fresh token after changing your own password, so this phone stays signed in. */
     suspend fun replaceToken(token: String) {

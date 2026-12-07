@@ -98,6 +98,8 @@ import com.homeflixlab.bribebank.feature.library.WheelEditorScreen
 import com.homeflixlab.bribebank.feature.account.MemberScreen
 import com.homeflixlab.bribebank.feature.parent.AddMemberScreen
 import com.homeflixlab.bribebank.navigation.TabKey
+import com.homeflixlab.bribebank.core.push.PushDestination
+import com.homeflixlab.bribebank.feature.parent.LocalParent
 import com.homeflixlab.bribebank.navigation.TeenActivityKey
 import com.homeflixlab.bribebank.navigation.TeenMeKey
 import com.homeflixlab.bribebank.navigation.TeenShopKey
@@ -171,8 +173,15 @@ fun HomeRoute(onOpenSettings: () -> Unit, viewModel: HomeViewModel = hiltViewMod
             },
         )
     }
+    val destination by viewModel.destination.collectAsStateWithLifecycle()
     CompositionLocalProvider(LocalHome provides HomeState(ui, data, actions)) {
         val shell = @Composable {
+            val parent = LocalParent.current
+            LaunchedEffect(destination, navigation) {
+                val target = destination ?: return@LaunchedEffect
+                viewModel.takeDestination()
+                openDestination(target, navigation, isParent, openGive = { parent?.openGive() })
+            }
             HomeShell(
                 tabs = tabs,
                 navigation = navigation,
@@ -250,6 +259,27 @@ private fun HomeShell(
     }
 }
 
+/** Opens what a notification tap or app shortcut points at, for this person's tabs. */
+private fun openDestination(target: PushDestination, navigation: TabNavigation, isParent: Boolean, openGive: () -> Unit) {
+    if (isParent) {
+        when (target) {
+            is PushDestination.Review -> navigation.open(ParentInboxKey, ParentReviewKey(target.assignmentId))
+            PushDestination.Shop -> navigation.open(ParentLibraryKey)
+            PushDestination.Give -> {
+                navigation.open(ParentInboxKey)
+                openGive()
+            }
+            else -> navigation.open(ParentInboxKey)
+        }
+    } else {
+        when (target) {
+            PushDestination.Shop -> navigation.open(TeenShopKey)
+            PushDestination.Activity -> navigation.open(TeenActivityKey)
+            else -> navigation.open(TeenTodayKey)
+        }
+    }
+}
+
 /**
  * One back stack per tab (Nav3 "multiple back stacks" recipe): the first tab is home, so
  * Back from another tab's root returns there, and Back on the first tab's root leaves the app.
@@ -275,6 +305,16 @@ class TabNavigation(
         } else {
             stacks.getValue(currentTab).add(key)
         }
+    }
+
+    /** Shows [tab] from its root (closing what was open), then [then] on top of it if given. */
+    fun open(tab: TabKey, then: NavKey? = null) {
+        if (tab !in stacks) return
+        stacks.values.forEach { stack -> stack.removeAll { it is ClosesOnTabSwitch } }
+        selected.intValue = tabs.indexOf(tab)
+        val stack = stacks.getValue(tab)
+        while (stack.size > 1) stack.removeLastOrNull()
+        then?.let { stack.add(it) }
     }
 
     fun goBack() {

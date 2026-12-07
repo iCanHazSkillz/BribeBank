@@ -1,5 +1,6 @@
 package com.homeflixlab.bribebank.feature.teen
 
+import com.homeflixlab.bribebank.feature.home.NotificationAskCard
 import androidx.compose.foundation.shape.CircleShape
 import com.homeflixlab.bribebank.feature.home.ActivityFeed
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -165,6 +166,10 @@ fun TodayScreen() {
                     goal = data.home?.goal?.let { GoalProgress(it.title, it.cost, me.ticketBalance) },
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
                 )
+            }
+            // Just sent something for a check: the moment to offer notifications.
+            if (data.home?.tasks.orEmpty().any { it.status == BountyStatus.COMPLETED }) {
+                item { NotificationAskCard(isParent = false, modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) }
             }
             if (streakTask != null) {
                 item {

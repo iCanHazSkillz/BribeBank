@@ -4,8 +4,11 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.stringSetPreferencesKey
+import com.homeflixlab.bribebank.core.model.AssignedReward
 import com.homeflixlab.bribebank.core.model.Goal
 import com.homeflixlab.bribebank.core.model.HistoryEvent
+import com.homeflixlab.bribebank.core.model.PrizeStatus
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import javax.inject.Inject
@@ -64,4 +67,45 @@ object WinDetector {
     }
 
     private val EARNING_ACTIONS = setOf("VERIFIED_TASK", "RECEIVED_TICKETS", "EARNED_STREAK_TICKETS", "STREAK_REWARD_GRANTED")
+}
+
+/** Remembers, per user, which given rewards the kid has already unwrapped. */
+interface SeenRewardsStore {
+    /** Null until the first sighting: everything already there then counts as seen. */
+    fun seenRewards(userId: String): Flow<Set<String>?>
+    suspend fun setSeenRewards(userId: String, ids: Set<String>)
+}
+
+@Singleton
+class DataStoreSeenRewardsStore @Inject constructor(
+    private val dataStore: DataStore<Preferences>,
+) : SeenRewardsStore {
+    private fun key(userId: String) = stringSetPreferencesKey("seen_rewards_$userId")
+
+    override fun seenRewards(userId: String): Flow<Set<String>?> = dataStore.data.map { it[key(userId)] }
+
+    override suspend fun setSeenRewards(userId: String, ids: Set<String>) {
+        dataStore.edit { it[key(userId)] = ids }
+    }
+}
+
+/** Rewards a parent gave that the kid hasn't unwrapped yet: they arrive as presents. */
+object GiftDetector {
+
+    /** Oldest first, so they open in the order they were given. Store purchases aren't gifts. */
+    fun unopened(seen: Set<String>?, rewards: List<AssignedReward>): List<AssignedReward> {
+        if (seen == null) return emptyList()
+        return rewards.filter { it.isGift() && it.id !in seen }.sortedBy { it.assignedAt }
+    }
+
+    /** What to remember after unwrapping [opened]: only ids still around, so the set can't grow forever. */
+    fun remember(seen: Set<String>?, rewards: List<AssignedReward>, opened: Collection<String>): Set<String> {
+        val current = rewards.mapTo(mutableSetOf()) { it.id }
+        return (seen.orEmpty() intersect current) + opened
+    }
+
+    /** First sighting, or animations off: everything there now is simply seen. */
+    fun baseline(rewards: List<AssignedReward>): Set<String> = rewards.filter { it.isGift() }.mapTo(mutableSetOf()) { it.id }
+
+    private fun AssignedReward.isGift() = status == PrizeStatus.AVAILABLE && !isStorePurchase
 }
