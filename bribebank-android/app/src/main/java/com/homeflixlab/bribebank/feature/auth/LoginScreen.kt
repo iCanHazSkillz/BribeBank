@@ -1,13 +1,12 @@
 package com.homeflixlab.bribebank.feature.auth
 
 import androidx.compose.material.icons.filled.Fingerprint
-import androidx.compose.material.icons.filled.Key
 import androidx.compose.foundation.layout.Column
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.LocalContentColor
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import com.homeflixlab.bribebank.core.designsystem.component.BlockCard
 
@@ -65,10 +64,7 @@ fun LoginRoute(
         onPauseOrDispose {}
     }
     val biometric = rememberBiometricAsk()
-    val activity = LocalContext.current
-    LoginScreen(
-        uiState = uiState,
-        onQuickSignIn = {
+    val quickSignIn = {
             viewModel.startQuickSignIn { cipher ->
                 biometric.ask(
                     title = "Sign in to BribeBank",
@@ -78,8 +74,17 @@ fun LoginRoute(
                     onError = { message -> message?.let(viewModel::quickSignInError) },
                 )
             }
-        },
-        onPasskey = { viewModel.signInWithPasskey(activity) },
+        }
+    // Set up for fingerprint sign-in: ask right away instead of waiting for a tap.
+    LaunchedEffect(uiState.autoPrompt) {
+        if (uiState.autoPrompt) {
+            viewModel.autoPromptShown()
+            quickSignIn()
+        }
+    }
+    LoginScreen(
+        uiState = uiState,
+        onQuickSignIn = quickSignIn,
         onUsernameChange = viewModel::onUsernameChange,
         onPasswordChange = viewModel::onPasswordChange,
         onSubmit = viewModel::submit,
@@ -103,7 +108,6 @@ fun LoginScreen(
     onOpenSettings: () -> Unit,
     onLocalNetworkGranted: () -> Unit = {},
     onQuickSignIn: () -> Unit = {},
-    onPasskey: () -> Unit = {},
 ) {
     val focusManager = LocalFocusManager.current
     AuthLayout(
@@ -150,10 +154,6 @@ fun LoginScreen(
             focusManager.clearFocus()
             onSubmit()
         })
-        OutlinedButton(onClick = onPasskey, enabled = !uiState.quickBusy && !uiState.submitting, modifier = Modifier.fillMaxWidth()) {
-            Icon(Icons.Filled.Key, contentDescription = null, modifier = Modifier.padding(end = 8.dp))
-            Text("Use a passkey")
-        }
         TextButton(onClick = onForgotPassword, modifier = Modifier.align(Alignment.CenterHorizontally)) {
             Text("Forgot parent password?")
         }

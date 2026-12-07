@@ -25,9 +25,6 @@ import com.homeflixlab.bribebank.core.network.model.JoinFamilyRequest
 import com.homeflixlab.bribebank.core.network.model.LoginRequest
 import com.homeflixlab.bribebank.core.network.model.MeResponse
 import com.homeflixlab.bribebank.core.network.model.NotificationDto
-import com.homeflixlab.bribebank.core.network.model.PasskeyChallengeDto
-import com.homeflixlab.bribebank.core.network.model.PasskeyDto
-import com.homeflixlab.bribebank.core.network.model.PasskeyVerifyRequest
 import com.homeflixlab.bribebank.core.network.model.PasswordChangeRequest
 import com.homeflixlab.bribebank.core.network.model.PasswordChangeResponse
 import com.homeflixlab.bribebank.core.network.model.PauseSeriesRequest
@@ -121,24 +118,6 @@ interface AuthApi {
 
     @POST("auth/quick-login/prompt-seen")
     suspend fun markQuickLoginPromptSeen()
-
-    @POST("auth/passkeys/register/options")
-    suspend fun passkeyRegisterOptions(): PasskeyChallengeDto
-
-    @POST("auth/passkeys/register/verify")
-    suspend fun verifyPasskeyRegistration(@Body body: PasskeyVerifyRequest)
-
-    @GET("auth/passkeys")
-    suspend fun listPasskeys(): List<PasskeyDto>
-
-    @DELETE("auth/passkeys/{id}")
-    suspend fun removePasskey(@Path("id") id: String)
-
-    @POST("auth/passkeys/authenticate/options")
-    suspend fun passkeyAuthOptions(): PasskeyChallengeDto
-
-    @POST("auth/passkeys/authenticate/verify")
-    suspend fun verifyPasskeyAuthentication(@Body body: PasskeyVerifyRequest): TokenResponse
 
     @POST("auth/device-token/create")
     suspend fun createDeviceToken(@Body body: DeviceTokenCreateRequest): DeviceTokenDto

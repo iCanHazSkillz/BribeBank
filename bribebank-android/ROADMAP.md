@@ -47,7 +47,7 @@ There are no hard blockers. Mobile clients aren't subject to CORS, and recurrenc
 |---|---|---|
 | Push when app closed | The API only does Web Push | FCM token table, endpoints and FCM HTTP v1 sends, with action buttons in the payload (done in M5 API; M10 app) |
 | Actionable notifications | Approve/Done from the notification shade | Notification actions call the API through a `BroadcastReceiver` + WorkManager, with no UI (M10) |
-| Passkeys (Credential Manager) | The API verifies only the web origin | Accept the `android:apk-key-hash:<sha256>` origin and publish `assetlinks.json`. Needs a public HTTPS domain (M11) |
+| Passkeys | The API verifies only the web origin | Dropped (2026-12-06): password plus fingerprint sign-in instead (M11) |
 | Realtime in background | Android won't keep SSE open while the app is in the background | SSE in the foreground only (done in M3); FCM covers the background |
 | Offline use | No delta-sync endpoints | Encrypted family snapshot (done in M3); writes need the network |
 | Photos and avatars | Stored as base64 `TEXT` in Postgres | Upload to server disk, served by URL to the family; existing rows migrated (done in M5) |
@@ -64,7 +64,7 @@ There are no hard blockers. Mobile clients aren't subject to CORS, and recurrenc
   - Firebase Messaging with notification actions
   - Glance widgets
   - CameraX or `TakePicture` + Photo Picker for photo proof
-  - Credential Manager (passkeys), BiometricPrompt
+  - BiometricPrompt (fingerprint sign-in)
   - Storage Access Framework / share sheet for template import/export
   - haptics (`HapticFeedback` / `VibrationEffect` primitives)
 - **Modules**: a single `:app` module, organized by feature (`core/{model,network,data,realtime,designsystem}`, `feature/{auth,teen/*,parent/*,settings}`). Split into Gradle modules only if build times grow.
@@ -401,39 +401,34 @@ Original M3 scope:
   - **Dad:** "Task completed" came through on the Waiting for you channel, and **Approve** from the shade approved it (VERIFIED).
   - Dev run: `MSYS_NO_PATHCONV=1 BRIBEBANK_DEV_FCM_FILE=/run/bribebank/fcm.json docker compose -f bribebank-android/dev/docker-compose.yml up -d api`. The key lives in `dev/secrets/` (git-ignored). In Git Bash, path conversion must be off, or the container gets a Windows path.
 
-**M11 — Quick login** ✅ *(done 2026-12-06; passkeys wait for an https domain to test end to end)*
+**M11 — Quick login** ✅ *(done 2026-12-06)*
+- *Decided 2026-12-06*: **no passkeys.** Password plus fingerprint is enough. The app has no passkey code. The API's passkey routes stay only for the web app and go with it in M12.
 - *Done — fingerprint sign-in* (`QuickLoginVault`, `QuickLoginRepository`):
   - The server's device token (`/auth/device-token/*`) is wrapped by an RSA key in the Keystore.
   - The private key works only right after a strong biometric check, and is destroyed when a fingerprint is added.
   - Wrapping uses the public key, so after you change your own password the token is renewed without asking.
-  - One account per phone and per server. The sign-in screen shows a lime "Continue as Kiddo" card.
-  - Signing out on purpose keeps it. A revoked token (password changed or reset, turned off elsewhere) or a lost key is forgotten, with a plain message to use the password.
+  - One account per phone and per server.
+  - **The sign-in screen asks for the fingerprint as soon as it opens.** It doesn't when you just tapped Sign out (you may be switching accounts), or when the password changed (the server already ended it). The "Continue as Kiddo" card stays, to try again.
+  - A revoked token (password changed or reset, turned off) or a lost key is forgotten, with a plain message to use the password.
   - The offer comes once after a password sign-in (the server's `quick-login/prompt-seen`), and Me → Fingerprint sign-in switches it on or off. Off revokes the token on the server.
-  - The platform BiometricPrompt is used, so no FragmentActivity is needed.
-- *Done — passkeys* (`Passkeys`, Credential Manager 1.6):
-  - The sign-in screen has "Use a passkey". Me → Passkeys lists, adds and removes them.
-  - Cancelling stays quiet. When the address can't vouch for the app, the message explains that passkeys need an https web address.
-- *Done — API*:
-  - WebAuthn accepts the app's origin, `android:apk-key-hash:<base64url cert SHA-256>`, next to the web origin(s); `WEBAUTHN_ORIGIN` may be a list.
-  - `GET /.well-known/assetlinks.json` serves `handle_all_urls` and `get_login_creds` for `ANDROID_APP_PACKAGES` and `ANDROID_APP_CERT_SHA256` (both in `.env.example` and the compose files).
-  - **Fixed:** a password change, reset or recovery now revokes the user's device tokens. Before, a device token outlived the password.
-  - **Fixed:** passkey challenges are claimed atomically (`updateMany … usedAt: null`), so a replayed or doubled response can't sign in twice.
-- *To finish passkeys on a real server*:
-  1. Set `WEBAUTHN_RP_ID` and `WEBAUTHN_ORIGIN` to the https domain.
-  2. Set `ANDROID_APP_CERT_SHA256` to the release (M12) and debug fingerprints.
-  3. Route `https://<domain>/.well-known/assetlinks.json` to the API.
-- *Tests*: 203 app unit tests (`QuickLoginRepositoryTest`: on, sign-in, revoked, key lost, off, renew) and 127 API tests (asset links and origins, challenge replay).
+  - The platform BiometricPrompt is used, and `USE_BIOMETRIC` is declared.
+- *Done — API fixes*:
+  - A password change, reset or recovery now revokes the user's device tokens. Before, a device token on a lost phone outlived the password.
+  - Passkey challenges are claimed atomically, so the web app can't sign in twice with one response.
+- *Tests*: 203 app unit tests (`QuickLoginRepositoryTest`: on, sign-in, revoked, key lost, off, renew) and 123 API tests (challenge replay).
 - *Verified*:
-  - **Live API:** a device token stops working after a parent resets the password, and asset links are served with the debug certificate.
+  - **Live API:** a device token is refused (401) after a parent resets the password.
   - **On the S25:**
     - The offer after a password sign-in, then the system fingerprint sheet.
-    - Signed out, then "Continue as Kiddo" with a fingerprint signed straight in (the server shows the token used).
-    - "Use a passkey" opens the system sheet, and cancelling is quiet.
+    - "Continue as Kiddo" with a real fingerprint signed straight in.
+    - After a deliberate sign-out, there's no automatic sheet.
+    - After reopening the app, the sheet came up by itself and a touch signed Dad in.
 
 **M12 — Retire the web & release 2.0**
 - *Remove*:
   - `bribebank-frontend/`, its build/deploy files and CI
   - web-push/VAPID code and env vars
+  - the WebAuthn passkey routes, `PasskeyCredential`/`AuthChallenge` and `@simplewebauthn/server` (the app doesn't use passkeys)
   - the TWA wrapper (`com.homeflixlab.bribebank.twa`)
   - Update `docker-compose*.yml` (API + Postgres + media volume only), `README.md` and the docs.
 - *Harden*: R8 rules, baseline profile, accessibility pass (TalkBack, contrast in all themes, font scaling), crash reporting, strict mode clean.

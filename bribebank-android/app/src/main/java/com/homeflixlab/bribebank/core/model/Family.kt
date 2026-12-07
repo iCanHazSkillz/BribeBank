@@ -98,7 +98,4 @@ data class QuickLoginStatus(
 )
 
 @Serializable
-data class Passkey(val id: String, val createdAt: Instant?, val lastUsedAt: Instant?, val transports: List<String>)
-
-@Serializable
 data class DeviceToken(val token: String, val deviceKeyId: String)

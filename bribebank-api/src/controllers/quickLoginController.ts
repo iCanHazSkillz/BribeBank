@@ -9,7 +9,6 @@ import {
 } from "@simplewebauthn/server";
 import { prisma } from "../lib/prisma.js";
 import { config } from "../config.js";
-import { expectedOrigins } from "../lib/androidApp.js";
 import { AuthChallengeType } from "@prisma/client";
 
 const CHALLENGE_TTL_MS = 5 * 60 * 1000;
@@ -203,7 +202,7 @@ export const verifyPasskeyRegistration = async (req: Request, res: Response) => 
     const verification = await verifyRegistrationResponse({
       response: response as any,
       expectedChallenge: challenge.challenge,
-      expectedOrigin: expectedOrigins(),
+      expectedOrigin: config.webauthnOrigin,
       expectedRPID: config.webauthnRpId,
       requireUserVerification: true,
     });
@@ -401,7 +400,7 @@ export const verifyPasskeyAuthentication = async (req: Request, res: Response) =
     const verification = await verifyAuthenticationResponse({
       response: response as any,
       expectedChallenge: challenge.challenge,
-      expectedOrigin: expectedOrigins(),
+      expectedOrigin: config.webauthnOrigin,
       expectedRPID: config.webauthnRpId,
       requireUserVerification: true,
       authenticator: {

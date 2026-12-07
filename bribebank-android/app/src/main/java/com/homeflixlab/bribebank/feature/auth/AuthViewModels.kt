@@ -45,8 +45,10 @@ data class LoginUiState(
     val needsLocalNetworkPermission: Boolean = false,
     /** Set up for fingerprint sign-in on this phone (and this server). */
     val quickAccount: QuickLoginAccount? = null,
-    /** Fingerprint or passkey sign-in in progress. */
+    /** Fingerprint sign-in in progress. */
     val quickBusy: Boolean = false,
+    /** Ask for the fingerprint as soon as the screen shows (once). */
+    val autoPrompt: Boolean = false,
 )
 
 @HiltViewModel
@@ -58,7 +60,6 @@ class LoginViewModel @Inject constructor(
     private val localNetwork: LocalNetworkPermission,
     @IoDispatcher private val ioDispatcher: CoroutineDispatcher,
     private val quickLogin: QuickLoginRepository,
-    private val passkeys: Passkeys,
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(LoginUiState())
@@ -99,7 +100,10 @@ class LoginViewModel @Inject constructor(
     init {
         viewModelScope.launch {
             quickLogin.account.collect { account ->
-                _uiState.update { it.copy(quickAccount = account?.takeIf { quickLogin.biometricsAvailable() }) }
+                val usable = account?.takeIf { quickLogin.biometricsAvailable() }
+                _uiState.update {
+                    it.copy(quickAccount = usable, autoPrompt = usable != null && shouldAutoPrompt())
+                }
             }
         }
     }
@@ -131,19 +135,23 @@ class LoginViewModel @Inject constructor(
         }
     }
 
-    fun quickSignInError(message: String) = _uiState.update { it.copy(error = message) }
+    private var autoPrompted = false
 
-    /** [activity]: the system passkey sheet opens over it. */
-    fun signInWithPasskey(activity: android.content.Context) {
-        if (_uiState.value.quickBusy) return
-        _uiState.update { it.copy(quickBusy = true, error = null, signOutReason = null) }
-        viewModelScope.launch {
-            val outcome = passkeys.signIn(activity)
-            _uiState.update {
-                it.copy(quickBusy = false, error = (outcome as? PasskeyOutcome.Failed)?.message)
-            }
-        }
+    /**
+     * Straight to the fingerprint, once per visit, unless they just signed out on purpose (then
+     * they're likely switching accounts) or the password changed (the server ended it).
+     */
+    private fun shouldAutoPrompt(): Boolean {
+        val reason = (sessionRepository.state.value as? SessionState.SignedOut)?.reason
+        return !autoPrompted && !sessionRepository.signedOutOnPurpose && reason != SignOutReason.PASSWORD_CHANGED
     }
+
+    fun autoPromptShown() {
+        autoPrompted = true
+        _uiState.update { it.copy(autoPrompt = false) }
+    }
+
+    fun quickSignInError(message: String) = _uiState.update { it.copy(error = message) }
 
     fun onUsernameChange(value: String) = _uiState.update { it.copy(username = value, error = null) }
     fun onPasswordChange(value: String) = _uiState.update { it.copy(password = value, error = null) }

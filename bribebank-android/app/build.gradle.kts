@@ -139,10 +139,6 @@ dependencies {
     implementation(libs.androidx.glance.appwidget)
     implementation(libs.androidx.glance.material3)
 
-    // Passkeys (Credential Manager; Google Password Manager on older Play services)
-    implementation(libs.androidx.credentials)
-    implementation(libs.androidx.credentials.play.services)
-
     // Unit tests
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)

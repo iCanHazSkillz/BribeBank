@@ -29,7 +29,6 @@ import com.homeflixlab.bribebank.core.model.DeviceToken
 import com.homeflixlab.bribebank.core.model.Family
 import com.homeflixlab.bribebank.core.model.HistoryEvent
 import com.homeflixlab.bribebank.core.model.JoinCode
-import com.homeflixlab.bribebank.core.model.Passkey
 import com.homeflixlab.bribebank.core.model.PrizeStatus
 import com.homeflixlab.bribebank.core.model.PrizeType
 import com.homeflixlab.bribebank.core.model.PurchaseResult
@@ -73,7 +72,6 @@ import com.homeflixlab.bribebank.core.network.model.HistoryEventDto
 import com.homeflixlab.bribebank.core.network.model.JoinCodeResponse
 import com.homeflixlab.bribebank.core.network.model.MeResponse
 import com.homeflixlab.bribebank.core.network.model.NotificationDto
-import com.homeflixlab.bribebank.core.network.model.PasskeyDto
 import com.homeflixlab.bribebank.core.network.model.PurchaseResultDto
 import com.homeflixlab.bribebank.core.network.model.QuickLoginStatusDto
 import com.homeflixlab.bribebank.core.network.model.RecoveryKeyDto
@@ -174,7 +172,6 @@ fun JoinCodeResponse.toDomain() = JoinCode(code = joinCode, expiresAt = expires,
 fun RecoveryKeyStatusDto.toDomain() = RecoveryKeyStatus(configured = configured, updatedAt = updatedAt)
 fun RecoveryKeyDto.toDomain() = RecoveryKey(key = recoveryKey, updatedAt = updatedAt)
 fun QuickLoginStatusDto.toDomain() = QuickLoginStatus(hasPasskey, hasDeviceTokenMethod, setupPromptSeen, needsInitialSetupPrompt)
-fun PasskeyDto.toDomain() = Passkey(id = id, createdAt = createdAt, lastUsedAt = lastUsedAt, transports = transports)
 fun DeviceTokenDto.toDomain() = DeviceToken(token = token, deviceKeyId = deviceKeyId)
 
 // ---- Rewards ------------------------------------------------------------------------------

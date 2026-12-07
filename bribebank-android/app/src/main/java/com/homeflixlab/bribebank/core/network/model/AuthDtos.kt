@@ -40,9 +40,6 @@ data class ForgotPasswordRequest(
 )
 
 @Serializable
-data class PasskeyVerifyRequest(val challengeId: String, val response: JsonElement)
-
-@Serializable
 data class DeviceTokenCreateRequest(val deviceKeyId: String)
 
 @Serializable
@@ -50,7 +47,7 @@ data class DeviceTokenLoginRequest(val token: String)
 
 // ---- Responses --------------------------------------------------------------------------
 
-/** register-parent, login, join-family, passkey and device-token logins all return a JWT. */
+/** register-parent, login, join-family and device-token logins all return a JWT. */
 @Serializable
 data class TokenResponse(
     val token: String,
@@ -120,17 +117,6 @@ data class QuickLoginStatusDto(
 )
 
 /** WebAuthn options are passed through untouched to Credential Manager (M10). */
-@Serializable
-data class PasskeyChallengeDto(val challengeId: String, val options: JsonObject)
-
-@Serializable
-data class PasskeyDto(
-    val id: String,
-    val createdAt: Instant? = null,
-    val lastUsedAt: Instant? = null,
-    val transports: List<String> = emptyList(),
-)
-
 @Serializable
 data class DeviceTokenDto(val token: String, val deviceKeyId: String)
 

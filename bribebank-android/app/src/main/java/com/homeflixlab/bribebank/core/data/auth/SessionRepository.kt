@@ -163,9 +163,6 @@ class SessionRepository @Inject constructor(
             is ApiResult.Success -> completeSignIn(token.data, username)
         }
 
-    /** Passkey sign-in: the server already checked the signature and sends a session token. */
-    suspend fun loginWithSessionToken(token: SessionToken): ApiResult<CurrentUser> = completeSignIn(token, null)
-
     /** Child self-signup with a parent's 6-character join code. */
     suspend fun joinFamily(joinCode: String, displayName: String, username: String, password: String): ApiResult<CurrentUser> {
         val normalized = username.trim().lowercase()
@@ -180,7 +177,16 @@ class SessionRepository @Inject constructor(
     suspend fun resetForgottenPassword(username: String, recoveryKey: String, newPassword: String): ApiResult<RecoveryKey> =
         authRemote.resetForgottenPassword(username, recoveryKey, newPassword)
 
+    /**
+     * True after someone tapped Sign out in this run of the app: the sign-in screen then waits
+     * for them instead of asking for a fingerprint straight away.
+     */
+    @Volatile
+    var signedOutOnPurpose: Boolean = false
+        private set
+
     suspend fun logout() = scope.async {
+        signedOutOnPurpose = true
         // While the token still works: this phone stops getting the family's pushes.
         beforeLogout.run()
         signOut(reason = null)
@@ -201,7 +207,7 @@ class SessionRepository @Inject constructor(
      * cancels the sign-in screen's coroutine, so nothing here may depend on the caller's scope.
      * Everything is persisted before the state is published.
      */
-    private suspend fun completeSignIn(token: SessionToken, username: String?): ApiResult<CurrentUser> =
+    private suspend fun completeSignIn(token: SessionToken, username: String): ApiResult<CurrentUser> =
         scope.async {
             val serverUrl = settingsRepository.settings.first().serverUrl
                 ?: return@async ApiResult.Failure(ApiError.NoServer)
@@ -213,7 +219,8 @@ class SessionRepository @Inject constructor(
                 }
                 is ApiResult.Success -> {
                     val stored = StoredSession(token.value, serverUrl, profile.data)
-                    settingsRepository.setLastUsername(username ?: profile.data.toDomain().user.username)
+                    settingsRepository.setLastUsername(username)
+                    signedOutOnPurpose = false
                     mutex.withLock {
                         sessionStore.save(stored)
                         session = stored

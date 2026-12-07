@@ -13,8 +13,4 @@ export const config = {
     mediaDir: process.env.MEDIA_DIR || "./media",
     /** Firebase service account JSON for Android push; push to the app is off without it. */
     fcmServiceAccountFile: process.env.FCM_SERVICE_ACCOUNT_FILE || "",
-    /** Android app package names, comma-separated (for passkeys and assetlinks.json). */
-    androidPackages: process.env.ANDROID_APP_PACKAGES || "com.homeflixlab.bribebank",
-    /** SHA-256 fingerprints of the app's signing certificates (`AB:CD:…`), comma-separated. */
-    androidCertSha256: process.env.ANDROID_APP_CERT_SHA256 || "",
 };

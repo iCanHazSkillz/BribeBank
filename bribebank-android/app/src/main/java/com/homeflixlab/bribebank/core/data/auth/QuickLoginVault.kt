@@ -46,9 +46,10 @@ class KeystoreQuickLoginVault @Inject constructor(
     @ApplicationContext private val context: Context,
 ) : QuickLoginVault {
 
-    override fun canUseBiometrics(): Boolean =
+    override fun canUseBiometrics(): Boolean = runCatching {
         context.getSystemService(BiometricManager::class.java)
             ?.canAuthenticate(BiometricManager.Authenticators.BIOMETRIC_STRONG) == BiometricManager.BIOMETRIC_SUCCESS
+    }.getOrDefault(false)
 
     override fun wrap(token: String): ByteArray {
         val certificate = keyStore().getCertificate(ALIAS) ?: run { generate(); keyStore().getCertificate(ALIAS) }

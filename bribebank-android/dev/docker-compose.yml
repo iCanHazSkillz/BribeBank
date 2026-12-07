@@ -35,9 +35,6 @@ services:
       TZ: America/Edmonton
       WEBAUTHN_RP_ID: localhost
       WEBAUTHN_ORIGIN: http://localhost:5173
-      # Passkeys from the app (only usable once the server has an https domain; see ROADMAP M11).
-      ANDROID_APP_PACKAGES: com.homeflixlab.bribebank,com.homeflixlab.bribebank.debug
-      ANDROID_APP_CERT_SHA256: ${BRIBEBANK_DEV_ANDROID_CERT:-}
       MEDIA_DIR: /app/media
       # To test push: put a Firebase service account JSON in bribebank-android/dev/secrets/
       # (git-ignored) and set BRIBEBANK_DEV_FCM_FILE=/run/bribebank/<file>.json
