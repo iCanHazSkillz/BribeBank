@@ -343,7 +343,7 @@ Original M3 scope:
       - saving tasks to a file and adding it back: nothing new is created
       - adding and removing an account picture
 
-**M10 — Push, notifications & widgets** ✅ *(done 2026-12-06, except the live FCM check: needs a Firebase project)*
+**M10 — Push, notifications & widgets** ✅ *(done 2026-12-06)*
 - *Done — push* (`core/push`):
   - `PushService` (FirebaseMessagingService) builds every notification itself from the server's data message. It shows nothing while the app is on screen, since realtime already shows it there, and it refreshes the data and widgets.
   - Channels:
@@ -394,7 +394,12 @@ Original M3 scope:
   - **Parent notification:** Approve from the shade ("Approved ✓", server VERIFIED). Tapping a notification opens Review.
   - **Shortcuts and links:** the Give link opens the Give sheet. Shortcuts change with the role and are cleared on sign-out, and so are notifications.
   - **Widgets:** the Tickets widget is on the home screen with the live balance and goal. The phone's launcher didn't place the other three, so only their code paths and the snapshot tests cover them.
-- *Left*: a live FCM round trip once a Firebase project exists (`google-services.json` + service account).
+- *Verified with real FCM* (Firebase project `bribebank`, dev API with the service account):
+  - **Kiddo:** "New task assigned" arrived with the app closed, and **Done** from the shade sent the task (COMPLETED). Approving it as Dad pushed "Your task was verified ✅ +3".
+  - **Taps:** tapping "New reward" opened the app on the win moment, then the present. Opening the present cleared its notification.
+  - **Token moves with the account:** signing out removes the phone's token on the server, and signing in as someone else registers it for them.
+  - **Dad:** "Task completed" came through on the Waiting for you channel, and **Approve** from the shade approved it (VERIFIED).
+  - Dev run: `MSYS_NO_PATHCONV=1 BRIBEBANK_DEV_FCM_FILE=/run/bribebank/fcm.json docker compose -f bribebank-android/dev/docker-compose.yml up -d api`. The key lives in `dev/secrets/` (git-ignored). In Git Bash, path conversion must be off, or the container gets a Windows path.
 
 **M11 — Quick login**
 - Biometric unlock: the server device token wrapped by a Keystore key, using the existing `/auth/device-token/*` routes.
