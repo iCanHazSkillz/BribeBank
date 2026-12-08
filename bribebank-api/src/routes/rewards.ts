@@ -13,6 +13,7 @@ import {
   rejectAssignedPrize,
   deleteAssignedPrize,
 } from "../controllers/rewardController.js";
+import { archiveReward, restoreReward } from "../controllers/templateArchiveController.js";
 
 const router = Router();
 
@@ -21,6 +22,8 @@ router.get("/families/:familyId/rewards", authMiddleware, getFamilyRewards);
 router.post("/families/:familyId/rewards", authMiddleware, createReward);
 router.put("/rewards/:id", authMiddleware, updateReward);
 router.delete("/rewards/:id", authMiddleware, deleteReward);
+router.post("/rewards/:id/archive", authMiddleware, archiveReward);
+router.post("/rewards/:id/restore", authMiddleware, restoreReward);
 
 // Assigned prizes
 router.get(

@@ -1,5 +1,15 @@
 package com.homeflixlab.bribebank.feature.auth
 
+import androidx.compose.material.icons.filled.Fingerprint
+import androidx.compose.foundation.layout.Column
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.ui.text.font.FontWeight
+import com.homeflixlab.bribebank.core.designsystem.component.BlockCard
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -53,8 +63,28 @@ fun LoginRoute(
         viewModel.checkServer()
         onPauseOrDispose {}
     }
+    val biometric = rememberBiometricAsk()
+    val quickSignIn = {
+            viewModel.startQuickSignIn { cipher ->
+                biometric.ask(
+                    title = "Sign in to BribeBank",
+                    subtitle = uiState.quickAccount?.let { "as ${it.displayName}" },
+                    cipher = cipher,
+                    onSuccess = { unlocked -> unlocked?.let(viewModel::finishQuickSignIn) },
+                    onError = { message -> message?.let(viewModel::quickSignInError) },
+                )
+            }
+        }
+    // Set up for fingerprint sign-in: ask right away instead of waiting for a tap.
+    LaunchedEffect(uiState.autoPrompt) {
+        if (uiState.autoPrompt) {
+            viewModel.autoPromptShown()
+            quickSignIn()
+        }
+    }
     LoginScreen(
         uiState = uiState,
+        onQuickSignIn = quickSignIn,
         onUsernameChange = viewModel::onUsernameChange,
         onPasswordChange = viewModel::onPasswordChange,
         onSubmit = viewModel::submit,
@@ -77,6 +107,7 @@ fun LoginScreen(
     onForgotPassword: () -> Unit,
     onOpenSettings: () -> Unit,
     onLocalNetworkGranted: () -> Unit = {},
+    onQuickSignIn: () -> Unit = {},
 ) {
     val focusManager = LocalFocusManager.current
     AuthLayout(
@@ -90,6 +121,15 @@ fun LoginScreen(
         if (uiState.needsLocalNetworkPermission) LocalNetworkPermissionCard(onGranted = onLocalNetworkGranted)
         uiState.signOutReason?.let { SignOutNotice(it) }
         AuthErrorBanner(uiState.error)
+        uiState.quickAccount?.let { account ->
+            QuickSignInCard(account.displayName, busy = uiState.quickBusy, onClick = onQuickSignIn)
+            Text(
+                "or sign in with a password",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.align(Alignment.CenterHorizontally),
+            )
+        }
 
         AuthTextField(
             value = uiState.username,
@@ -132,6 +172,25 @@ fun LoginScreen(
         OutlinedButton(onClick = onJoinFamily, modifier = Modifier.fillMaxWidth()) {
             Icon(Icons.Filled.GroupAdd, contentDescription = null, modifier = Modifier.padding(end = 8.dp))
             Text("Join a family with a code")
+        }
+    }
+}
+
+/** "Continue as Kiddo": one tap and a fingerprint. */
+@Composable
+private fun QuickSignInCard(name: String, busy: Boolean, onClick: () -> Unit) {
+    val colors = BribeBankTheme.colors
+    BlockCard(accent = colors.hero, onClick = if (busy) null else onClick, modifier = Modifier.fillMaxWidth()) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("welcome back", style = MaterialTheme.typography.labelLarge)
+                Text("Continue as ${name.substringBefore(' ')}", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+            }
+            if (busy) {
+                CircularProgressIndicator(Modifier.size(32.dp), strokeWidth = 3.dp, color = LocalContentColor.current)
+            } else {
+                Icon(Icons.Filled.Fingerprint, contentDescription = "Sign in with fingerprint", modifier = Modifier.size(40.dp))
+            }
         }
     }
 }

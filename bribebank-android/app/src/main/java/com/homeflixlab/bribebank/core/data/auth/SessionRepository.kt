@@ -156,6 +156,13 @@ class SessionRepository @Inject constructor(
         }
     }
 
+    /** Fingerprint sign-in: the server's device token, unwrapped after a biometric check. */
+    suspend fun loginWithDeviceToken(deviceToken: String, username: String): ApiResult<CurrentUser> =
+        when (val token = authRemote.loginWithDeviceToken(deviceToken)) {
+            is ApiResult.Failure -> token
+            is ApiResult.Success -> completeSignIn(token.data, username)
+        }
+
     /** Child self-signup with a parent's 6-character join code. */
     suspend fun joinFamily(joinCode: String, displayName: String, username: String, password: String): ApiResult<CurrentUser> {
         val normalized = username.trim().lowercase()
@@ -170,7 +177,16 @@ class SessionRepository @Inject constructor(
     suspend fun resetForgottenPassword(username: String, recoveryKey: String, newPassword: String): ApiResult<RecoveryKey> =
         authRemote.resetForgottenPassword(username, recoveryKey, newPassword)
 
+    /**
+     * True after someone tapped Sign out in this run of the app: the sign-in screen then waits
+     * for them instead of asking for a fingerprint straight away.
+     */
+    @Volatile
+    var signedOutOnPurpose: Boolean = false
+        private set
+
     suspend fun logout() = scope.async {
+        signedOutOnPurpose = true
         // While the token still works: this phone stops getting the family's pushes.
         beforeLogout.run()
         signOut(reason = null)
@@ -204,6 +220,7 @@ class SessionRepository @Inject constructor(
                 is ApiResult.Success -> {
                     val stored = StoredSession(token.value, serverUrl, profile.data)
                     settingsRepository.setLastUsername(username)
+                    signedOutOnPurpose = false
                     mutex.withLock {
                         sessionStore.save(stored)
                         session = stored

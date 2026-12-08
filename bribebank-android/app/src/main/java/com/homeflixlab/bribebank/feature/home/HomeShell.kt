@@ -30,7 +30,9 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Snackbar
 import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -120,6 +122,8 @@ class HomeActions(
     val navigate: (NavKey) -> Unit,
     val back: () -> Unit,
     val share: (String) -> Unit,
+    /** A message with an Undo button, up for a few seconds; [onUndo] runs only if it's tapped. */
+    val undoable: (text: String, onUndo: () -> Unit) -> Unit = { text, _ -> message(text) },
 )
 
 class HomeState(val ui: HomeUiState, val data: HomeData, val actions: HomeActions)
@@ -161,6 +165,13 @@ fun HomeRoute(onOpenSettings: () -> Unit, viewModel: HomeViewModel = hiltViewMod
         HomeActions(
             refresh = viewModel::refresh,
             message = { text -> scope.launch { snackbar.currentSnackbarData?.dismiss(); snackbar.showSnackbar(text) } },
+            undoable = { text, onUndo ->
+                scope.launch {
+                    snackbar.currentSnackbarData?.dismiss()
+                    val result = snackbar.showSnackbar(text, actionLabel = "Undo", duration = SnackbarDuration.Short)
+                    if (result == SnackbarResult.ActionPerformed) onUndo()
+                }
+            },
             openSettings = onOpenSettings,
             logout = viewModel::logout,
             setTheme = viewModel::setTheme,
@@ -182,6 +193,8 @@ fun HomeRoute(onOpenSettings: () -> Unit, viewModel: HomeViewModel = hiltViewMod
                 viewModel.takeDestination()
                 openDestination(target, navigation, isParent, openGive = { parent?.openGive() })
             }
+            // Once, after a password sign-in: offer fingerprint sign-in.
+            com.homeflixlab.bribebank.feature.account.QuickLoginOffer(onMessage = actions.message)
             HomeShell(
                 tabs = tabs,
                 navigation = navigation,
@@ -244,7 +257,19 @@ private fun HomeShell(
                     .align(Alignment.BottomCenter)
                     .padding(bottom = 8.dp),
             ) { data ->
-                Snackbar(data, shape = MaterialTheme.shapes.medium, containerColor = colors.ink, contentColor = colors.background)
+                Snackbar(
+                    action = data.visuals.actionLabel?.let { label ->
+                        {
+                            // Same colour as the message, bold: an accent colour on the inverted snackbar was hard to read.
+                            TextButton(onClick = data::performAction) {
+                                Text(label, style = MaterialTheme.typography.labelLarge.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Bold), color = colors.background)
+                            }
+                        }
+                    },
+                    shape = MaterialTheme.shapes.medium,
+                    containerColor = colors.ink,
+                    contentColor = colors.background,
+                ) { Text(data.visuals.message) }
             }
         }
         // Docked, not floating: nothing scrolls behind it. While typing it steps aside so the

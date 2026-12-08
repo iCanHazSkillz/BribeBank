@@ -58,10 +58,11 @@ One request per screen for the Android app. All need auth.
 - `DELETE /auth/device-token/current` (auth; header `x-device-key-id`)
 
 ### Rewards and assigned prizes
-- `GET /families/:familyId/rewards` (auth)
+- `GET /families/:familyId/rewards` (auth) — leaves archived templates out; `?archived=true` lists only those
 - `POST /families/:familyId/rewards` (auth)
 - `PUT /rewards/:id` (auth)
 - `DELETE /rewards/:id` (auth)
+- `POST /rewards/:id/archive`, `POST /rewards/:id/restore` (auth, parent) — sets/clears `archivedAt`; already-given prizes are untouched
 - `GET /families/:familyId/assigned-prizes` (auth)
 - `POST /families/:familyId/assigned-prizes` (auth)
 - `POST /assigned-prizes/:id/claim` (auth)
@@ -71,10 +72,11 @@ One request per screen for the Android app. All need auth.
 - `DELETE /assigned-prizes/:id` (auth)
 
 ### Bounties and assignments
-- `GET /families/:familyId/bounties` (auth)
+- `GET /families/:familyId/bounties` (auth) — leaves archived templates out; `?archived=true` lists only those
 - `POST /families/:familyId/bounties` (auth)
 - `PUT /bounties/:id` (auth)
-- `DELETE /bounties/:id` (auth)
+- `DELETE /bounties/:id` (auth) — also deletes every assignment of it; the app archives instead
+- `POST /bounties/:id/archive`, `POST /bounties/:id/restore` (auth, parent) — sets/clears `archivedAt`; assignments and recurring series keep going
 - `GET /families/:familyId/bounty-assignments` (auth)
 - `POST /families/:familyId/bounty-assignments` (auth)
 - `POST /bounty-assignments/:id/accept` (auth; first-come tasks: simultaneous grabs are serialized, the slower kid gets `409 TASK_TAKEN`)
@@ -142,7 +144,7 @@ One request per screen for the Android app. All need auth.
   - `timezoneSource` (`FAMILY` or `CONTAINER_DEFAULT`)
 
 ### Templates
-- `GET /templates/export` (auth)
+- `GET /templates/export` (auth) — archived templates are left out (import's duplicate check ignores them too)
 - `POST /templates/import` (auth)
 
 ### Events (SSE)
@@ -163,3 +165,7 @@ One request per screen for the Android app. All need auth.
 - Add/remove route: update this file in the same change set.
 - Change auth behavior: update auth notes and endpoint annotations.
 - Change path params/query: document required/optional input changes.
+
+## Quick sign-in (M11)
+- Changing or resetting a password revokes all of that user's device tokens (`/auth/device-token/login` then returns 401 `INVALID_DEVICE_TOKEN`).
+- Passkey challenges are single-use, claimed atomically. (The app doesn't use passkeys; the routes stay for the web app until it's retired.)

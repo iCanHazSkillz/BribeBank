@@ -32,6 +32,7 @@ const {
       create: vi.fn(),
       findUnique: vi.fn(),
       update: vi.fn(),
+      updateMany: vi.fn(),
     },
     $transaction: vi.fn(),
   },
@@ -91,6 +92,7 @@ function res() {
 beforeEach(() => {
   vi.clearAllMocks();
   prismaMock.$transaction.mockImplementation(async (cb: any) => cb(prismaMock));
+  prismaMock.authChallenge.updateMany.mockResolvedValue({ count: 1 });
   prismaMock.user.findUnique.mockResolvedValue({
     id: "user-1",
     sessionVersion: 3,
@@ -229,7 +231,9 @@ describe("quickLoginController", () => {
         }),
       })
     );
-    expect(prismaMock.authChallenge.update).toHaveBeenCalled();
+    expect(prismaMock.authChallenge.updateMany).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { id: "challenge-id", usedAt: null } }),
+    );
     expect(response.status).toHaveBeenCalledWith(201);
   });
 
@@ -311,5 +315,33 @@ describe("quickLoginController", () => {
       })
     );
     expect(response.json).toHaveBeenCalledWith({ token: "signed-token" });
+  });
+
+  it("lets only one of two identical passkey sign-ins through", async () => {
+    prismaMock.authChallenge.findUnique.mockResolvedValue({
+      id: "challenge-id",
+      type: AuthChallengeType.PASSKEY_AUTH,
+      challenge: "expected",
+      usedAt: null,
+      expiresAt: new Date(Date.now() + 60_000),
+    });
+    prismaMock.passkeyCredential.findUnique.mockResolvedValue({
+      id: "pk-1",
+      credentialId: "cred-1",
+      publicKey: Buffer.from("abc").toString("base64"),
+      counter: 5,
+      transports: null,
+      user: { id: "user-1", sessionVersion: 3 },
+    });
+    verifyAuthenticationResponseMock.mockResolvedValue({ verified: true, authenticationInfo: { newCounter: 6 } });
+    // The other request claimed the challenge first.
+    prismaMock.authChallenge.updateMany.mockResolvedValue({ count: 0 });
+
+    const response = res();
+    await verifyPasskeyAuthentication(req({}, { challengeId: "challenge-id", response: { id: "cred-1" } }), response);
+
+    expect(response.status).toHaveBeenCalledWith(400);
+    expect(response.json).toHaveBeenCalledWith({ error: "INVALID_CHALLENGE" });
+    expect(prismaMock.passkeyCredential.update).not.toHaveBeenCalled();
   });
 });

@@ -1,5 +1,8 @@
 package com.homeflixlab.bribebank.feature.auth
 
+import com.homeflixlab.bribebank.core.data.auth.QuickLoginAccount
+import com.homeflixlab.bribebank.core.data.auth.QuickLoginRepository
+import javax.crypto.Cipher
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.homeflixlab.bribebank.core.data.auth.SessionRepository
@@ -40,6 +43,12 @@ data class LoginUiState(
     val serverStatus: ServerStatus = ServerStatus.CHECKING,
     /** Android 17+ blocks the LAN server until the user grants local network access. */
     val needsLocalNetworkPermission: Boolean = false,
+    /** Set up for fingerprint sign-in on this phone (and this server). */
+    val quickAccount: QuickLoginAccount? = null,
+    /** Fingerprint sign-in in progress. */
+    val quickBusy: Boolean = false,
+    /** Ask for the fingerprint as soon as the screen shows (once). */
+    val autoPrompt: Boolean = false,
 )
 
 @HiltViewModel
@@ -50,6 +59,7 @@ class LoginViewModel @Inject constructor(
     private val probe: ServerProbe,
     private val localNetwork: LocalNetworkPermission,
     @IoDispatcher private val ioDispatcher: CoroutineDispatcher,
+    private val quickLogin: QuickLoginRepository,
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(LoginUiState())
@@ -87,6 +97,66 @@ class LoginViewModel @Inject constructor(
         }
     }
 
+    init {
+        viewModelScope.launch {
+            quickLogin.account.collect { account ->
+                val usable = account?.takeIf { quickLogin.biometricsAvailable() }
+                // Decided once, when the screen opens: the account flow also re-emits while a
+                // password sign-in is finishing, and must not pop the fingerprint sheet then.
+                val prompt = !autoPromptDecided && usable != null && shouldAutoPrompt()
+                autoPromptDecided = true
+                _uiState.update { it.copy(quickAccount = usable, autoPrompt = prompt || it.autoPrompt) }
+            }
+        }
+    }
+
+    /** Gets the vault's cipher ready, then [prompt] shows the fingerprint sheet with it. */
+    fun startQuickSignIn(prompt: (Cipher) -> Unit) {
+        if (_uiState.value.quickBusy) return
+        viewModelScope.launch {
+            val cipher = quickLogin.unlockCipher()
+            if (cipher == null) {
+                _uiState.update { it.copy(error = QUICK_RESET) }
+            } else {
+                prompt(cipher)
+            }
+        }
+    }
+
+    fun finishQuickSignIn(cipher: Cipher) {
+        _uiState.update { it.copy(quickBusy = true, error = null, signOutReason = null) }
+        viewModelScope.launch {
+            val result = quickLogin.signIn(cipher)
+            _uiState.update {
+                when (result) {
+                    QuickLoginRepository.SignInResult.Success -> it.copy(quickBusy = false)
+                    QuickLoginRepository.SignInResult.Revoked -> it.copy(quickBusy = false, error = QUICK_REVOKED)
+                    is QuickLoginRepository.SignInResult.Failed -> it.copy(quickBusy = false, error = result.error.toAuthMessage())
+                }
+            }
+        }
+    }
+
+    private var autoPrompted = false
+    private var autoPromptDecided = false
+
+    /**
+     * Straight to the fingerprint, once per visit, unless they just signed out on purpose (then
+     * they're likely switching accounts) or the password changed (the server ended it).
+     */
+    private fun shouldAutoPrompt(): Boolean {
+        val signedOut = sessionRepository.state.value as? SessionState.SignedOut ?: return false
+        val reason = signedOut.reason
+        return !autoPrompted && !sessionRepository.signedOutOnPurpose && reason != SignOutReason.PASSWORD_CHANGED
+    }
+
+    fun autoPromptShown() {
+        autoPrompted = true
+        _uiState.update { it.copy(autoPrompt = false) }
+    }
+
+    fun quickSignInError(message: String) = _uiState.update { it.copy(error = message) }
+
     fun onUsernameChange(value: String) = _uiState.update { it.copy(username = value, error = null) }
     fun onPasswordChange(value: String) = _uiState.update { it.copy(password = value, error = null) }
 
@@ -97,7 +167,9 @@ class LoginViewModel @Inject constructor(
             _uiState.update { it.copy(error = "Username and password are required.") }
             return
         }
-        _uiState.update { it.copy(submitting = true, error = null, signOutReason = null) }
+        // Typing a password is an answer too: no fingerprint sheet from here on.
+        autoPrompted = true
+        _uiState.update { it.copy(submitting = true, autoPrompt = false, error = null, signOutReason = null) }
         viewModelScope.launch {
             val result = sessionRepository.login(state.username, state.password)
             // On success the session state switches the whole app to the signed-in flow.
@@ -110,6 +182,11 @@ class LoginViewModel @Inject constructor(
         }
     }
 }
+
+internal const val QUICK_RESET =
+    "Fingerprint sign-in was switched off because a fingerprint was added or changed. Sign in with your password, then turn it on again under Me."
+internal const val QUICK_REVOKED =
+    "Fingerprint sign-in isn't set up anymore (the password changed, or it was turned off). Sign in with your password."
 
 // ---- Create family (parent sign-up) ---------------------------------------------------------
 

@@ -126,7 +126,7 @@ class TeenViewModel @Inject constructor(
 
     private val givenRewards: Flow<List<AssignedReward>?> = repository.home.map { it.data?.rewards }
 
-    /** Rewards given since the kid last looked: unwrapped one by one, oldest first. */
+    /** Rewards given since the kid last looked: unwrapped together as one present, oldest first. */
     val gifts: StateFlow<List<AssignedReward>> = me.flatMapLatest { user ->
         if (user == null) return@flatMapLatest flowOf(emptyList())
         combine(seenRewards.seenRewards(user.id), givenRewards, celebrations) { seen, rewards, on ->
@@ -134,13 +134,13 @@ class TeenViewModel @Inject constructor(
         }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
-    /** The present was opened: remember it, and clear its notification. */
-    fun unwrapped(reward: AssignedReward) {
-        notifier.cancelNewReward(reward.id)
+    /** The present was opened: remember everything in it, and clear their notifications. */
+    fun unwrapped(opened: List<AssignedReward>) {
+        opened.forEach { notifier.cancelNewReward(it.id) }
         viewModelScope.launch {
             val user = me.first() ?: return@launch
             val rewards = givenRewards.first().orEmpty()
-            seenRewards.setSeenRewards(user.id, GiftDetector.remember(seenRewards.seenRewards(user.id).first(), rewards, listOf(reward.id)))
+            seenRewards.setSeenRewards(user.id, GiftDetector.remember(seenRewards.seenRewards(user.id).first(), rewards, opened.map { it.id }))
         }
     }
 

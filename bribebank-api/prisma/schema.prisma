@@ -259,7 +259,9 @@ model Bounty {
   recurrenceMonthOfYear Int?
   streakEnabled         Boolean            @default(false)
 
-  createdAt DateTime @default(now())
+  createdAt  DateTime  @default(now())
+  /// Set when a parent archives it: out of the library, but what was already given stays.
+  archivedAt DateTime?
 
   assignments      BountyAssignment[]
   streakMilestones BountyStreakMilestone[]
@@ -329,6 +331,8 @@ model Reward {
   themeColor String?
 
   createdAt      DateTime        @default(now())
+  /// Set when a parent archives it: out of the library, but what was already given stays.
+  archivedAt     DateTime?
   claims         Claim[]
   assignedPrizes AssignedPrize[]
 

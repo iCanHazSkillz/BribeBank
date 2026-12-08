@@ -25,9 +25,6 @@ import com.homeflixlab.bribebank.core.network.model.JoinFamilyRequest
 import com.homeflixlab.bribebank.core.network.model.LoginRequest
 import com.homeflixlab.bribebank.core.network.model.MeResponse
 import com.homeflixlab.bribebank.core.network.model.NotificationDto
-import com.homeflixlab.bribebank.core.network.model.PasskeyChallengeDto
-import com.homeflixlab.bribebank.core.network.model.PasskeyDto
-import com.homeflixlab.bribebank.core.network.model.PasskeyVerifyRequest
 import com.homeflixlab.bribebank.core.network.model.PasswordChangeRequest
 import com.homeflixlab.bribebank.core.network.model.PasswordChangeResponse
 import com.homeflixlab.bribebank.core.network.model.PauseSeriesRequest
@@ -122,24 +119,6 @@ interface AuthApi {
     @POST("auth/quick-login/prompt-seen")
     suspend fun markQuickLoginPromptSeen()
 
-    @POST("auth/passkeys/register/options")
-    suspend fun passkeyRegisterOptions(): PasskeyChallengeDto
-
-    @POST("auth/passkeys/register/verify")
-    suspend fun verifyPasskeyRegistration(@Body body: PasskeyVerifyRequest)
-
-    @GET("auth/passkeys")
-    suspend fun listPasskeys(): List<PasskeyDto>
-
-    @DELETE("auth/passkeys/{id}")
-    suspend fun removePasskey(@Path("id") id: String)
-
-    @POST("auth/passkeys/authenticate/options")
-    suspend fun passkeyAuthOptions(): PasskeyChallengeDto
-
-    @POST("auth/passkeys/authenticate/verify")
-    suspend fun verifyPasskeyAuthentication(@Body body: PasskeyVerifyRequest): TokenResponse
-
     @POST("auth/device-token/create")
     suspend fun createDeviceToken(@Body body: DeviceTokenCreateRequest): DeviceTokenDto
 
@@ -179,8 +158,9 @@ interface UserApi {
 
 /** Reward templates and assigned prizes. */
 interface RewardApi {
+    /** The library; with [archived] true, only the archived ones. */
     @GET("families/{familyId}/rewards")
-    suspend fun rewards(@Path("familyId") familyId: String): List<RewardDto>
+    suspend fun rewards(@Path("familyId") familyId: String, @Query("archived") archived: Boolean? = null): List<RewardDto>
 
     @POST("families/{familyId}/rewards")
     suspend fun createReward(@Path("familyId") familyId: String, @Body body: RewardRequest): RewardDto
@@ -190,6 +170,12 @@ interface RewardApi {
 
     @DELETE("rewards/{id}")
     suspend fun deleteReward(@Path("id") id: String)
+
+    @POST("rewards/{id}/archive")
+    suspend fun archiveReward(@Path("id") id: String)
+
+    @POST("rewards/{id}/restore")
+    suspend fun restoreReward(@Path("id") id: String)
 
     @GET("families/{familyId}/assigned-prizes")
     suspend fun assignedPrizes(@Path("familyId") familyId: String): List<AssignedPrizeDto>
@@ -217,8 +203,9 @@ interface RewardApi {
 
 /** Bounty (task) templates, assignments and recurring series. */
 interface BountyApi {
+    /** The library; with [archived] true, only the archived ones. */
     @GET("families/{familyId}/bounties")
-    suspend fun bounties(@Path("familyId") familyId: String): List<BountyDto>
+    suspend fun bounties(@Path("familyId") familyId: String, @Query("archived") archived: Boolean? = null): List<BountyDto>
 
     @POST("families/{familyId}/bounties")
     suspend fun createBounty(@Path("familyId") familyId: String, @Body body: BountyRequest): BountyDto
@@ -228,6 +215,12 @@ interface BountyApi {
 
     @DELETE("bounties/{id}")
     suspend fun deleteBounty(@Path("id") id: String)
+
+    @POST("bounties/{id}/archive")
+    suspend fun archiveBounty(@Path("id") id: String)
+
+    @POST("bounties/{id}/restore")
+    suspend fun restoreBounty(@Path("id") id: String)
 
     @GET("families/{familyId}/bounty-assignments")
     suspend fun assignments(@Path("familyId") familyId: String): List<BountyAssignmentDto>

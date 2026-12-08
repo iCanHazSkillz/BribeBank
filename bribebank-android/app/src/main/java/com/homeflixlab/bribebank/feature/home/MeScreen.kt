@@ -215,6 +215,7 @@ fun MeScreen() {
                         }
                     },
                 )
+                com.homeflixlab.bribebank.feature.account.SignInOptionsRows(onMessage = home.actions.message)
                 SettingRow(Icons.Rounded.Dns, "Server & app", subtitle = "Server address and app info", onClick = home.actions.openSettings)
                 SettingRow(Icons.AutoMirrored.Rounded.Logout, "Sign out", onClick = { confirmLogout = true })
                 if (teen != null) {
@@ -309,7 +310,7 @@ private fun ThemeOption(theme: AppTheme, selected: Boolean, onSelect: () -> Unit
 }
 
 @Composable
-private fun SettingRow(
+internal fun SettingRow(
     icon: ImageVector,
     title: String,
     onClick: () -> Unit,

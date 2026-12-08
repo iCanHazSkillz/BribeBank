@@ -12,6 +12,7 @@ import {
 import { prisma } from "../lib/prisma.js";
 import { assertFamilyMember, assertParent, getRequestUser } from "../lib/authHelpers.js";
 import { broadcastToFamily } from "../realtime/eventBus.js";
+import { archiveFilter } from "./templateArchiveController.js";
 import { kidTaskActions, sendPushToUser } from "../services/pushService.js";
 import { SseEvent } from "../types/sseEvents";
 import { addHistoryEvent } from "../services/historyService.js";
@@ -553,7 +554,7 @@ export const getFamilyBounties = async (req: Request, res: Response) => {
     await assertFamilyMember(req, familyId);
 
     const bounties = await prisma.bounty.findMany({
-      where: { familyId },
+      where: { familyId, ...archiveFilter(req) },
       orderBy: { createdAt: "desc" },
       include: {
         streakMilestones: {

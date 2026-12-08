@@ -1,3 +1,4 @@
+import { revokeDeviceTokens } from "../lib/quickLogin.js";
 import { Request, Response } from "express";
 import bcrypt from "bcryptjs";
 import jwt from "jsonwebtoken";
@@ -644,6 +645,7 @@ export const resetForgottenPassword = async (req: Request, res: Response) => {
         sessionVersion: { increment: 1 },
       },
     });
+    await revokeDeviceTokens(prisma, user.id);
 
     clearForgotResetAttempts(req, normalizedUsername);
 

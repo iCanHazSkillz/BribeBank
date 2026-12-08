@@ -17,10 +17,10 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
@@ -142,7 +142,13 @@ class SessionRepositoryTest {
             MockResponse.Builder().body(Fixtures.read("auth_me_parent")).headersDelay(300, java.util.concurrent.TimeUnit.MILLISECONDS).build(),
         )
         val caller = launch(Dispatchers.IO) { repo.login("fixparent", password) }
-        delay(150) // inside the slow /auth/me call
+        // Cancel once /auth/me has actually reached the server (its reply is held back 300 ms).
+        // A fixed delay raced on a busy machine: still in /auth/login, the cancel rightly
+        // abandoned the sign-in and the test then waited for one that never came.
+        withContext(Dispatchers.IO) {
+            assertEquals("/auth/login", server.takeRequest().url.encodedPath)
+            assertEquals("/auth/me", server.takeRequest().url.encodedPath)
+        }
         caller.cancel()
 
         assertTrue(repo.awaitState { it is SessionState.SignedIn } is SessionState.SignedIn)

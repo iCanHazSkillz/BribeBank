@@ -10,7 +10,6 @@ import com.homeflixlab.bribebank.core.model.DenialReason
 import com.homeflixlab.bribebank.core.model.DeviceToken
 import com.homeflixlab.bribebank.core.model.HistoryEvent
 import com.homeflixlab.bribebank.core.model.JoinCode
-import com.homeflixlab.bribebank.core.model.Passkey
 import com.homeflixlab.bribebank.core.model.PurchaseResult
 import com.homeflixlab.bribebank.core.model.QuickLoginStatus
 import com.homeflixlab.bribebank.core.model.RecoveryKey
@@ -142,10 +141,6 @@ class AuthRemoteDataSource @Inject constructor(
 
     suspend fun markQuickLoginPromptSeen(): ApiResult<Unit> = call { api.markQuickLoginPromptSeen() }
 
-    suspend fun listPasskeys(): ApiResult<List<Passkey>> = call { api.listPasskeys().map { it.toDomain() } }
-
-    suspend fun removePasskey(id: String): ApiResult<Unit> = call { api.removePasskey(id) }
-
     suspend fun createDeviceToken(deviceKeyId: String): ApiResult<DeviceToken> =
         call { api.createDeviceToken(DeviceTokenCreateRequest(deviceKeyId)).toDomain() }
 
@@ -208,6 +203,12 @@ class RewardRemoteDataSource @Inject constructor(
 
     suspend fun deleteTemplate(id: String): ApiResult<Unit> = call { api.deleteReward(id) }
 
+    suspend fun archivedTemplates(familyId: String): ApiResult<List<RewardTemplate>> =
+        call { api.rewards(familyId, archived = true).map { it.toDomain() } }
+
+    suspend fun archiveTemplate(id: String): ApiResult<Unit> = call { api.archiveReward(id) }
+    suspend fun restoreTemplate(id: String): ApiResult<Unit> = call { api.restoreReward(id) }
+
     suspend fun assigned(familyId: String): ApiResult<List<AssignedReward>> =
         call { api.assignedPrizes(familyId).map { it.toDomain() } }
 
@@ -236,6 +237,12 @@ class BountyRemoteDataSource @Inject constructor(
         call { api.updateBounty(id, draft.toRequest()) }
 
     suspend fun deleteTemplate(id: String): ApiResult<Unit> = call { api.deleteBounty(id) }
+
+    suspend fun archivedTemplates(familyId: String): ApiResult<List<BountyTemplate>> =
+        call { api.bounties(familyId, archived = true).map { it.toDomain() } }
+
+    suspend fun archiveTemplate(id: String): ApiResult<Unit> = call { api.archiveBounty(id) }
+    suspend fun restoreTemplate(id: String): ApiResult<Unit> = call { api.restoreBounty(id) }
 
     suspend fun assignments(familyId: String): ApiResult<List<BountyAssignment>> =
         call { api.assignments(familyId).map { it.toDomain() } }

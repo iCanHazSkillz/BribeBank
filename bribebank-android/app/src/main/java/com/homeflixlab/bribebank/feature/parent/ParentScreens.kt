@@ -19,12 +19,14 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.Archive
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.ConfirmationNumber
 import androidx.compose.material.icons.rounded.Redeem
 import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -89,6 +91,9 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.runtime.LaunchedEffect
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import com.homeflixlab.bribebank.feature.library.ArchivedSheet
+import com.homeflixlab.bribebank.feature.library.LibraryArchiveViewModel
+import com.homeflixlab.bribebank.feature.library.LibrarySwipeRow
 import com.homeflixlab.bribebank.feature.library.TemplateFile
 import com.homeflixlab.bribebank.feature.library.TemplateKind
 import com.homeflixlab.bribebank.feature.library.TemplateTransferViewModel
@@ -308,6 +313,15 @@ fun LibraryScreen() {
         if (uri != null && kind != null) transfer.export(kind, uri)
     }
     val openFile = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> if (uri != null) transfer.import(uri) }
+    val archive: LibraryArchiveViewModel = hiltViewModel()
+    val hidden by archive.hidden.collectAsStateWithLifecycle()
+    val restores by archive.restores.collectAsStateWithLifecycle()
+    LaunchedEffect(archive) { archive.messages.collect(home.actions.message) }
+    var showArchived by rememberSaveable { mutableStateOf<TemplateKind?>(null) }
+    val archiveOne = { kind: TemplateKind, id: String, title: String ->
+        archive.archive(kind, id)
+        home.actions.undoable("$title archived") { archive.restore(kind, id) }
+    }
     val matches: (String) -> Boolean = { title -> query.isBlank() || title.contains(query.trim(), ignoreCase = true) }
 
     Box(Modifier.fillMaxSize()) {
@@ -319,6 +333,7 @@ fun LibraryScreen() {
                             busy = transferring,
                             onExport = { kind -> exporting = kind; saveFile.launch(TemplateFile.fileName(kind)) },
                             onImport = { openFile.launch(arrayOf("application/json", "text/plain", "application/octet-stream")) },
+                            onArchived = { kind -> showArchived = kind },
                         )
                         ProfileButton()
                     }
@@ -342,43 +357,45 @@ fun LibraryScreen() {
                 item {
                     PillTabs(listOf("Tasks", "Rewards", "Store", "Wheel"), tab, { tab = it }, modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp))
                 }
+                if (tab <= 1) {
+                    item {
+                        Text(
+                            "Tap to assign · swipe right to archive, left to edit",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = colors.muted,
+                            modifier = Modifier.padding(horizontal = 20.dp, vertical = 2.dp),
+                        )
+                    }
+                }
                 when (tab) {
                     0 -> {
-                        val tasks = data.taskTemplates.filter { matches(it.title) }
+                        val tasks = data.taskTemplates.filter { it.id !in hidden && matches(it.title) }
                         if (tasks.isEmpty()) item { LibraryEmpty(if (query.isBlank()) "No tasks yet. Make one with New task." else "No tasks match.") }
                         items(tasks, key = { it.id }) { t ->
-                            val accent = MemberColors.accentForReward(t.themeColor, t.title)
-                            TaskTemplateCard(
-                                t,
-                                onClick = { home.actions.navigate(TaskEditorKey(t.id)) },
-                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
-                                actions = {
-                                    BrandButton(
-                                        "Assign",
-                                        onClick = { parent.openGive(GiveRequest(GiftKind.TASK, templateIds = listOf(t.id), fromLibrary = true)) },
-                                        accent = Accent(accent.content, accent.container),
-                                    )
-                                },
-                            )
+                            LibrarySwipeRow(
+                                title = t.title,
+                                onArchive = { archiveOne(TemplateKind.TASKS, t.id, t.title) },
+                                onEdit = { home.actions.navigate(TaskEditorKey(t.id)) },
+                                generation = restores[t.id] ?: 0,
+                                modifier = Modifier.animateItem().padding(horizontal = 16.dp, vertical = 6.dp),
+                            ) {
+                                TaskTemplateCard(t, onClick = { parent.openGive(GiveRequest(GiftKind.TASK, templateIds = listOf(t.id), fromLibrary = true)) })
+                            }
                         }
                     }
                     1 -> {
-                        val rewards = data.rewardTemplates.filter { matches(it.title) }
+                        val rewards = data.rewardTemplates.filter { it.id !in hidden && matches(it.title) }
                         if (rewards.isEmpty()) item { LibraryEmpty(if (query.isBlank()) "No rewards yet. Make one with New reward." else "No rewards match.") }
                         items(rewards, key = { it.id }) { r ->
-                            val accent = MemberColors.accentForReward(r.themeColor, r.title)
-                            RewardTemplateCard(
-                                r,
-                                onClick = { home.actions.navigate(RewardEditorKey(r.id)) },
-                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
-                                actions = {
-                                    BrandButton(
-                                        "Assign",
-                                        onClick = { parent.openGive(GiveRequest(GiftKind.REWARD, templateIds = listOf(r.id), fromLibrary = true)) },
-                                        accent = Accent(accent.content, accent.container),
-                                    )
-                                },
-                            )
+                            LibrarySwipeRow(
+                                title = r.title,
+                                onArchive = { archiveOne(TemplateKind.REWARDS, r.id, r.title) },
+                                onEdit = { home.actions.navigate(RewardEditorKey(r.id)) },
+                                generation = restores[r.id] ?: 0,
+                                modifier = Modifier.animateItem().padding(horizontal = 16.dp, vertical = 6.dp),
+                            ) {
+                                RewardTemplateCard(r, onClick = { parent.openGive(GiveRequest(GiftKind.REWARD, templateIds = listOf(r.id), fromLibrary = true)) })
+                            }
                         }
                     }
                     2 -> {
@@ -438,6 +455,7 @@ fun LibraryScreen() {
                 .padding(end = 16.dp),
         )
     }
+    showArchived?.let { kind -> ArchivedSheet(kind, onMessage = home.actions.message, onDismiss = { showArchived = null }, viewModel = archive) }
 }
 
 @Composable
@@ -462,7 +480,7 @@ private fun LibraryTile(title: String, subtitle: String, value: String, tile: Ac
 
 /** Save the tasks or rewards to a file, or add some from one. */
 @Composable
-private fun LibraryMenu(busy: Boolean, onExport: (TemplateKind) -> Unit, onImport: () -> Unit) {
+private fun LibraryMenu(busy: Boolean, onExport: (TemplateKind) -> Unit, onImport: () -> Unit, onArchived: (TemplateKind) -> Unit) {
     var open by remember { mutableStateOf(false) }
     Box {
         TileIconButton(Icons.Rounded.MoreVert, if (busy) "Library files, working" else "Library files", onClick = { open = true })
@@ -484,6 +502,17 @@ private fun LibraryMenu(busy: Boolean, onExport: (TemplateKind) -> Unit, onImpor
                 leadingIcon = { Icon(Icons.Rounded.FileUpload, contentDescription = null) },
                 enabled = !busy,
                 onClick = { open = false; onImport() },
+            )
+            HorizontalDivider()
+            DropdownMenuItem(
+                text = { Text("Archived tasks") },
+                leadingIcon = { Icon(Icons.Rounded.Archive, contentDescription = null) },
+                onClick = { open = false; onArchived(TemplateKind.TASKS) },
+            )
+            DropdownMenuItem(
+                text = { Text("Archived rewards") },
+                leadingIcon = { Icon(Icons.Rounded.Archive, contentDescription = null) },
+                onClick = { open = false; onArchived(TemplateKind.REWARDS) },
             )
         }
     }
