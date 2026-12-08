@@ -49,23 +49,6 @@ services:
       - bribebank_net
       - npm_net
 
-  bribebank-frontend:
-    build:
-      context: ./bribebank-frontend
-      args:
-        VITE_API_URL: ${VITE_API_URL}
-    container_name: bribebank-frontend
-    restart: unless-stopped
-    environment:
-      VITE_API_URL: ${VITE_API_URL}
-      TZ: America/Edmonton
-    volumes:
-      - /etc/localtime:/etc/localtime:ro
-      - /etc/timezone:/etc/timezone:ro
-    networks:
-      - bribebank_net
-      - npm_net
-
 networks:
   bribebank_net:
     driver: bridge

@@ -1,5 +1,4 @@
 import express from "express";
-import cors from "cors";
 import helmet from "helmet";
 import { config } from "./config.js";
 import authRoutes from "./routes/auth.js";
@@ -31,47 +30,11 @@ process.on("unhandledRejection", (reason) => {
 });
 
 app.use(helmet());
-const DEFAULT_ALLOWED_ORIGINS = [
-  "https://bribebank.homeflixlab.com",
-  "http://localhost:3000",
-  "http://localhost:5173",
-  "http://127.0.0.1:3000",
-  "http://127.0.0.1:5173",
-  "null",
-];
-
-const envAllowedOrigins = config.corsAllowedOrigins
-  .split(",")
-  .map((value) => value.trim())
-  .filter((value) => value.length > 0);
-
-const allowedOrigins = new Set([...DEFAULT_ALLOWED_ORIGINS, ...envAllowedOrigins]);
-
-const LAN_ORIGIN_REGEX =
-  /^https?:\/\/((192\.168\.\d{1,3}\.\d{1,3})|(10\.\d{1,3}\.\d{1,3}\.\d{1,3})|(172\.(1[6-9]|2\d|3[0-1])\.\d{1,3}\.\d{1,3}))(?::\d+)?$/;
-
-app.use(
-  cors({
-    origin: (origin, callback) => {
-      // Allow non-browser or same-origin requests with no Origin header.
-      if (!origin) {
-        callback(null, true);
-        return;
-      }
-
-      if (allowedOrigins.has(origin) || LAN_ORIGIN_REGEX.test(origin)) {
-        callback(null, true);
-        return;
-      }
-
-      callback(new Error(`CORS origin not allowed: ${origin}`));
-    },
-    credentials: true,
-  })
-);
-// Images go through POST /media now; the large limit stays only for 1.x clients that still
-// send base64 data URLs (removed with the web app in M12).
-app.use(express.json({ limit: '25mb' }));
+// No CORS: the only client is the Android app, which sends no Origin, so browsers on other
+// sites can't call the API.
+// JSON bodies are small now (images are uploaded raw to POST /media); 2 MB leaves room for
+// template imports.
+app.use(express.json({ limit: '2mb' }));
 app.use(appRoutes);
 app.use("/auth", authRoutes);
 app.use(rewardRoutes);

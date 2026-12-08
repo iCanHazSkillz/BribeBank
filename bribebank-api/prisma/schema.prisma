@@ -83,9 +83,6 @@ model User {
   bountyAssignments      BountyAssignment[]
   bountyRecurrenceSeries BountyRecurrenceSeries[]
   historyEvents          HistoryEvent[]
-  pushSubscriptions      PushSubscription[]
-  passkeyCredentials     PasskeyCredential[]
-  authChallenges         AuthChallenge[]
   authDeviceTokens       AuthDeviceToken[]
   fcmTokens              FcmToken[]
   ticketTransactions     TicketTransaction[]
@@ -98,39 +95,6 @@ enum AppTheme {
   SORBET
   MATCHA
   CLOUD
-}
-
-model PasskeyCredential {
-  id           String    @id @default(cuid())
-  userId       String
-  user         User      @relation(fields: [userId], references: [id], onDelete: Cascade)
-  credentialId String    @unique
-  publicKey    String
-  counter      Int       @default(0)
-  transports   String?
-  aaguid       String?
-  createdAt    DateTime  @default(now())
-  lastUsedAt   DateTime?
-
-  @@index([userId])
-}
-
-enum AuthChallengeType {
-  PASSKEY_REGISTER
-  PASSKEY_AUTH
-}
-
-model AuthChallenge {
-  id        String            @id @default(cuid())
-  userId    String?
-  user      User?             @relation(fields: [userId], references: [id], onDelete: Cascade)
-  type      AuthChallengeType
-  challenge String
-  expiresAt DateTime
-  usedAt    DateTime?
-  createdAt DateTime          @default(now())
-
-  @@index([type, expiresAt, usedAt])
 }
 
 model AuthDeviceToken {
@@ -159,26 +123,6 @@ model FcmToken {
   deviceName String?
   createdAt  DateTime @default(now())
   lastSeenAt DateTime @default(now())
-
-  @@index([userId])
-}
-
-//--------------------------------------------------
-// PUSH SUBSCRIPTION (App Notifications)
-//--------------------------------------------------
-
-model PushSubscription {
-  id String @id @default(cuid())
-
-  userId String
-  user   User   @relation(fields: [userId], references: [id])
-
-  endpoint String @unique
-  p256dh   String
-  auth     String
-
-  userAgent String?
-  createdAt DateTime @default(now())
 
   @@index([userId])
 }

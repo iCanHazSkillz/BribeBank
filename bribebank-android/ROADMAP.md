@@ -425,6 +425,8 @@ Original M3 scope:
     - After reopening the app, the sheet came up by itself and a touch signed Dad in.
 
 **M12 — Retire the web & release 2.0**
+- *Decided 2026-12-07*: Google Play App Signing, with the upload key in the owner's password manager and in GitHub Actions secrets (CI signs on a `v2.0.0` tag). Distribution through Google Play (internal testing, then production), so In-App Updates apply. Firebase Crashlytics for release crashes.
+- *Done — remove*: `bribebank-frontend/` (logo kept in `docs/assets/`), the frontend compose services, web push (VAPID, `PushSubscription`, `/push/public-key|subscribe|unsubscribe`, `web-push`), passkeys (`/auth/passkeys/*`, `PasskeyCredential`, `AuthChallenge`, `@simplewebauthn/server`, `hasPasskey` in the quick-login status), CORS (no browser client) and the web deep-link `url`s in push payloads. Migration `20261208120000_remove_web_push_and_passkeys` drops the tables. Image fields no longer accept inline data URLs (upload to `/media`), but the startup conversion of 1.x inline images stays so old databases upgrade. JSON body limit 25 MB → 2 MB. README, `docs/agent/*` and `.github/copilot-instructions.md` describe the app instead of the web app. The TWA app isn't in this repo; its listing/install is retired outside it.
 - *Remove*:
   - `bribebank-frontend/`, its build/deploy files and CI
   - web-push/VAPID code and env vars

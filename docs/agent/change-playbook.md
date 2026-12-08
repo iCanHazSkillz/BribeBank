@@ -16,12 +16,11 @@ Use this checklist to make feature work decision-complete and documentation-safe
 - Add role/family authorization checks.
 - Add or adjust history/notification/push/SSE side effects.
 
-## 3. Frontend changes
-- Update service method(s):
-  - Primary app client: `bribebank-frontend/services/storageService.ts`
-  - Auth-focused client if needed: `bribebank-frontend/services/apiService.ts`
-- Update `bribebank-frontend/types.ts` and component-level typing.
-- Update SSE event handlers and frontend `types/sseEvents.ts` when needed.
+## 3. App changes (`bribebank-android`)
+- Update the Retrofit interface (`core/network/api/BribeBankApis.kt`), DTOs (`core/network/model/*`) and mappers (`core/network/mapper/Mappers.kt`).
+- Expose it through a data source (`core/data/remote/RemoteDataSources.kt`) or repository; screens never call Retrofit directly.
+- Add a JSON fixture under `app/src/test/resources/fixtures` and a mapping test.
+- Update `core/realtime/RealtimeEvent.kt` / `SyncTarget.kt` when SSE events change, and `core/push/*` when push types change.
 
 ## 4. Contract synchronization
 - REST contract updates in `docs/agent/contracts-rest.md`.
@@ -32,40 +31,29 @@ Use this checklist to make feature work decision-complete and documentation-safe
   - `README.md` self-hoster recovery guidance
   - `docs/agent/contracts-rest.md` auth endpoint inventory
 
-## 5. Release versioning and notes (AI-managed)
-- Canonical notes file: `bribebank-frontend/public/release-notes.json`.
-- Default owner: implementing AI agent in the same change set.
-- If change is user-visible or behavior-impacting, release notes update is required.
-- Required checklist per release:
-  1. Confirm release version source (`RELEASE_VERSION` env override or frontend `package.json` version).
-  2. Add/update `releases.<version>` with:
-     - `title`
-     - `date` (`YYYY-MM-DD`)
-     - `features[]`
-     - `improvements[]`
-     - `fixes[]`
-  3. Update `latest` to match the newest release.
-  4. Keep entries short and user-facing (no internal-only implementation detail bullets).
-  5. Preserve older version entries; do not delete prior notes.
+## 5. Release versioning and notes
+- App version: `versionName`/`versionCode` in `bribebank-android/app/build.gradle.kts`.
+- Play Store "What's new" text: `bribebank-android/distribution/whatsnew/whatsnew-en-US` (500 characters max, user-facing).
+- Update it in the same change set when a change is user-visible or behavior-impacting.
 
 ## 6. Validation checklist
 - Confirm env variable names used in docs match code and compose.
 - Confirm route paths/methods in docs match route modules.
-- Confirm SSE unions align backend and frontend.
-- Confirm no direct component `fetch()` calls were added.
+- Confirm the SSE union, `RealtimeEvent.kt` and `SyncTarget` mapping agree.
+- Confirm screens don't call Retrofit directly.
 - Confirm setup instructions still work from clean clone.
-- Confirm release notes have been reviewed/updated when release-impacting changes were made.
+- Confirm "What's new" has been reviewed/updated when release-impacting changes were made.
 - Confirm auth/recovery operational commands still match repo scripts and paths.
 
 ## 7. Suggested command set
 Run from repo root:
 
 ```bash
-rg "VITE_API_URL|DATABASE_URL|JWT_SECRET" README.md .env.example bribebank-frontend/config.ts docker-compose.yml
+rg "DATABASE_URL|JWT_SECRET|FCM_SERVICE_ACCOUNT_FILE" README.md .env.example docker-compose.yml
 rg "router\.(get|post|put|patch|delete)" bribebank-api/src/routes
-rg "type:" bribebank-api/src/types/sseEvents.ts bribebank-frontend/types/sseEvents.ts
-rg "fetch\(" bribebank-frontend/components bribebank-frontend/services
-rg "\"latest\"|\"releases\"|\"features\"|\"improvements\"|\"fixes\"" bribebank-frontend/public/release-notes.json
+rg "type:" bribebank-api/src/types/sseEvents.ts
+(cd bribebank-api && npm test)
+(cd bribebank-android && ./gradlew testDebugUnitTest lintDebug)
 ```
 
 ## 8. Acceptance criteria template

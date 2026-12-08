@@ -87,10 +87,9 @@ describe("resolveImageInput", () => {
     await expect(resolveImageInput(`/media/${id}`, params)).rejects.toEqual({ status: 400, error: "INVALID_IMAGE" });
   });
 
-  it("stores inline data URLs from older clients", async () => {
+  it("refuses inline data URLs (upload to /media instead)", async () => {
     const png = await rotatedPng();
-    const url = await resolveImageInput(`data:image/png;base64,${png.toString("base64")}`, params);
-    expect(mediaIdFromUrl(url)).toMatch(/^[a-f0-9]{32}$/);
+    await expect(resolveImageInput(`data:image/png;base64,${png.toString("base64")}`, params)).rejects.toBeTruthy();
   });
 
   it("allows external URLs only where asked", async () => {

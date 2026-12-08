@@ -16,7 +16,6 @@ export type DeletionActor = {
 };
 
 export type DeletionCounts = {
-  pushSubscriptions: number;
   notifications: number;
   historyEvents: number;
   bountyAssignments: number;
@@ -73,7 +72,6 @@ export class AccountDeletionError extends Error {
 }
 
 const emptyCounts = (): DeletionCounts => ({
-  pushSubscriptions: 0,
   notifications: 0,
   historyEvents: 0,
   bountyAssignments: 0,
@@ -108,12 +106,6 @@ async function deleteFamilyCascadeWithClient(
   const rewardIds = rewards.map((r) => r.id);
 
   if (userIds.length > 0) {
-    counts.pushSubscriptions = (
-      await client.pushSubscription.deleteMany({
-        where: { userId: { in: userIds } },
-      })
-    ).count;
-
     counts.notifications = (
       await client.notification.deleteMany({
         where: { userId: { in: userIds } },
@@ -197,12 +189,6 @@ async function deleteSingleUserWithClient(
   userId: string
 ): Promise<DeletionCounts> {
   const counts = emptyCounts();
-
-  counts.pushSubscriptions = (
-    await client.pushSubscription.deleteMany({
-      where: { userId },
-    })
-  ).count;
 
   counts.notifications = (
     await client.notification.deleteMany({

@@ -1249,7 +1249,6 @@ export const assignBounty = async (req: Request, res: Response) => {
           actions: kidTaskActions("OFFERED", bounty.requiresPhoto),
 
           // Deep link for your App.tsx + WalletView parser
-          url: "/?view=wallet&walletTab=tasks",
         });
       } catch (pushErr) {
         // Don't fail the request just because push failed
@@ -1483,7 +1482,6 @@ export const acceptAssignedBounty = async (req: Request, res: Response) => {
             assignmentId: assignment.id,
 
             // Accept doesn't need approvals — tasks view is more logical
-            url: "/?view=admin&adminTab=tasks",
           })
         )
       );
@@ -1502,7 +1500,6 @@ export const acceptAssignedBounty = async (req: Request, res: Response) => {
             type: "TASK_FCFS_MISSED",
             familyId: assignment.familyId,
             bountyId: bounty.id,
-            url: "/?view=wallet&walletTab=tasks",
           }).catch((err) =>
             console.warn("acceptAssignedBounty loser push failed:", err)
           )
@@ -1666,7 +1663,6 @@ export const completeAssignedBounty = async (req: Request, res: Response) => {
             childId: child.id,
 
             // Deep link to parent manage tab
-            url: "/?view=admin&adminTab=manage",
           })
         )
       );
@@ -2012,7 +2008,6 @@ export const verifyAssignedBounty = async (req: Request, res: Response) => {
           type: "TASK_VERIFIED",
           familyId: existingAssignment.familyId,
           assignmentId: existingAssignment.id,
-          url: "/?view=wallet&walletTab=tasks",
         });
       } catch (pushErr) {
         console.warn("verifyAssignedBounty push failed:", pushErr);
@@ -2182,7 +2177,6 @@ export const verifyAssignedBounty = async (req: Request, res: Response) => {
         familyId: existingAssignment.familyId,
         assignmentId: existingAssignment.id,
         // If you want a deep link, adjust as desired:
-        url: "/?view=wallet&walletTab=wallet",
       });
     } catch (pushErr) {
       console.warn("verifyAssignedBounty push failed:", pushErr);
@@ -2392,7 +2386,6 @@ export const denyAssignedBounty = async (req: Request, res: Response) => {
         type: "TASK_DENIED",
         familyId: existingAssignment.familyId,
         assignmentId: existingAssignment.id,
-        url: "/?view=wallet&walletTab=tasks",
       });
     } catch (pushErr) {
       console.warn("denyAssignedBounty push failed:", pushErr);
@@ -2548,7 +2541,6 @@ export const cancelAssignedBounty = async (req: Request, res: Response) => {
           type: "TASK_CANCELLED",
           familyId,
           assignmentId: assignment.id,
-          url: "/?view=wallet&walletTab=tasks",
         });
       } else {
         await Promise.all(
@@ -2560,7 +2552,6 @@ export const cancelAssignedBounty = async (req: Request, res: Response) => {
               type: "TASK_CANCELLED",
               familyId,
               assignmentId: assignment.id,
-              url: "/?view=admin&adminTab=manage",
             })
           )
         );
@@ -2676,7 +2667,6 @@ export const pauseBountySeries = async (req: Request, res: Response) => {
         type: "TASK_RECURRING_PAUSED",
         familyId: series.familyId,
         assignmentId: series.currentAssignmentId ?? undefined,
-        url: "/?view=wallet&walletTab=tasks",
       });
     } catch (pushErr) {
       console.warn("pauseBountySeries push failed:", pushErr);
@@ -2790,7 +2780,6 @@ export const resumeBountySeries = async (req: Request, res: Response) => {
         type: "TASK_RECURRING_RESUMED",
         familyId: series.familyId,
         assignmentId: series.currentAssignmentId ?? undefined,
-        url: "/?view=wallet&walletTab=tasks",
       });
     } catch (pushErr) {
       console.warn("resumeBountySeries push failed:", pushErr);
@@ -2903,7 +2892,6 @@ export const stopBountySeries = async (req: Request, res: Response) => {
         type: "TASK_RECURRING_STOPPED",
         familyId: series.familyId,
         assignmentId: series.currentAssignmentId ?? undefined,
-        url: "/?view=wallet&walletTab=tasks",
       });
     } catch (pushErr) {
       console.warn("stopBountySeries push failed:", pushErr);

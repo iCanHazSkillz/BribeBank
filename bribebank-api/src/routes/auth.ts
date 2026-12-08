@@ -14,16 +14,10 @@ import {
 import {
   createDeviceToken,
   getCurrentDeviceTokenStatus,
-  getPasskeyAuthOptions,
-  getPasskeyRegisterOptions,
   getQuickLoginStatus,
-  listPasskeys,
   loginWithDeviceToken,
   markQuickLoginPromptSeen,
-  removePasskey,
   revokeCurrentDeviceToken,
-  verifyPasskeyAuthentication,
-  verifyPasskeyRegistration,
 } from "../controllers/quickLoginController.js";
 import { authMiddleware } from "../middleware/authMiddleware.js";
 
@@ -42,13 +36,6 @@ router.post("/forgot-password/reset", resetForgottenPassword);
 
 router.get("/quick-login/status", authMiddleware, getQuickLoginStatus);
 router.post("/quick-login/prompt-seen", authMiddleware, markQuickLoginPromptSeen);
-
-router.post("/passkeys/register/options", authMiddleware, getPasskeyRegisterOptions);
-router.post("/passkeys/register/verify", authMiddleware, verifyPasskeyRegistration);
-router.get("/passkeys", authMiddleware, listPasskeys);
-router.delete("/passkeys/:id", authMiddleware, removePasskey);
-router.post("/passkeys/authenticate/options", getPasskeyAuthOptions);
-router.post("/passkeys/authenticate/verify", verifyPasskeyAuthentication);
 
 router.post("/device-token/create", authMiddleware, createDeviceToken);
 router.post("/device-token/login", loginWithDeviceToken);

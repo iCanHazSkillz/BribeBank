@@ -111,7 +111,7 @@ export function decodeDataUrl(value: string): Buffer | null {
  * - `undefined` → `undefined` (field not sent, leave it alone)
  * - `null` or `""` → `null` (clear it)
  * - `/media/<id>` of this family → kept
- * - a `data:image/...` URL → stored as a media file (kept for older clients)
+ * Inline `data:image/...` URLs (the old web app's format) are refused: upload to `/media` first.
  * - an `http(s)://` URL → kept when [allowExternal] (store items can link product images)
  * Anything else is a 400 `INVALID_IMAGE`.
  */
@@ -128,12 +128,6 @@ export async function resolveImageInput(
     const file = await prisma.mediaFile.findUnique({ where: { id }, select: { familyId: true } });
     if (!file || file.familyId !== params.familyId) throw invalidImage();
     return mediaUrl(id);
-  }
-
-  const inline = decodeDataUrl(value);
-  if (inline) {
-    const file = await storeImage({ ...params, data: inline });
-    return mediaUrl(file.id);
   }
 
   if (params.allowExternal && /^https?:\/\//i.test(value) && value.length <= 2048) return value;

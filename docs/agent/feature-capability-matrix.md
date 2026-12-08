@@ -35,8 +35,7 @@ Status reflects current stable implementation in this repository.
   - Activity-feed lifecycle cards for tasks and rewards (including store-purchase reward flow)
   - Recurring lifecycle actions for pause/resume and recurring missed occurrences
 - Push notifications
-  - VAPID public key endpoint
-  - Subscribe/unsubscribe endpoints
+  - FCM token register/unregister (Android app), with notification action buttons
   - Deadline warning push flow
 - Tickets/store/wheel economy
   - Ticket grant and balance retrieval
@@ -53,9 +52,7 @@ Status reflects current stable implementation in this repository.
   - Host-level list/delete users/families via CLI
 
 ## Partially implemented / follow-up candidates
-- SSE type synchronization automation (backend/frontend union drift prevention)
-- Formal automated tests across API, UI, and event paths
-- Config-driven CORS (today it is hardcoded in backend server bootstrap)
+- SSE type synchronization automation (backend union vs. the app's `RealtimeEvent.kt`)
 
 ## Roadmap ideas (not fully implemented)
 - Exportable parent reports/history artifacts
@@ -65,4 +62,4 @@ Status reflects current stable implementation in this repository.
 - Schema: `bribebank-api/prisma/schema.prisma`
 - Routes: `bribebank-api/src/routes/*`
 - Runtime wiring: `bribebank-api/src/server.ts`
-- Frontend clients: `bribebank-frontend/services/storageService.ts`, `bribebank-frontend/services/apiService.ts`
+- App client: `bribebank-android/app/src/main/java/com/homeflixlab/bribebank/core/network/api/BribeBankApis.kt`

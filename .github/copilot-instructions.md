@@ -5,10 +5,12 @@ Use this file as the entrypoint for reliable project context. Prefer referencing
 
 ## Architecture Snapshot
 BribeBank is a family rewards platform with:
-- Backend: `bribebank-api` (Express + Prisma + PostgreSQL)
-- Frontend: `bribebank-frontend` (React + TypeScript + Vite)
-- Real-time updates: Server-Sent Events (SSE)
-- Push notifications: Web Push with VAPID
+- Backend: `bribebank-api` (Express + Prisma + PostgreSQL), self-hosted with Docker
+- Client: `bribebank-android` (Kotlin + Jetpack Compose, Hilt, Retrofit/OkHttp, Navigation 3)
+- Real-time updates: Server-Sent Events (SSE) while the app is open
+- Push notifications: Firebase Cloud Messaging (FCM) data messages
+
+The 1.x web app (React/Vite), its TWA wrapper, web push (VAPID) and passkeys were removed at 2.0.
 
 ## Authoritative Sources (Read in this order)
 1. Data model and enums: `bribebank-api/prisma/schema.prisma`
@@ -16,81 +18,55 @@ BribeBank is a family rewards platform with:
 3. Route contracts: `bribebank-api/src/routes/*`
 4. Business behavior: `bribebank-api/src/controllers/*`, `bribebank-api/src/services/*`
 5. Backend event types: `bribebank-api/src/types/sseEvents.ts`
-6. Frontend API clients: `bribebank-frontend/services/storageService.ts`, `bribebank-frontend/services/apiService.ts`
-7. Frontend app models: `bribebank-frontend/types.ts`, `bribebank-frontend/types/sseEvents.ts`
-8. Deployment/env wiring: `docker-compose.yml`, `.env.example`, `bribebank-frontend/config.ts`, `bribebank-api/src/config.ts`
+6. App API client: `bribebank-android/app/src/main/java/com/homeflixlab/bribebank/core/network/api/BribeBankApis.kt`, DTOs in `core/network/model/*`, mappers in `core/network/mapper/Mappers.kt`
+7. App data layer: `core/data/remote/RemoteDataSources.kt`, `core/data/family/FamilyDataRepository.kt`, `core/realtime/*`
+8. Deployment/env wiring: `docker-compose.yml`, `.env.example`, `bribebank-api/src/config.ts`
+9. App build and release: `bribebank-android/app/build.gradle.kts`, `bribebank-android/ROADMAP.md`
 
 ## Current Feature Surface (Stable)
-- Auth and family lifecycle: parent registration/login, join-family, profile
-- User management: create/update/delete users, password updates, avatar metadata
-- Rewards: template CRUD, assignment, claim, approve/reject, assignment delete
-- Bounties: template CRUD, assignment, accept/complete/verify/deny, assignment delete
-- Deadlines and denial: task deadlines, warning notifications, denial reasons/notes, resubmit flow
-- Photo proof: optional task photo proof during completion
-- Tickets and economy: ticket grants, balances, ticket conversion rate
-- Store: store item CRUD and child purchase flow
-- Wheel: configurable wheel segments, spin, reset, spin cost config
+- Auth and family lifecycle: parent registration/login, join-family (invite codes), profile, recovery key, fingerprint sign-in (device tokens)
+- User management: create/update/delete users, password updates, avatars
+- Rewards: template CRUD and archive, assignment, claim, approve/reject
+- Bounties: template CRUD and archive, assignment, accept/complete/verify/deny, recurring series, streaks
+- Deadlines and denial: task deadlines, warning notifications, denial reasons, resubmit flow
+- Photo proof: optional task photo proof (uploaded to `/media`)
+- Tickets and economy: ticket grants, balances, savings goal, conversion rate
+- Store and wheel
 - Templates: export/import reward and bounty templates
-- Notifications: unread listing and read/read-all actions
-- Push notifications: VAPID key and subscription endpoints
+- Notifications, history/activity feed
+- Push: FCM tokens (`/push/fcm/*`) with notification actions
 - SSE: family-scoped real-time updates via `/events`
 
-## API Client Ownership (Frontend)
-- `storageService.ts` is the primary application API layer.
-- `apiService.ts` exists as a secondary/specialized auth client.
-- Rule: do not call `fetch()` directly from React components. Add or extend a service method instead.
-- If adding or changing endpoints, update whichever service is the actual caller and keep the split explicit in docs.
+## API Client Ownership (App)
+- Screens never call Retrofit directly: ViewModel → data source or repository → API interface.
+- Every endpoint change updates the API interface, DTO, mapper and a fixture-backed test (`app/src/test/resources/fixtures`).
 
 ## SSE Contract Guidance
 - Backend event definition in `bribebank-api/src/types/sseEvents.ts` is canonical.
-- Frontend `bribebank-frontend/types/sseEvents.ts` must stay aligned with backend event union.
 - When adding or changing an SSE event:
-  1. Update backend type union.
-  2. Update frontend type union.
-  3. Update event emitters in controllers/services.
-  4. Update event consumers in frontend state handlers.
-  5. Update `docs/agent/contracts-events.md`.
+  1. Update the backend type union and its emitters.
+  2. Update `core/realtime/RealtimeEvent.kt` and the `SyncTarget` mapping.
+  3. Update `docs/agent/contracts-events.md`.
 
 ## Env and Runtime Notes
-- Frontend API env var is `VITE_API_URL`.
-- Backend CORS origins are currently configured directly in `bribebank-api/src/server.ts` (not env-driven today).
-- JWT secret and database URL are loaded from backend env.
-- Frontend build metadata constants are injected at build time:
-  - `__APP_BUILD_ID__` (unique build id)
-  - `__APP_RELEASE_VERSION__` (semantic release identifier)
-
-## AI-Managed Release Notes Policy
-- Canonical release notes file: `bribebank-frontend/public/release-notes.json`.
-- Release notes are AI-managed by default for this repository.
-- When a change warrants build versioning, the implementing agent must review and update release notes in the same change set.
-- Trigger criteria for required release-notes update:
-  1. User-visible feature, UX, or behavior changes in frontend.
-  2. Update to API contract or auth/permission behavior that affects app flows.
-  3. Push/SSE/history lifecycle behavior changes surfaced to users.
-  4. Significant bug fixes that alter expected outcomes.
-  5. Auth, account recovery, or security control changes.
-- Per-release maintenance rules:
-  1. Ensure `releases[__APP_RELEASE_VERSION__]` exists with `title`, `date`, `features[]`, `improvements[]`, `fixes[]`.
-  2. Keep bullet points concise, user-facing, and factual.
-  3. Update `latest` to mirror the newest release entry.
-  4. If release version changes, add a new version key instead of overwriting prior release history.
-  5. If release notes are intentionally unchanged, document the reason in PR/task notes.
+- Backend env: `DATABASE_URL`, `JWT_SECRET`, `MEDIA_DIR`, `FCM_SERVICE_ACCOUNT_FILE` (optional; push is off without it).
+- The API has no CORS allowlist: the app sends no Origin.
+- Release builds of the app require HTTPS; debug builds allow plain HTTP for local testing.
+- Never commit `google-services.json`, Firebase service accounts, keystores or signing passwords.
 
 ## Change Workflow (Documentation-Aware)
 For any feature or behavior change:
 1. Schema and migration updates (`schema.prisma` + migrations)
-2. Backend route/controller/service updates
-3. Frontend client and type updates
+2. Backend route/controller/service updates, with tests
+3. App API, data and UI updates, with unit tests
 4. SSE/push event updates if side effects exist
 5. Documentation updates:
    - `README.md` (user/developer facing)
    - `docs/agent/contracts-rest.md`
    - `docs/agent/contracts-events.md`
    - `docs/agent/feature-capability-matrix.md`
-   - `bribebank-frontend/public/release-notes.json` (when trigger criteria above apply)
    - this file if ownership or architecture conventions changed
 
 ## Known Reality Checks
-- Build/test execution may depend on local Node/npm availability.
 - If runtime behavior and docs conflict, trust code paths above and fix docs in the same change set.
 - For auth/recovery changes, also update `README.md` operational recovery guidance and `docs/agent/contracts-rest.md`.

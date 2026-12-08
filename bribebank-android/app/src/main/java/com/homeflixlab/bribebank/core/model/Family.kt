@@ -91,7 +91,6 @@ data class RecoveryKey(val key: String, val updatedAt: Instant?)
 
 @Serializable
 data class QuickLoginStatus(
-    val hasPasskey: Boolean,
     val hasDeviceTokenMethod: Boolean,
     val setupPromptSeen: Boolean,
     val needsInitialSetupPrompt: Boolean,

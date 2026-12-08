@@ -54,7 +54,6 @@ export async function checkApproachingDeadlines(): Promise<void> {
           familyId: assignment.familyId,
           assignmentId: assignment.id,
           actions: kidTaskActions("IN_PROGRESS", assignment.bounty.requiresPhoto),
-          url: "/", // Opens wallet view
         });
 
         // Mark as notified

@@ -1,15 +1,15 @@
-![BribeBank logo](https://github.com/iCanHazSkillz/BribeBank/blob/master/bribebank-frontend/src/assets/BribeBankLogo.webp?raw=true)
+![BribeBank logo](docs/assets/BribeBankLogo.webp)
 
 # BribeBank
 
-BribeBank is a family rewards wallet for parents and kids.
+BribeBank is a family rewards wallet for parents and kids: an Android app and a small self-hosted server.
 
 Parents create a family, add children, and manage:
 - Rewards (prize cards in a child wallet)
 - Bounties (tasks/chores that grant rewards or tickets)
 - Store and wheel systems driven by tickets
 
-The app supports real-time updates through SSE and web push notifications.
+The app updates in real time over SSE while it's open, and through Firebase Cloud Messaging (FCM) push when it isn't.
 
 ## Features
 
@@ -49,27 +49,29 @@ The app supports real-time updates through SSE and web push notifications.
 - PostgreSQL
 - JWT auth
 - Server-Sent Events (SSE)
-- Web Push (VAPID)
+- Push to the app through Firebase Cloud Messaging (FCM HTTP v1)
 
-### Frontend (`bribebank-frontend`)
-- React + TypeScript
-- Vite
-- Tailwind-style utility classes
-- `storageService.ts` (primary API client)
-- `apiService.ts` (auth-focused API client)
-
-### Android app (`bribebank-android`) — 2.0, in development
+### Android app (`bribebank-android`)
 - Native Kotlin + Jetpack Compose (Material 3), Navigation 3, Hilt
 - Retrofit / OkHttp against `bribebank-api`
-- Milestone plan: [`bribebank-android/ROADMAP.md`](bribebank-android/ROADMAP.md)
+- Fingerprint sign-in, notification actions, home-screen widgets
+- How it was built, milestone by milestone: [`bribebank-android/ROADMAP.md`](bribebank-android/ROADMAP.md)
 
 ### Deployment
-- `docker-compose.yml` with API, frontend, and Postgres services
-- Designed for reverse proxy deployment
+- `docker-compose.yml` with the API and Postgres (plus a media volume)
+- Designed for reverse proxy deployment (the app needs HTTPS in release builds)
 
-## Android App (2.0, in development)
+## Upgrading from 1.x (web app)
 
-The native Android client is developed on the `dev` branch and will ship as BribeBank 2.0, a mobile-first redesign. It replaces the web app and the TWA, which are retired at 2.0 (see the roadmap).
+BribeBank 2.0 replaces the web app (and its TWA wrapper) with a native Android app. Accounts, families, tasks, rewards, tickets and history all carry over:
+
+1. Update the server to 2.0 (`git pull`, `docker compose build`, then `docker compose up -d`). Database migrations run on start; inline images from 1.x are converted to media files automatically.
+2. Install BribeBank from Google Play on each phone.
+3. Enter your server's address and sign in with the same username and password as before.
+
+The web address stops serving the app at 2.0. Web push subscriptions and web passkeys don't carry over: the app uses its own push and fingerprint sign-in.
+
+## Android App
 
 - **Open:** in Android Studio, open the `bribebank-android/` folder (not the repo root).
 - **Build & test:** `cd bribebank-android && ./gradlew assembleDebug testDebugUnitTest`
@@ -84,7 +86,7 @@ The native Android client is developed on the `dev` branch and will ship as Brib
 
 ```text
 BribeBank/
-├── bribebank-android/          (native Android app, 2.0)
+├── bribebank-android/          (native Android app)
 ├── bribebank-api/
 │   ├── prisma/schema.prisma
 │   ├── src/controllers/
@@ -92,13 +94,6 @@ BribeBank/
 │   ├── src/services/
 │   ├── src/realtime/
 │   ├── src/types/
-│   └── package.json
-├── bribebank-frontend/
-│   ├── components/
-│   ├── services/
-│   ├── types.ts
-│   ├── types/
-│   ├── config.ts
 │   └── package.json
 ├── docs/agent/
 ├── docker-compose.yml
@@ -130,25 +125,6 @@ npm run dev
 
 API defaults to `http://localhost:3001`.
 
-### Frontend (`bribebank-frontend`)
-1. `cd bribebank-frontend`
-2. Set `VITE_API_URL` in `.env`.
-
-Example:
-
-```text
-VITE_API_URL=http://localhost:3001
-```
-
-3. Run:
-
-```bash
-npm install
-npm run dev
-```
-
-Frontend defaults to `http://localhost:5173`.
-
 ### Running with Docker
 From repo root:
 
@@ -158,20 +134,12 @@ docker compose up -d
 ```
 
 ## Environment Notes
-- Frontend reads `VITE_API_URL` from build/runtime environment (`bribebank-frontend/config.ts`).
-- Backend CORS allowlist is currently hardcoded in `bribebank-api/src/server.ts`.
+- The API has no CORS: its only client is the Android app, so browsers on other sites can't call it.
 - Backend `JWT_SECRET` and `DATABASE_URL` are loaded through backend env.
 - Uploaded photos, avatars and store images are files under `MEDIA_DIR` (Docker: `MEDIA_VOLUME_PATH` mounted at `/app/media`). Back it up together with the database.
 - Push to the Android app needs a Firebase service account: set `FCM_SERVICE_ACCOUNT_FILE` (see `.env.example`). Without it the API runs with app push turned off.
 - Password changes immediately invalidate old sessions by bumping a server-side `sessionVersion`.
-- Admin deep links support both `adminTab=manage` and legacy `adminTab=approvals` (mapped to Manage).
 - Recurring scheduling uses `family.timezone` when set; otherwise it falls back to container timezone (or UTC).
-
-## PWA Update Behavior
-- App update checks happen on startup and when the app returns to foreground.
-- Frontend serves `/version.json` (build metadata: `buildId`, `releaseVersion`, optional `builtAt`) and uses it to detect newer builds.
-- Service worker uses network-first for HTML navigation (with cache fallback) and cache-backed static assets.
-- When a newer build is detected, the app performs one guarded auto-reload to apply the update.
 
 ## Self-Hoster Emergency Recovery
 If a parent loses both password and family recovery key, use one of the following methods.
@@ -262,9 +230,9 @@ When behavior changes, update docs in the same PR/change set:
 Use ripgrep from repo root:
 
 ```bash
-rg "VITE_API_URL|DATABASE_URL|JWT_SECRET" README.md .env.example bribebank-frontend/config.ts docker-compose.yml
+rg "DATABASE_URL|JWT_SECRET|FCM_SERVICE_ACCOUNT_FILE" README.md .env.example docker-compose.yml
 rg "app.use\(|router\.(get|post|put|patch|delete)" bribebank-api/src/server.ts bribebank-api/src/routes
-rg "type:" bribebank-api/src/types/sseEvents.ts bribebank-frontend/types/sseEvents.ts
+rg "type:" bribebank-api/src/types/sseEvents.ts
 ```
 
 ## Roadmap Ideas
