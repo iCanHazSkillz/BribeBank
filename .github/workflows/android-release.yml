@@ -54,7 +54,7 @@ jobs:
         run: |
           chmod +x gradlew
           VERSION="${GITHUB_REF_NAME#v}"
-          ./gradlew testReleaseUnitTest bundleRelease -Pbribebank.version="$VERSION" --stacktrace
+          ./gradlew testDebugUnitTest bundleRelease -Pbribebank.version="$VERSION" --stacktrace
           cp app/build/outputs/bundle/release/app-release.aab "$RUNNER_TEMP/bribebank-$VERSION.aab"
           cp app/build/outputs/mapping/release/mapping.txt "$RUNNER_TEMP/bribebank-$VERSION-mapping.txt"
 
