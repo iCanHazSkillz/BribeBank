@@ -1,5 +1,6 @@
 package com.homeflixlab.bribebank.feature.teen
 
+import androidx.compose.ui.platform.LocalDensity
 import com.homeflixlab.bribebank.feature.home.NotificationAskCard
 import androidx.compose.foundation.shape.CircleShape
 import com.homeflixlab.bribebank.feature.home.ActivityFeed
@@ -445,7 +446,8 @@ fun ShopScreen() {
                                 Text(
                                     item.title,
                                     style = MaterialTheme.typography.titleMedium,
-                                    maxLines = 2,
+                                    // Large text gets a third line before the name is cut short.
+                                    maxLines = if (LocalDensity.current.fontScale > 1.3f) 3 else 2,
                                     overflow = TextOverflow.Ellipsis,
                                     modifier = Modifier.weight(1f).padding(top = 12.dp),
                                 )
@@ -514,33 +516,38 @@ private fun WheelCard(prizes: Int, spinCost: Int, canSpin: Boolean, onSpin: () -
     val colors = BribeBankTheme.colors
     val accent = colors.streak
     val slices = listOf(colors.background, colors.hero.container, colors.win.container, colors.recap.container)
-    BlockCard(modifier = modifier.fillMaxWidth().height(176.dp), accent = accent, contentPadding = PaddingValues(0.dp)) {
-        Box(Modifier.fillMaxSize()) {
+    // At least 176dp, taller when large text needs it (the Spin button must stay on the card).
+    BlockCard(modifier = modifier.fillMaxWidth().heightIn(min = 176.dp), accent = accent, contentPadding = PaddingValues(0.dp)) {
+        Box(Modifier.fillMaxWidth()) {
             // requiredSize: the wheel is larger than the card (it bleeds off the edge), so it must
             // not be squeezed to the card's height, or the slices become an oval inside the ring.
-            Canvas(
-                Modifier
-                    .requiredSize(220.dp)
-                    .align(Alignment.CenterEnd)
-                    .offset(x = 70.dp, y = (-20).dp)
-                    .clearAndSetSemantics { },
-            ) {
-                val ring = 6.dp.toPx()
-                // Slices and ring share one square, with the ring centred on the slices' edge.
-                val radius = size.minDimension / 2 - ring / 2
-                val topLeft = Offset(center.x - radius, center.y - radius)
-                val square = Size(radius * 2, radius * 2)
-                val sweep = 360f / 8
-                repeat(8) { i ->
-                    drawArc(slices[i % slices.size], startAngle = i * sweep, sweepAngle = sweep, useCenter = true, topLeft = topLeft, size = square)
+            // matchParentSize: the wheel is sized to the card, so it never decides the card's height.
+            Box(Modifier.matchParentSize()) {
+                Canvas(
+                    Modifier
+                        .requiredSize(220.dp)
+                        .align(Alignment.CenterEnd)
+                        .offset(x = 70.dp, y = (-20).dp)
+                        .clearAndSetSemantics { },
+                ) {
+                    val ring = 6.dp.toPx()
+                    // Slices and ring share one square, with the ring centred on the slices' edge.
+                    val radius = size.minDimension / 2 - ring / 2
+                    val topLeft = Offset(center.x - radius, center.y - radius)
+                    val square = Size(radius * 2, radius * 2)
+                    val sweep = 360f / 8
+                    repeat(8) { i ->
+                        drawArc(slices[i % slices.size], startAngle = i * sweep, sweepAngle = sweep, useCenter = true, topLeft = topLeft, size = square)
+                    }
+                    drawCircle(accent.content, radius = radius, style = androidx.compose.ui.graphics.drawscope.Stroke(width = ring))
+                    drawCircle(accent.content, radius = 18.dp.toPx())
                 }
-                drawCircle(accent.content, radius = radius, style = androidx.compose.ui.graphics.drawscope.Stroke(width = ring))
-                drawCircle(accent.content, radius = 18.dp.toPx())
             }
-            Column(Modifier.padding(20.dp).fillMaxHeight()) {
-                Text("feeling\nlucky?", style = MaterialTheme.typography.headlineMedium)
-                Text("$prizes prizes on the wheel", style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(top = 6.dp))
-                Spacer(Modifier.weight(1f))
+            Column(Modifier.padding(20.dp).heightIn(min = 136.dp), verticalArrangement = Arrangement.SpaceBetween) {
+                Column {
+                    Text("feeling\nlucky?", style = MaterialTheme.typography.headlineMedium)
+                    Text("$prizes prizes on the wheel", style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(top = 6.dp, bottom = 12.dp))
+                }
                 BrandButton(
                     if (canSpin) "Spin · $spinCost" else "$spinCost to spin",
                     onClick = onSpin,
@@ -615,7 +622,6 @@ private fun WeekRecap(week: Week, modifier: Modifier = Modifier) {
         Row(
             Modifier
                 .fillMaxWidth()
-                .height(84.dp)
                 .padding(top = 14.dp)
                 .clearAndSetSemantics { contentDescription = "Tickets earned per day this week: ${perDay.joinToString()}" },
             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -624,12 +630,15 @@ private fun WeekRecap(week: Week, modifier: Modifier = Modifier) {
             listOf("M", "T", "W", "T", "F", "S", "S").forEachIndexed { i, label ->
                 Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
                     val fraction = perDay[i].toFloat() / max
-                    Box(
-                        Modifier
-                            .fillMaxWidth()
-                            .height((4 + 46 * fraction).dp)
-                            .background(accent.content.copy(alpha = if (perDay[i] == 0) 0.25f else 1f), RoundedCornerShape(8.dp)),
-                    )
+                    // Bars get a fixed area; the day letter below it grows with the font size.
+                    Box(Modifier.fillMaxWidth().height(50.dp), contentAlignment = Alignment.BottomCenter) {
+                        Box(
+                            Modifier
+                                .fillMaxWidth()
+                                .height((4 + 46 * fraction).dp)
+                                .background(accent.content.copy(alpha = if (perDay[i] == 0) 0.25f else 1f), RoundedCornerShape(8.dp)),
+                        )
+                    }
                     Text(label, style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(top = 4.dp))
                 }
             }

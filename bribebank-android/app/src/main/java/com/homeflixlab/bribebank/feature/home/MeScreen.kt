@@ -1,5 +1,7 @@
 package com.homeflixlab.bribebank.feature.home
 
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -196,6 +198,8 @@ fun MeScreen() {
                     Switch(
                         checked = home.ui.settings.celebrations,
                         onCheckedChange = home.actions.setCelebrations,
+                        // The row previews; the switch is its own control, so it needs its own name.
+                        modifier = Modifier.semantics { contentDescription = "Win animations" },
                         colors = SwitchDefaults.colors(checkedTrackColor = colors.action.container, checkedThumbColor = colors.action.content),
                     )
                 }

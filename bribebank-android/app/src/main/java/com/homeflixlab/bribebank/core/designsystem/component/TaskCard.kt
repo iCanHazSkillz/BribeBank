@@ -1,5 +1,8 @@
 package com.homeflixlab.bribebank.core.designsystem.component
 
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -151,10 +154,13 @@ fun TaskCard(
 @Composable
 private fun PayStamp(points: String, accent: Accent) {
     val ink = accent.content
+    // Large text grows the stamp (up to 1.4x) and the text inside stops there, so it always fits.
+    val density = LocalDensity.current
+    val scale = density.fontScale.coerceAtMost(MAX_STAMP_SCALE)
     Box(
         Modifier
             .padding(start = 8.dp)
-            .size(64.dp)
+            .size(64.dp * scale)
             .rotate(-10f)
             .drawBehind {
                 drawCircle(ink.copy(alpha = 0.7f), style = Stroke(2.5.dp.toPx()))
@@ -166,11 +172,15 @@ private fun PayStamp(points: String, accent: Accent) {
             },
         contentAlignment = Alignment.Center,
     ) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(points, style = BrandTextStyles.points.copy(fontSize = 20.sp, lineHeight = 20.sp), color = ink)
-            Text("TICKETS", style = BrandTextStyles.overline.copy(fontSize = 8.sp, lineHeight = 9.sp), color = ink.copy(alpha = 0.8f))
+        CompositionLocalProvider(LocalDensity provides Density(density.density, scale)) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(points, style = BrandTextStyles.points.copy(fontSize = 20.sp, lineHeight = 20.sp), color = ink)
+                Text("TICKETS", style = BrandTextStyles.overline.copy(fontSize = 8.sp, lineHeight = 9.sp), color = ink.copy(alpha = 0.8f))
+            }
         }
     }
 }
+
+private const val MAX_STAMP_SCALE = 1.4f
 
 private val MarginX = 76.dp
