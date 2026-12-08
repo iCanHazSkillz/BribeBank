@@ -64,6 +64,22 @@ We don't sell personal data or share it with advertisers or data brokers. The on
 - Passwords are stored hashed on the server.
 - Sign-in data on the phone is encrypted.
 
+## Deleting your account
+
+You can delete your data from inside the app at any time:
+
+- **A child** can delete their own account in **Me → Delete my account**.
+- **A parent** can:
+  - delete their own account (**Delete my account** on their profile);
+  - remove a child's account (**Remove** on the child's profile);
+  - delete the whole family, with every account, task, reward and photo (**Delete the family** in family settings).
+
+Deletion removes the data from your family's server immediately and can't be undone.
+
+Because your family's data is stored on your family's server and not with us, the person who runs that server can also delete it directly.
+
+To have your crash reports deleted, or if you can't use the app, open an issue at https://github.com/iCanHazSkillz/BribeBank/issues. Crash reports carry no names, so tell us roughly when the crashes happened and on which phone model.
+
 ## Changes
 
 If this policy changes, we'll update it here and change the date at the top.
