@@ -4,6 +4,7 @@ import { PrizeStatus, PrizeType, Role } from "@prisma/client";
 import { prisma } from "../lib/prisma.js";
 import { assertFamilyMember, assertParent, getRequestUser } from "../lib/authHelpers.js";
 import { broadcastToFamily } from "../realtime/eventBus.js";
+import { archiveFilter } from "./templateArchiveController.js";
 import { SseEvent } from "../types/sseEvents";
 import { addHistoryEvent } from "../services/historyService.js";
 import { addNotification } from "../services/notificationService.js";
@@ -29,7 +30,7 @@ export const getFamilyRewards = async (req: Request, res: Response) => {
     }
 
     const rewards = await prisma.reward.findMany({
-      where: { familyId },
+      where: { familyId, ...archiveFilter(req) },
       orderBy: { createdAt: "desc" },
     });
 

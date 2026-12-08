@@ -18,6 +18,7 @@ import {
   stopBountySeries,
   deleteAssignedBounty,
 } from "../controllers/bountyController.js";
+import { archiveBounty, restoreBounty } from "../controllers/templateArchiveController.js";
 
 const router = Router();
 
@@ -26,6 +27,8 @@ router.get("/families/:familyId/bounties",authMiddleware,getFamilyBounties);
 router.post("/families/:familyId/bounties",authMiddleware,createBounty);
 router.put("/bounties/:id", authMiddleware, updateBounty);
 router.delete("/bounties/:id", authMiddleware, deleteBounty);
+router.post("/bounties/:id/archive", authMiddleware, archiveBounty);
+router.post("/bounties/:id/restore", authMiddleware, restoreBounty);
 
 // Bounty assignments
 router.get("/families/:familyId/bounty-assignments",authMiddleware,getFamilyBountyAssignments);

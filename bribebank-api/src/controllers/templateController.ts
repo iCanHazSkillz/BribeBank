@@ -111,7 +111,7 @@ export const exportTemplate = async (req: Request, res: Response) => {
 
     if (type === 'rewards') {
       const rewards = await prisma.reward.findMany({
-        where: { familyId },
+        where: { familyId, archivedAt: null },
       });
 
       const items: TemplateItem[] = rewards.map(rewardToTemplateItem);
@@ -127,7 +127,7 @@ export const exportTemplate = async (req: Request, res: Response) => {
     } else {
       // bounties
       const bounties = await prisma.bounty.findMany({
-        where: { familyId },
+        where: { familyId, archivedAt: null },
         include: {
           streakMilestones: {
             orderBy: { threshold: 'asc' },
@@ -225,6 +225,7 @@ export const importTemplate = async (req: Request, res: Response) => {
           const existing = await prisma.reward.findFirst({
             where: {
               familyId,
+              archivedAt: null,
               title: sanitizedItem.title,
               emoji: sanitizedItem.emoji,
               description: sanitizedItem.description,
@@ -296,6 +297,7 @@ export const importTemplate = async (req: Request, res: Response) => {
           const existing = await prisma.bounty.findFirst({
             where: {
               familyId,
+              archivedAt: null,
               title: sanitizedItem.title,
               emoji: sanitizedItem.emoji,
               rewardValue: sanitizedItem.rewardValue,
