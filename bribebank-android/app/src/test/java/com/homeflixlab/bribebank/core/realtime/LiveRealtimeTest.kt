@@ -46,7 +46,7 @@ class LiveRealtimeTest {
             .createUser(familyId, "rtchild$suffix", childPass, "Kit", Role.CHILD).ok("createUser")
         val childToken = AuthRemoteDataSource(childNet.api(), childNet.caller).login("rtchild$suffix", childPass).ok("child login").value
 
-        val realtime = RealtimeClient(childNet.client, childNet.json, childNet.sessionEvents)
+        val realtime = RealtimeClient({ childNet.client }, childNet.json, childNet.sessionEvents)
         try {
             withTimeout(15_000) {
                 val connected = kotlinx.coroutines.CompletableDeferred<Unit>()

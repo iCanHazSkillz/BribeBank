@@ -126,7 +126,7 @@ class RealtimeClientTest {
 
     @After fun tearDown() = server.close()
 
-    private fun client() = RealtimeClient(net.client, net.json, net.sessionEvents, Backoff(baseMillis = 1, maxMillis = 1))
+    private fun client() = RealtimeClient({ net.client }, net.json, net.sessionEvents, Backoff(baseMillis = 1, maxMillis = 1))
 
     private fun sse(vararg payloads: String) = MockResponse.Builder()
         .addHeader("Content-Type", "text/event-stream")

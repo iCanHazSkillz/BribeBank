@@ -34,17 +34,22 @@ enum class RealtimeStatus { DISCONNECTED, CONNECTING, CONNECTED }
  * (like any other 401) and stops. Cancel the collection to disconnect.
  */
 class RealtimeClient(
-    /** Should use the app's API client (base-URL rewriting). Read timeouts are relaxed here. */
-    apiClient: OkHttpClient,
+    /**
+     * The app's API client (base-URL rewriting); read timeouts are relaxed here. Fetched on first
+     * connect, so building it (TLS setup) stays off the main thread at app start.
+     */
+    apiClient: () -> OkHttpClient,
     private val json: Json,
     private val sessionEvents: SessionEventBus,
     private val backoff: Backoff = Backoff(),
 ) {
     // The server writes a keep-alive comment every 25s; 60s without bytes means the link is dead.
-    private val client = apiClient.newBuilder()
-        .readTimeout(60, java.util.concurrent.TimeUnit.SECONDS)
-        .retryOnConnectionFailure(false)
-        .build()
+    private val client by lazy {
+        apiClient().newBuilder()
+            .readTimeout(60, java.util.concurrent.TimeUnit.SECONDS)
+            .retryOnConnectionFailure(false)
+            .build()
+    }
 
     private val _status = MutableStateFlow(RealtimeStatus.DISCONNECTED)
     val status: StateFlow<RealtimeStatus> = _status.asStateFlow()
