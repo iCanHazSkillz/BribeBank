@@ -18,6 +18,8 @@ import com.homeflixlab.bribebank.ui.MainUiState
 import com.homeflixlab.bribebank.ui.MainViewModel
 import com.homeflixlab.bribebank.core.data.invite.InviteRepository
 import com.homeflixlab.bribebank.core.push.PushNavigation
+import com.homeflixlab.bribebank.core.update.AppUpdatePrompt
+import com.homeflixlab.bribebank.core.update.AppUpdates
 import dagger.hilt.android.AndroidEntryPoint
 import javax.inject.Inject
 
@@ -28,6 +30,9 @@ class MainActivity : ComponentActivity() {
 
     @Inject lateinit var invites: InviteRepository
     @Inject lateinit var pushNavigation: PushNavigation
+
+    // Registered here: the result launcher must exist before the activity starts.
+    private val updates = AppUpdates(this)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         val splash = installSplashScreen()
@@ -52,6 +57,7 @@ class MainActivity : ComponentActivity() {
             }
             BribeBankTheme(theme = theme) {
                 BribeBankApp(flow = ready.flow, invites = invites)
+                AppUpdatePrompt(updates)
             }
         }
     }

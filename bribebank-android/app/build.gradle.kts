@@ -5,54 +5,38 @@ plugins {
     alias(libs.plugins.ksp)
     alias(libs.plugins.hilt)
     alias(libs.plugins.screenshot)
+    alias(libs.plugins.google.services)
+    alias(libs.plugins.firebase.crashlytics)
 }
 
-android {
-    namespace = "com.homeflixlab.bribebank"
-    compileSdk {
-        version = release(37)
-    }
-
-    defaultConfig {
-        applicationId = "com.homeflixlab.bribebank"
-        minSdk = 35
-        targetSdk = 37
-        versionCode = 1
-        versionName = "2.0.0-dev"
-
-        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-    }
-
-    buildTypes {
-        debug {
-            applicationIdSuffix = ".debug"
-            versionNameSuffix = "-debug"
-        }
-        release {
-            optimization {
-                enable = true
-                packageScope = setOf("androidx.**", "kotlin.**", "kotlinx.**")
-            }
-        }
-    }
-    // Compose preview screenshot tests (src/screenshotTest): ./gradlew validateDebugScreenshotTest
-    experimentalProperties["android.experimental.enableScreenshotTest"] = true
-
-    compileOptions {
-        sourceCompatibility = JavaVersion.VERSION_17
-        targetCompatibility = JavaVersion.VERSION_17
-    }
-    buildFeatures {
-        compose = true
-        buildConfig = true
-    }
+// app/google-services.json is git-ignored and optional: without it the build only warns, and
+// the app runs with push and crash reporting off.
+googleServices {
+    missingGoogleServicesStrategy = com.google.gms.googleservices.GoogleServicesPlugin.MissingGoogleServicesStrategy.WARN
 }
 
 /*
- * Firebase (push) is set up from app/google-services.json when it's there. The file is
- * git-ignored and optional: without it the app builds and runs with push switched off. Instead
- * of the google-services plugin, its values become BuildConfig fields per variant (the debug
- * build has its own package name, so the file needs a client for both).
+ * Version: `-Pbribebank.version=2.0.1` (CI passes the tag); the code follows from it
+ * (2.0.1 -> 20001) unless `-Pbribebank.versionCode=` says otherwise.
+ */
+val appVersion: String = providers.gradleProperty("bribebank.version").getOrElse("2.0.0")
+val appVersionCode: Int = providers.gradleProperty("bribebank.versionCode").orNull?.toInt()
+    ?: appVersion.substringBefore('-').split('.').map { it.toInt() }.let { (major, minor, patch) -> major * 10_000 + minor * 100 + patch }
+
+/*
+ * Release signing with the Play upload key. Nothing about it is in the repo: the values come
+ * from environment variables (CI secrets) or Gradle properties in ~/.gradle/gradle.properties.
+ * Without them the release build is unsigned (fine for checking that it builds).
+ */
+fun signingValue(name: String): String? =
+    providers.environmentVariable(name).orNull ?: providers.gradleProperty(name).orNull
+val uploadKeystore = signingValue("BRIBEBANK_UPLOAD_KEYSTORE")?.let(::file)?.takeIf { it.exists() }
+
+/*
+ * Firebase is set up from app/google-services.json when it's there. The google-services plugin
+ * turns it into resources (Crashlytics needs those); its values also become BuildConfig fields
+ * per variant, which the app checks to know whether push is on (the debug build has its own
+ * package name, so the file needs a client for both).
  */
 val firebaseClients: Map<String, Map<String, String>> = run {
     val file = file("google-services.json")
@@ -70,6 +54,68 @@ val firebaseClients: Map<String, Map<String, String>> = run {
             "FIREBASE_PROJECT_ID" to project["project_id"] as String,
             "FIREBASE_SENDER_ID" to project["project_number"] as String,
         )
+    }
+}
+val firebaseReleaseConfigured: Boolean = "com.homeflixlab.bribebank" in firebaseClients
+
+android {
+    namespace = "com.homeflixlab.bribebank"
+    compileSdk {
+        version = release(37)
+    }
+
+    defaultConfig {
+        applicationId = "com.homeflixlab.bribebank"
+        minSdk = 35
+        targetSdk = 37
+        versionCode = appVersionCode
+        versionName = appVersion
+
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+    }
+
+    signingConfigs {
+        if (uploadKeystore != null) {
+            create("upload") {
+                storeFile = uploadKeystore
+                storePassword = signingValue("BRIBEBANK_UPLOAD_KEYSTORE_PASSWORD")
+                keyAlias = signingValue("BRIBEBANK_UPLOAD_KEY_ALIAS")
+                keyPassword = signingValue("BRIBEBANK_UPLOAD_KEY_PASSWORD")
+            }
+        }
+    }
+
+    buildTypes {
+        debug {
+            applicationIdSuffix = ".debug"
+            versionNameSuffix = "-debug"
+            // Crash reports only come from release builds.
+            manifestPlaceholders["crashlyticsCollection"] = "false"
+        }
+        release {
+            signingConfig = signingConfigs.findByName("upload")
+            manifestPlaceholders["crashlyticsCollection"] = "true"
+            // The R8 mapping goes to Crashlytics so release stack traces are readable; only
+            // possible when Firebase is configured for the release package.
+            configure<com.google.firebase.crashlytics.buildtools.gradle.CrashlyticsExtension> {
+                mappingFileUploadEnabled = firebaseReleaseConfigured
+            }
+            optimization {
+                enable = true
+                packageScope = setOf("androidx.**", "kotlin.**", "kotlinx.**")
+            }
+        }
+    }
+    // Compose preview screenshot tests (src/screenshotTest): ./gradlew validateDebugScreenshotTest
+    experimentalProperties["android.experimental.enableScreenshotTest"] = true
+
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+    buildFeatures {
+        compose = true
+        buildConfig = true
     }
 }
 
@@ -133,6 +179,8 @@ dependencies {
     // Push (FCM), background work and home-screen widgets
     implementation(platform(libs.firebase.bom))
     implementation(libs.firebase.messaging)
+    implementation(libs.firebase.crashlytics)
+    implementation(libs.play.app.update.ktx)
     implementation(libs.androidx.work.runtime.ktx)
     implementation(libs.androidx.hilt.work)
     ksp(libs.androidx.hilt.compiler)
