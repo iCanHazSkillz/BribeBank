@@ -124,7 +124,7 @@ object TaskCopy {
 
 /**
  * The rewards or tasks about to be given, as their cards. Swipe one away (or use its remove
- * action) to drop it; "Add another" opens the list to stack one more.
+ * action) to drop it; "Add another" opens the list, which stays open to stack as many as wanted.
  */
 @Composable
 fun GiftStack(kind: GiftKind, chosen: List<String>, onChange: (List<String>) -> Unit) {
@@ -162,11 +162,9 @@ fun GiftStack(kind: GiftKind, chosen: List<String>, onChange: (List<String>) -> 
             if (stillChosen.isNotEmpty()) {
                 Text("ADD ANOTHER", style = BrandTextStyles.overline, color = colors.muted)
             }
+            // The list stays open after a pick, so several can be stacked in a row.
             left.forEach { (id, _) ->
-                PickRow(kind, id) {
-                    onChange(chosen + id)
-                    browsing = false
-                }
+                PickRow(kind, id) { onChange(chosen + id) }
             }
             if (left.isEmpty()) Text("That's all of them.", style = MaterialTheme.typography.bodySmall, color = colors.muted)
         } else {
