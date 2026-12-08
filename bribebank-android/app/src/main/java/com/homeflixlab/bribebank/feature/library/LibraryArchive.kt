@@ -62,6 +62,12 @@ import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import javax.inject.Inject
+import kotlin.math.abs
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.material3.SwipeToDismissBoxState
 
 /** One archived task or reward, as the Archived sheet lists it. */
 data class ArchivedTemplate(val id: String, val title: String, val emoji: String, val themeColor: String?)
@@ -154,9 +160,16 @@ class LibraryArchiveViewModel @Inject constructor(
         if (kind == TemplateKind.TASKS) setOf(SyncTarget.BOUNTY_TEMPLATES, SyncTarget.BOUNTY_ASSIGNMENTS) else setOf(SyncTarget.REWARD_TEMPLATES)
 }
 
+/** How far (share of the card's width) a swipe must be dragged before letting go acts on it. */
+internal const val SWIPE_COMMIT_FRACTION = 0.4f
+
 /**
- * A library card that swipes: right (and let go) archives it, left opens its editor. Past the
- * threshold the colour behind it says what letting go will do. Screen readers get both as actions.
+ * A library card that swipes: right (and let go) archives it, left opens its editor. Screen
+ * readers get both as actions.
+ *
+ * Deliberately hard to trigger: the card has to be dragged [SWIPE_COMMIT_FRACTION] of its width,
+ * and a quick flick that hasn't gone that far springs back (the stock box acts on any fast
+ * flick, which made scrolling the list archive things by accident).
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -170,11 +183,22 @@ fun LibrarySwipeRow(
     content: @Composable () -> Unit,
 ) = key(generation) {
     val colors = BribeBankTheme.colors
-    val state = rememberSwipeToDismissBoxState()
+    var width by remember { mutableFloatStateOf(0f) }
+    // The check below needs the state it belongs to.
+    val holder = remember { arrayOfNulls<SwipeToDismissBoxState>(1) }
+    @Suppress("DEPRECATION") // confirmValueChange is the only way to veto a fling-only swipe.
+    val state = rememberSwipeToDismissBoxState(
+        confirmValueChange = { target ->
+            val dragged = holder[0]?.let { runCatching { abs(it.requireOffset()) }.getOrNull() } ?: 0f
+            target == SwipeToDismissBoxValue.Settled || (width > 0f && dragged >= width * SWIPE_COMMIT_FRACTION)
+        },
+        positionalThreshold = { total -> total * SWIPE_COMMIT_FRACTION },
+    )
+    holder[0] = state
     val scope = rememberCoroutineScope()
     SwipeToDismissBox(
         state = state,
-        modifier = modifier.semantics {
+        modifier = modifier.onSizeChanged { width = it.width.toFloat() }.semantics {
             customActions = listOf(
                 CustomAccessibilityAction("Archive $title") { onArchive(); true },
                 CustomAccessibilityAction("Edit $title") { onEdit(); true },
@@ -182,7 +206,9 @@ fun LibrarySwipeRow(
         },
         backgroundContent = {
             val direction = state.dismissDirection
-            val (accent, icon, label) = when (direction) {
+            // The colour only comes in once letting go would act, so a short drag stays neutral.
+            val armed = width > 0f && runCatching { abs(state.requireOffset()) }.getOrDefault(0f) >= width * SWIPE_COMMIT_FRACTION
+            val (accent, icon, label) = when (if (armed) direction else SwipeToDismissBoxValue.Settled) {
                 SwipeToDismissBoxValue.StartToEnd -> Triple(colors.dangerContainer, Icons.Rounded.Archive, "Archive")
                 SwipeToDismissBoxValue.EndToStart -> Triple(colors.action, Icons.Rounded.Edit, "Edit")
                 SwipeToDismissBoxValue.Settled -> Triple(null, null, null)
