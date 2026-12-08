@@ -92,7 +92,10 @@ class DataStoreSeenRewardsStore @Inject constructor(
 /** Rewards a parent gave that the kid hasn't unwrapped yet: they arrive as presents. */
 object GiftDetector {
 
-    /** Oldest first, so they open in the order they were given. Store purchases aren't gifts. */
+    /**
+     * Oldest first, so they're listed in the order they were given. Store purchases and wheel
+     * prizes aren't gifts: the kid already watched those happen.
+     */
     fun unopened(seen: Set<String>?, rewards: List<AssignedReward>): List<AssignedReward> {
         if (seen == null) return emptyList()
         return rewards.filter { it.isGift() && it.id !in seen }.sortedBy { it.assignedAt }
@@ -107,5 +110,5 @@ object GiftDetector {
     /** First sighting, or animations off: everything there now is simply seen. */
     fun baseline(rewards: List<AssignedReward>): Set<String> = rewards.filter { it.isGift() }.mapTo(mutableSetOf()) { it.id }
 
-    private fun AssignedReward.isGift() = status == PrizeStatus.AVAILABLE && !isStorePurchase
+    private fun AssignedReward.isGift() = status == PrizeStatus.AVAILABLE && !isStorePurchase && !isWheelPrize
 }

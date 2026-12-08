@@ -37,9 +37,12 @@ fun TeenHost(onMessage: (String) -> Unit, content: @Composable () -> Unit) {
     LaunchedEffect(teen) { teen.messages.collect(onMessage) }
     CompositionLocalProvider(LocalTeen provides teen) { content() }
     val gifts by teen.gifts.collectAsStateWithLifecycle()
+    val ui by teen.ui.collectAsStateWithLifecycle()
     when {
+        // The wheel finishes its spin (and shows what it landed on) before anything else.
+        ui.spin != null -> Unit
         win != null -> WinScreen(win!!, teen)
-        // Presents wait for the win moment to close, then open one by one.
+        // Presents wait for the win moment to close; everything given arrives in one box.
         gifts.isNotEmpty() -> GiftUnboxing(
             gifts,
             fromName = { gift -> gift.assignedBy.substringBefore(' ').takeIf { it.isNotBlank() } },

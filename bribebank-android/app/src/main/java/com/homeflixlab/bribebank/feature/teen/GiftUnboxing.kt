@@ -11,6 +11,11 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -31,6 +36,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -41,6 +47,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -55,32 +62,42 @@ import com.homeflixlab.bribebank.core.model.AssignedReward
 import kotlinx.coroutines.launch
 
 /**
- * A reward a parent gave, still wrapped. Tap: it shakes, the lid flies off and the coupon comes
- * out. With several, they open one by one ("2 more"). Shown only with win animations on; with the
- * system's "remove animations" the coupon is revealed without the motion.
+ * Rewards a parent gave, still wrapped. Tap: it shakes, the lid flies off and what's inside comes
+ * out. Everything given since the kid last looked goes in the one box: a single coupon, or the
+ * whole haul as a list. Shown only with win animations on; with the system's "remove animations"
+ * the contents are revealed without the motion.
  */
 @Composable
-fun GiftUnboxing(gifts: List<AssignedReward>, fromName: (AssignedReward) -> String?, onUnwrapped: (AssignedReward) -> Unit) {
-    val gift = gifts.firstOrNull() ?: return
+fun GiftUnboxing(gifts: List<AssignedReward>, fromName: (AssignedReward) -> String?, onUnwrapped: (List<AssignedReward>) -> Unit) {
+    val first = gifts.firstOrNull() ?: return
     val colors = BribeBankTheme.colors
     Dialog(onDismissRequest = {}, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false, dismissOnBackPress = false)) {
         Box(Modifier.fillMaxSize().background(colors.background)) {
-            // A fresh state per present, so the next one starts wrapped.
-            key(gift.id) { Present(gift, fromName(gift), remaining = gifts.size - 1, onDone = { onUnwrapped(gift) }) }
+            // A fresh state per box, so anything given after this one was opened starts wrapped.
+            key(first.id) { Present(gifts, from = senderOf(gifts, fromName), onDone = onUnwrapped) }
         }
     }
 }
 
+/** Who to thank: the one parent who gave them all, or nobody in particular. */
+private fun senderOf(gifts: List<AssignedReward>, fromName: (AssignedReward) -> String?): String? =
+    gifts.map(fromName).distinct().singleOrNull()
+
 private enum class Stage { WRAPPED, OPENING, OPEN }
 
 @Composable
-private fun Present(gift: AssignedReward, from: String?, remaining: Int, onDone: () -> Unit) {
+private fun Present(gifts: List<AssignedReward>, from: String?, onDone: (List<AssignedReward>) -> Unit) {
     val colors = BribeBankTheme.colors
     val reduceMotion = BribeBankTheme.reduceMotion
     val haptics = rememberBrandHaptics()
     val scope = rememberCoroutineScope()
-    val accent = MemberColors.accentForReward(gift.themeColor, gift.displayTitle)
     var stage by remember { mutableStateOf(Stage.WRAPPED) }
+    // What's in the box is fixed when it opens; anything given later comes in the next one.
+    var contents by remember { mutableStateOf<List<AssignedReward>?>(null) }
+    val inside = contents ?: gifts
+    val gift = inside.first()
+    val many = inside.size > 1
+    val accent = MemberColors.accentForReward(gift.themeColor, gift.displayTitle)
     val shake = remember { Animatable(0f) }
     val lift = remember { Animatable(0f) }
     val boxFade = remember { Animatable(1f) }
@@ -89,6 +106,7 @@ private fun Present(gift: AssignedReward, from: String?, remaining: Int, onDone:
 
     fun open() {
         if (stage != Stage.WRAPPED) return
+        contents = gifts
         stage = Stage.OPENING
         scope.launch {
             if (reduceMotion) {
@@ -125,7 +143,10 @@ private fun Present(gift: AssignedReward, from: String?, remaining: Int, onDone:
             )
             Text(
                 when {
+                    stage == Stage.OPEN && many -> "${inside.size} rewards"
                     stage == Stage.OPEN -> gift.displayTitle
+                    many && from != null -> "$from sent you ${inside.size} things"
+                    many -> "${inside.size} things came for you"
                     from != null -> "$from sent you something"
                     else -> "something came for you"
                 },
@@ -134,7 +155,9 @@ private fun Present(gift: AssignedReward, from: String?, remaining: Int, onDone:
                 textAlign = TextAlign.Center,
                 modifier = Modifier.padding(top = 6.dp, bottom = 28.dp),
             )
-            Box(Modifier.fillMaxWidth().height(260.dp), contentAlignment = Alignment.Center) {
+            // A big haul needs the room: once open, the list takes the rest of the screen.
+            val revealHeight = if (many && stage == Stage.OPEN) Modifier.weight(1f, fill = false) else Modifier.height(260.dp)
+            Box(Modifier.fillMaxWidth().then(revealHeight), contentAlignment = Alignment.Center) {
                 if (stage != Stage.OPEN) {
                     GiftBox(
                         accent = accent,
@@ -159,7 +182,17 @@ private fun Present(gift: AssignedReward, from: String?, remaining: Int, onDone:
                             ),
                     )
                 }
-                if (coupon.value > 0f) {
+                if (coupon.value > 0f && many) {
+                    GiftList(
+                        inside,
+                        modifier = Modifier.graphicsLayer {
+                            val s = 0.6f + 0.4f * coupon.value
+                            scaleX = s
+                            scaleY = s
+                            alpha = coupon.value.coerceIn(0f, 1f)
+                        },
+                    )
+                } else if (coupon.value > 0f) {
                     RewardCard(
                         title = gift.displayTitle,
                         emoji = gift.emoji,
@@ -186,9 +219,10 @@ private fun Present(gift: AssignedReward, from: String?, remaining: Int, onDone:
             }
         }
         if (stage == Stage.OPEN) {
+            if (many) Spacer(Modifier.height(16.dp))
             BrandButton(
-                text = if (remaining > 0) "Next present · $remaining more" else "Nice!",
-                onClick = onDone,
+                text = "Nice!",
+                onClick = { onDone(inside) },
                 modifier = Modifier.fillMaxWidth(),
                 accent = colors.win,
             )
@@ -203,6 +237,45 @@ private fun Present(gift: AssignedReward, from: String?, remaining: Int, onDone:
             while (true) {
                 bob.animateTo(-6f, tween(700))
                 bob.animateTo(0f, tween(700))
+            }
+        }
+    }
+}
+
+/** Everything in a bundle, one row each; scrolls when a parent gave dozens. */
+@Composable
+private fun GiftList(gifts: List<AssignedReward>, modifier: Modifier = Modifier) {
+    LazyColumn(
+        modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+        contentPadding = PaddingValues(vertical = 4.dp),
+    ) {
+        items(gifts, key = { it.id }) { gift ->
+            val accent = MemberColors.accentForReward(gift.themeColor, gift.displayTitle)
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(18.dp))
+                    .background(accent.container)
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(14.dp),
+            ) {
+                Text(gift.emoji, style = MaterialTheme.typography.headlineSmall)
+                Column(Modifier.weight(1f)) {
+                    Text(gift.displayTitle, style = MaterialTheme.typography.titleMedium, color = accent.content, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    Text(
+                        listOfNotNull(
+                            MemberColors.rewardLabel(gift.type, gift.themeColor),
+                            gift.description?.takeIf { it.isNotBlank() && !it.trim().equals(gift.displayTitle, ignoreCase = true) },
+                        )
+                            .joinToString(" · "),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = accent.content.copy(alpha = 0.75f),
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
             }
         }
     }

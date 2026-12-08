@@ -101,9 +101,11 @@ class LoginViewModel @Inject constructor(
         viewModelScope.launch {
             quickLogin.account.collect { account ->
                 val usable = account?.takeIf { quickLogin.biometricsAvailable() }
-                _uiState.update {
-                    it.copy(quickAccount = usable, autoPrompt = usable != null && shouldAutoPrompt())
-                }
+                // Decided once, when the screen opens: the account flow also re-emits while a
+                // password sign-in is finishing, and must not pop the fingerprint sheet then.
+                val prompt = !autoPromptDecided && usable != null && shouldAutoPrompt()
+                autoPromptDecided = true
+                _uiState.update { it.copy(quickAccount = usable, autoPrompt = prompt || it.autoPrompt) }
             }
         }
     }
@@ -136,13 +138,15 @@ class LoginViewModel @Inject constructor(
     }
 
     private var autoPrompted = false
+    private var autoPromptDecided = false
 
     /**
      * Straight to the fingerprint, once per visit, unless they just signed out on purpose (then
      * they're likely switching accounts) or the password changed (the server ended it).
      */
     private fun shouldAutoPrompt(): Boolean {
-        val reason = (sessionRepository.state.value as? SessionState.SignedOut)?.reason
+        val signedOut = sessionRepository.state.value as? SessionState.SignedOut ?: return false
+        val reason = signedOut.reason
         return !autoPrompted && !sessionRepository.signedOutOnPurpose && reason != SignOutReason.PASSWORD_CHANGED
     }
 
@@ -163,7 +167,9 @@ class LoginViewModel @Inject constructor(
             _uiState.update { it.copy(error = "Username and password are required.") }
             return
         }
-        _uiState.update { it.copy(submitting = true, error = null, signOutReason = null) }
+        // Typing a password is an answer too: no fingerprint sheet from here on.
+        autoPrompted = true
+        _uiState.update { it.copy(submitting = true, autoPrompt = false, error = null, signOutReason = null) }
         viewModelScope.launch {
             val result = sessionRepository.login(state.username, state.password)
             // On success the session state switches the whole app to the signed-in flow.

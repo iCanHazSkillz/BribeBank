@@ -57,10 +57,15 @@ data class AssignedReward(
     /** The server marks store purchases with a "STORE: " title prefix. */
     val isStorePurchase: Boolean get() = title.startsWith(STORE_PREFIX)
 
+    /** Won on the prize wheel (the wheel itself shows what it was). */
+    val isWheelPrize: Boolean get() = themeColor == WHEEL_THEME || assignedBy == WHEEL_ASSIGNER
+
     /** The title to show: store purchases without the marker. */
     val displayTitle: String get() = title.removePrefix(STORE_PREFIX).trim()
 
     private companion object {
         const val STORE_PREFIX = "STORE:"
+        const val WHEEL_THEME = "prize-wheel-gradient"
+        const val WHEEL_ASSIGNER = "Prize Wheel"
     }
 }
