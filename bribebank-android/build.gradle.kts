@@ -9,5 +9,7 @@ plugins {
     alias(libs.plugins.hilt) apply false
     alias(libs.plugins.screenshot) apply false
     alias(libs.plugins.google.services) apply false
+    alias(libs.plugins.android.test) apply false
+    alias(libs.plugins.baselineprofile) apply false
     alias(libs.plugins.firebase.crashlytics) apply false
 }

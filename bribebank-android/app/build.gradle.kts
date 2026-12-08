@@ -7,6 +7,7 @@ plugins {
     alias(libs.plugins.screenshot)
     alias(libs.plugins.google.services)
     alias(libs.plugins.firebase.crashlytics)
+    alias(libs.plugins.baselineprofile)
 }
 
 // app/google-services.json is git-ignored and optional: without it the build only warns, and
@@ -181,6 +182,9 @@ dependencies {
     implementation(libs.firebase.messaging)
     implementation(libs.firebase.crashlytics)
     implementation(libs.play.app.update.ktx)
+    // Baseline profile (startup and main screens precompiled): ./gradlew :app:generateBaselineProfile
+    implementation(libs.androidx.profileinstaller)
+    baselineProfile(project(":baselineprofile"))
     implementation(libs.androidx.work.runtime.ktx)
     implementation(libs.androidx.hilt.work)
     ksp(libs.androidx.hilt.compiler)

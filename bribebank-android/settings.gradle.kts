@@ -24,4 +24,5 @@ dependencyResolutionManagement {
 
 rootProject.name = "BribeBank"
 include(":app")
+include(":baselineprofile")
  

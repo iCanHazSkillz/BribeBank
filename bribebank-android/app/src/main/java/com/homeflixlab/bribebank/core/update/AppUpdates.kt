@@ -31,7 +31,8 @@ import kotlinx.coroutines.flow.StateFlow
  * can't wait. Installs not from Play (debug builds, sideloads) simply never see an update.
  */
 class AppUpdates(private val activity: ComponentActivity) : DefaultLifecycleObserver {
-    private val manager: AppUpdateManager = AppUpdateManagerFactory.create(activity)
+    // Created on first use: this object is built with the activity, before it has a context.
+    private val manager: AppUpdateManager by lazy { AppUpdateManagerFactory.create(activity) }
     private val launcher: ActivityResultLauncher<IntentSenderRequest> =
         activity.registerForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { }
 
