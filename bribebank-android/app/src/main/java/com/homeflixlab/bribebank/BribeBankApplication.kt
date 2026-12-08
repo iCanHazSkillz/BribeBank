@@ -10,6 +10,7 @@ import com.homeflixlab.bribebank.core.data.auth.SessionState
 import com.homeflixlab.bribebank.core.data.family.FamilySync
 import com.homeflixlab.bribebank.core.data.settings.PreferencesSync
 import com.homeflixlab.bribebank.di.ApplicationScope
+import com.homeflixlab.bribebank.di.ApiClient
 import com.homeflixlab.bribebank.di.MediaClient
 import androidx.hilt.work.HiltWorkerFactory
 import androidx.work.Configuration
@@ -34,6 +35,7 @@ class BribeBankApplication : Application(), SingletonImageLoader.Factory, Config
     @Inject lateinit var preferencesSync: PreferencesSync
     @Inject lateinit var sessionRepository: SessionRepository
     @Inject @MediaClient lateinit var mediaClient: dagger.Lazy<OkHttpClient>
+    @Inject @ApiClient lateinit var apiClient: dagger.Lazy<OkHttpClient>
     @Inject @ApplicationScope lateinit var appScope: CoroutineScope
     @Inject lateinit var workerFactory: HiltWorkerFactory
     @Inject lateinit var pushTokens: PushTokens
@@ -44,9 +46,13 @@ class BribeBankApplication : Application(), SingletonImageLoader.Factory, Config
         get() = Configuration.Builder().setWorkerFactory(workerFactory).build()
 
     override fun onCreate() {
+        // Debug builds log main-thread disk/network work and leaks (logcat tag StrictMode).
+        if (BuildConfig.DEBUG) enableStrictMode()
         // Before Hilt injects anything that might ask Firebase for a token.
         PushTokens.initFirebase(this)
         super.onCreate()
+        // Build the HTTP client (TLS setup) in the background, ready for the first request.
+        appScope.launch(kotlinx.coroutines.Dispatchers.IO) { apiClient.get() }
         notifier.ensureChannels()
         // Keeps family data fresh (realtime events while visible) for the app's lifetime.
         familySync.start()
@@ -88,4 +94,13 @@ class BribeBankApplication : Application(), SingletonImageLoader.Factory, Config
     override fun newImageLoader(context: PlatformContext): ImageLoader = ImageLoader.Builder(context)
         .components { add(OkHttpNetworkFetcherFactory(callFactory = { mediaClient.get() })) }
         .build()
+
+    private fun enableStrictMode() {
+        android.os.StrictMode.setThreadPolicy(
+            android.os.StrictMode.ThreadPolicy.Builder().detectAll().penaltyLog().build(),
+        )
+        android.os.StrictMode.setVmPolicy(
+            android.os.StrictMode.VmPolicy.Builder().detectAll().penaltyLog().build(),
+        )
+    }
 }

@@ -114,7 +114,6 @@ export const createStoreItem = async (req: Request, res: Response) => {
             type: "STORE_ITEM_ADDED",
             familyId,
             itemId: item.id,
-            url: "/?view=wallet&walletTab=store",
           });
         } catch (pushErr) {
           console.warn(
@@ -390,7 +389,6 @@ export const purchaseStoreItem = async (req: Request, res: Response) => {
           type: "STORE_PURCHASE",
           familyId: user.familyId,
           assignmentId: assignment.id,
-          url: "/?view=admin&adminTab=manage",
         });
       } catch (pushErr) {
         console.warn("purchaseStoreItem push failed for parent:", parent.id, pushErr);

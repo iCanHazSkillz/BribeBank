@@ -7,6 +7,7 @@ import kotlinx.serialization.encoding.Decoder
 import kotlinx.serialization.encoding.Encoder
 import kotlinx.serialization.json.Json
 import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.Call
 import okhttp3.OkHttpClient
 import retrofit2.Retrofit
 import retrofit2.converter.kotlinx.serialization.asConverterFactory
@@ -31,9 +32,12 @@ object NetworkFactory {
         encodeDefaults = false
     }
 
-    fun createRetrofit(client: OkHttpClient, json: Json): Retrofit = Retrofit.Builder()
+    fun createRetrofit(client: OkHttpClient, json: Json): Retrofit = createRetrofit(client as Call.Factory, json)
+
+    /** With a [callFactory] that can build the real client late (see NetworkModule). */
+    fun createRetrofit(callFactory: Call.Factory, json: Json): Retrofit = Retrofit.Builder()
         .baseUrl(BaseUrlInterceptor.placeholder)
-        .client(client)
+        .callFactory(callFactory)
         .addConverterFactory(json.asConverterFactory("application/json".toMediaType()))
         .build()
 }

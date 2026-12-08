@@ -33,8 +33,6 @@ services:
       JWT_SECRET: ${BRIBEBANK_DEV_JWT_SECRET:-local-dev-only}
       PORT: 3001
       TZ: America/Edmonton
-      WEBAUTHN_RP_ID: localhost
-      WEBAUTHN_ORIGIN: http://localhost:5173
       MEDIA_DIR: /app/media
       # To test push: put a Firebase service account JSON in bribebank-android/dev/secrets/
       # (git-ignored) and set BRIBEBANK_DEV_FCM_FILE=/run/bribebank/<file>.json

@@ -201,7 +201,7 @@ class FamilyDataRepositoryTest {
         assertNotNull(snapshot.home)
         assertNotNull(snapshot.week)
 
-        val store = FamilySnapshotStore(File(tmp.root, "snap.bin"), FakeSecretCipher(), TestNetwork({ null }).json, Dispatchers.IO)
+        val store = FamilySnapshotStore({ File(tmp.root, "snap.bin") }, FakeSecretCipher(), TestNetwork({ null }).json, Dispatchers.IO)
         store.save(snapshot)
         val loaded = store.load()!!
         assertEquals(snapshot, loaded)

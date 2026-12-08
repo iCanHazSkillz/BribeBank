@@ -171,7 +171,7 @@ fun UserUpdate.toRequestBody(): JsonObject = buildJsonObject {
 fun JoinCodeResponse.toDomain() = JoinCode(code = joinCode, expiresAt = expires, role = if (role == "PARENT") Role.PARENT else Role.CHILD)
 fun RecoveryKeyStatusDto.toDomain() = RecoveryKeyStatus(configured = configured, updatedAt = updatedAt)
 fun RecoveryKeyDto.toDomain() = RecoveryKey(key = recoveryKey, updatedAt = updatedAt)
-fun QuickLoginStatusDto.toDomain() = QuickLoginStatus(hasPasskey, hasDeviceTokenMethod, setupPromptSeen, needsInitialSetupPrompt)
+fun QuickLoginStatusDto.toDomain() = QuickLoginStatus(hasDeviceTokenMethod, setupPromptSeen, needsInitialSetupPrompt)
 fun DeviceTokenDto.toDomain() = DeviceToken(token = token, deviceKeyId = deviceKeyId)
 
 // ---- Rewards ------------------------------------------------------------------------------

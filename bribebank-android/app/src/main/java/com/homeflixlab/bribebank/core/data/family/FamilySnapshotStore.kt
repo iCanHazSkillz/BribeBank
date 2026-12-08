@@ -13,11 +13,14 @@ import java.io.File
  * on sign-out. Replaces the Room cache originally planned for M3: same benefit, far less code.
  */
 class FamilySnapshotStore(
-    private val file: File,
+    /** Resolved on first use, on the IO dispatcher (finding the folder touches the disk). */
+    fileProvider: () -> File,
     private val cipher: SecretCipher,
     private val json: Json,
     @IoDispatcher private val ioDispatcher: CoroutineDispatcher,
 ) {
+    private val file by lazy(fileProvider)
+
     suspend fun load(): FamilySnapshot? = withContext(ioDispatcher) {
         if (!file.exists()) return@withContext null
         runCatching {

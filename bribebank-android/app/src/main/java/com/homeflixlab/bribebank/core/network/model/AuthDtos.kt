@@ -110,7 +110,6 @@ data class ForgotPasswordResponse(
 
 @Serializable
 data class QuickLoginStatusDto(
-    val hasPasskey: Boolean = false,
     val hasDeviceTokenMethod: Boolean = false,
     val setupPromptSeen: Boolean = false,
     val needsInitialSetupPrompt: Boolean = false,

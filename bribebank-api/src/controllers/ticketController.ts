@@ -80,7 +80,6 @@ export const giveTickets = async (req: Request, res: Response) => {
         type: "TICKETS_GIVEN",
         familyId: targetUser.familyId,
         userId: userId,
-        url: "/?view=wallet&walletTab=wallet",
       });
     } catch (pushErr) {
       console.warn("giveTickets push failed:", pushErr);

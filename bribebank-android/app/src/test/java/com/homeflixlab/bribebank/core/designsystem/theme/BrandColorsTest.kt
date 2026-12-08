@@ -36,6 +36,33 @@ class BrandColorsTest {
         check("outline on background", colors.outline, colors.background, min = 3.0)
         check("outline on surface", colors.outline, colors.surface, min = 3.0)
         colors.accents.forEach { (name, accent) -> check("$name content", accent.content, accent.container) }
+        listOf("background" to colors.background, "surface" to colors.surface).forEach { (bgName, bg) ->
+            check("success on $bgName", colors.success, bg)
+            check("warning on $bgName", colors.warning, bg)
+        }
+        // The snackbar is inverted: background-coloured text on ink.
+        check("snackbar text", colors.background, colors.ink)
+    }
+
+    /** [fg] drawn at [alpha] over [bg], as the screen shows it. */
+    private fun over(fg: Color, alpha: Float, bg: Color) = Color(
+        red = fg.red * alpha + bg.red * (1 - alpha),
+        green = fg.green * alpha + bg.green * (1 - alpha),
+        blue = fg.blue * alpha + bg.blue * (1 - alpha),
+    )
+
+    /** Reward and task cards use these in every theme, with labels and descriptions faded to 75%. */
+    @Test fun `reward card colors pass WCAG AA, faded text included`() {
+        val problems = RewardPalette.all.flatMap { accent ->
+            val name = "card %08X".format(accent.container.value.toLong() ushr 32)
+            buildList {
+                listOf(1f to 4.5, FADED_TEXT to 4.5).forEach { (alpha, min) ->
+                    val ratio = contrast(over(accent.content, alpha, accent.container), accent.container)
+                    if (ratio < min) add("$name text at ${(alpha * 100).toInt()}%%: %.2f < $min".format(ratio))
+                }
+            }
+        }
+        assertTrue(problems.joinToString("\n"), problems.isEmpty())
     }
 
     @Test fun `all themes pass WCAG AA`() {
@@ -53,5 +80,10 @@ class BrandColorsTest {
         val c = MidnightColors
         assertEquals(c.kidAccent(0), c.kidAccent(4))
         assertEquals(4, c.kidPalette.toSet().size)
+    }
+
+    private companion object {
+        /** The lowest alpha used for text on cards (labels, descriptions). */
+        const val FADED_TEXT = 0.75f
     }
 }

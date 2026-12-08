@@ -36,10 +36,10 @@ object DataModule {
     @Provides
     @Singleton
     fun provideRealtimeClient(
-        @ApiClient client: OkHttpClient,
+        @ApiClient client: dagger.Lazy<OkHttpClient>,
         json: Json,
         sessionEvents: SessionEventBus,
-    ): RealtimeClient = RealtimeClient(client, json, sessionEvents)
+    ): RealtimeClient = RealtimeClient({ client.get() }, json, sessionEvents)
 
     /** No-backup storage: the snapshot is device-bound (encrypted with the Keystore session key). */
     @Provides
@@ -49,7 +49,7 @@ object DataModule {
         cipher: SecretCipher,
         json: Json,
         @IoDispatcher ioDispatcher: CoroutineDispatcher,
-    ): FamilySnapshotStore = FamilySnapshotStore(File(context.noBackupFilesDir, "family_snapshot.bin"), cipher, json, ioDispatcher)
+    ): FamilySnapshotStore = FamilySnapshotStore({ File(context.noBackupFilesDir, "family_snapshot.bin") }, cipher, json, ioDispatcher)
 
     @Provides
     @Singleton

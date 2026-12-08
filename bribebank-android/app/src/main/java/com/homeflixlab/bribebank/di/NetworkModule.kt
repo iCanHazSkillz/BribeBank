@@ -96,8 +96,9 @@ object NetworkModule {
 
     @Provides
     @Singleton
-    fun provideRetrofit(@ApiClient client: OkHttpClient, json: Json): Retrofit =
-        NetworkFactory.createRetrofit(client, json)
+    fun provideRetrofit(@ApiClient client: dagger.Lazy<OkHttpClient>, json: Json): Retrofit =
+        // The client is built on the first request, not while the app starts up.
+        NetworkFactory.createRetrofit(okhttp3.Call.Factory { client.get().newCall(it) }, json)
 
     @Provides @Singleton fun provideAuthApi(retrofit: Retrofit): AuthApi = retrofit.create()
     @Provides @Singleton fun provideUserApi(retrofit: Retrofit): UserApi = retrofit.create()

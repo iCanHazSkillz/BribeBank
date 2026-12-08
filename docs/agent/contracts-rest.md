@@ -46,12 +46,6 @@ One request per screen for the Android app. All need auth.
 ### Quick login (`/auth`)
 - `GET /auth/quick-login/status` (auth)
 - `POST /auth/quick-login/prompt-seen` (auth)
-- `POST /auth/passkeys/register/options` (auth)
-- `POST /auth/passkeys/register/verify` (auth)
-- `GET /auth/passkeys` (auth)
-- `DELETE /auth/passkeys/:id` (auth)
-- `POST /auth/passkeys/authenticate/options` (public)
-- `POST /auth/passkeys/authenticate/verify` (public; returns `{ token }`)
 - `POST /auth/device-token/create` (auth; body `{ deviceKeyId }`, returns `{ token, deviceKeyId }`)
 - `POST /auth/device-token/login` (public; body `{ token }`, returns `{ token }`)
 - `GET /auth/device-token/current/status` (auth; header `x-device-key-id`)
@@ -114,11 +108,8 @@ One request per screen for the Android app. All need auth.
 - `POST /users/:userId/notifications/read-all` (auth; self only)
 
 ### Push
-- `GET /push/public-key` (public)
-- `POST /push/subscribe` (auth)
-- `POST /push/unsubscribe` (auth)
-- `POST /push/fcm/register`, `POST /push/fcm/unregister` (auth; Android, see App 2.0)
-- Every push also goes to the user's FCM tokens as a data-only message `{ type, title, body, tag, familyId, targetId, actions }`; `actions` is a comma list of `APPROVE`, `SEND_BACK`, `REJECT` for `TASK_COMPLETED`, `REWARD_CLAIMED` and `STORE_PURCHASE`, and for a kid's `TASK_ASSIGNED` / `DEADLINE_WARNING` the ones that can work: `GET_IT` (take an offered task) and `DONE` (only when no photo is needed). `targetId` is the assignment id for all of these.
+- `POST /push/fcm/register`, `POST /push/fcm/unregister` (auth; the app's FCM token)
+- Every push goes to the user's FCM tokens as a data-only message `{ type, title, body, tag, familyId, targetId, actions }`; `actions` is a comma list of `APPROVE`, `SEND_BACK`, `REJECT` for `TASK_COMPLETED`, `REWARD_CLAIMED` and `STORE_PURCHASE`, and for a kid's `TASK_ASSIGNED` / `DEADLINE_WARNING` the ones that can work: `GET_IT` (take an offered task) and `DONE` (only when no photo is needed). `targetId` is the assignment id for all of these.
 
 ### Tickets
 - `POST /users/:userId/tickets` (auth)
@@ -166,6 +157,5 @@ One request per screen for the Android app. All need auth.
 - Change auth behavior: update auth notes and endpoint annotations.
 - Change path params/query: document required/optional input changes.
 
-## Quick sign-in (M11)
+## Quick sign-in (fingerprint)
 - Changing or resetting a password revokes all of that user's device tokens (`/auth/device-token/login` then returns 401 `INVALID_DEVICE_TOKEN`).
-- Passkey challenges are single-use, claimed atomically. (The app doesn't use passkeys; the routes stay for the web app until it's retired.)

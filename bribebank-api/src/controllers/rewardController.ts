@@ -318,7 +318,6 @@ export const assignPrize = async (req: Request, res: Response) => {
         templateId: template.id,
 
         // Deep link for your App.tsx parser
-        url: "/?view=wallet",
       });
     } catch (pushErr) {
       // Don't fail the request just because push failed
@@ -443,7 +442,6 @@ export const claimAssignedPrize = async (req: Request, res: Response) => {
           type: "REWARD_CLAIMED",
           familyId: assignment.familyId,
           assignmentId: assignment.id,
-          url: "/?view=admin&adminTab=manage",
         })
       )
     );
@@ -717,7 +715,6 @@ export const approveAssignedPrize = async (req: Request, res: Response) => {
         templateId: assignment.templateId ?? undefined,
 
         // Deep link for your App.tsx parser
-        url: "/?view=wallet&walletTab=history",
       });
     } catch (pushErr) {
       // Don't fail the request just because push failed
@@ -874,7 +871,6 @@ export const rejectAssignedPrize = async (req: Request, res: Response) => {
         templateId: assignment.templateId ?? undefined,
 
         // Deep link for your App.tsx parser
-        url: "/?view=wallet&walletTab=history",
       });
     } catch (pushErr) {
       console.warn("rejectAssignedPrize push failed:", pushErr);
