@@ -17,12 +17,18 @@ googleServices {
 }
 
 /*
- * Version: `-Pbribebank.version=2.0.1` (CI passes the tag); the code follows from it
- * (2.0.1 -> 20001) unless `-Pbribebank.versionCode=` says otherwise.
+ * Version: `-Pbribebank.version=2.0.1` (CI passes the tag); the code follows from it unless
+ * `-Pbribebank.versionCode=` says otherwise. Release candidates count up to the release, so
+ * each upload to Play has a higher code: 2.0.0-rc1 -> 2000001, 2.0.0-rc2 -> 2000002,
+ * 2.0.0 -> 2000099, 2.0.1 -> 2000199.
  */
 val appVersion: String = providers.gradleProperty("bribebank.version").getOrElse("2.0.0")
-val appVersionCode: Int = providers.gradleProperty("bribebank.versionCode").orNull?.toInt()
-    ?: appVersion.substringBefore('-').split('.').map { it.toInt() }.let { (major, minor, patch) -> major * 10_000 + minor * 100 + patch }
+val appVersionCode: Int = providers.gradleProperty("bribebank.versionCode").orNull?.toInt() ?: run {
+    val (major, minor, patch) = appVersion.substringBefore('-').split('.').map { it.toInt() }
+    val candidate = Regex("""-rc(\d+)$""").find(appVersion)?.groupValues?.get(1)?.toInt()
+    require(candidate == null || candidate in 1..98) { "release candidates run from rc1 to rc98" }
+    major * 1_000_000 + minor * 10_000 + patch * 100 + (candidate ?: 99)
+}
 
 /*
  * Release signing with the Play upload key. Nothing about it is in the repo: the values come

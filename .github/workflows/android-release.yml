@@ -1,7 +1,7 @@
 name: Android Release
 
-# A version tag (v2.0.0, v2.0.1, ...) builds the signed app bundle for Google Play and attaches
-# it to a GitHub Release. Upload the .aab to Play Console (Play re-signs it with the app key).
+# A version tag (v2.0.0-rc1, v2.0.0, v2.0.1, ...) builds the signed app bundle for Google Play and
+# attaches it to a GitHub Release. Upload the .aab to Play Console (Play re-signs it with the app key).
 on:
   push:
     tags: ["v*"]
@@ -67,7 +67,10 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           VERSION="${GITHUB_REF_NAME#v}"
-          gh release create "$GITHUB_REF_NAME" \
+          # A release candidate (v2.0.0-rc1) is marked as a pre-release.
+          PRERELEASE=""
+          case "$VERSION" in *-*) PRERELEASE="--prerelease" ;; esac
+          gh release create "$GITHUB_REF_NAME" $PRERELEASE \
             "$RUNNER_TEMP/bribebank-$VERSION.aab" \
             "$RUNNER_TEMP/bribebank-$VERSION-mapping.txt" \
             --title "BribeBank $VERSION" \
