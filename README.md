@@ -65,9 +65,11 @@ The app updates in real time over SSE while it's open, and through Firebase Clou
 
 BribeBank 2.0 replaces the web app (and its TWA wrapper) with a native Android app. Accounts, families, tasks, rewards, tickets and history all carry over:
 
-1. Update the server to 2.0 (`git pull`, `docker compose build`, then `docker compose up -d`). Database migrations run on start; inline images from 1.x are converted to media files automatically.
-2. Install BribeBank from Google Play on each phone.
-3. Enter your server's address and sign in with the same username and password as before.
+1. Back up the database first (`docker exec bribebank-db pg_dump -U <user> -Fc bribebank > bribebank-1x.dump`): 2.0 drops the web push and passkey tables, so rolling back means restoring this dump.
+2. Add `MEDIA_VOLUME_PATH` to `.env` (a folder for uploaded photos; 1.x kept them inside the database) and, for push, `BRIBEBANK_SECRETS_PATH` and `FCM_SERVICE_ACCOUNT_FILE` (see `.env.example`). The 1.x-only settings `CORS_ALLOWED_ORIGINS`, `WEBAUTHN_*` and `VITE_*` can go.
+3. Update the server to 2.0 (`git pull`, `docker compose build`, then `docker compose up -d --remove-orphans`, which also stops the old web container). Database migrations run on start; inline images from 1.x are converted to media files automatically.
+4. Install BribeBank from Google Play on each phone.
+5. Enter your server's address and sign in with the same username and password as before.
 
 The web address stops serving the app at 2.0. Web push subscriptions and web passkeys don't carry over: the app uses its own push and fingerprint sign-in.
 
