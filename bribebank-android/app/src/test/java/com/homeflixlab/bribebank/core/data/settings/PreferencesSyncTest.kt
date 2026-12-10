@@ -124,7 +124,8 @@ class PreferencesSyncTest {
 
         session.logout()
 
-        val reset = awaitSettings { it.theme == null }
+        // The theme and win animations reset as two writes: wait for both.
+        val reset = awaitSettings { it.theme == null && it.celebrations }
         assertNull(reset.theme)
         assertEquals(true, reset.celebrations)
     }
