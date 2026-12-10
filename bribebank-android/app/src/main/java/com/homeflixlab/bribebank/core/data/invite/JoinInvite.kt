@@ -26,7 +26,7 @@ data class JoinInvite(val code: String, val server: String?) {
             val params = parsed.rawQuery.orEmpty().split('&').mapNotNull { pair ->
                 val name = pair.substringBefore('=', "")
                 if (name.isEmpty()) return@mapNotNull null
-                name to runCatching { URLDecoder.decode(pair.substringAfter('='), Charsets.UTF_8) }.getOrDefault("")
+                name to runCatching { URLDecoder.decode(pair.substringAfter('='), "UTF-8") }.getOrDefault("")
             }.toMap()
             val code = params["code"]?.uppercase()?.takeIf(CODE::matches) ?: return null
             // Only a real http(s) address; anything else is dropped rather than trusted.

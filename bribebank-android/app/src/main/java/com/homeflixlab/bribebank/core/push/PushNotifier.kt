@@ -1,12 +1,10 @@
 package com.homeflixlab.bribebank.core.push
 
-import android.Manifest
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
-import android.content.pm.PackageManager
 import android.net.Uri
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
@@ -33,9 +31,7 @@ class PushNotifier @Inject constructor(@ApplicationContext private val context: 
         }
     }
 
-    fun canPost(): Boolean =
-        ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED &&
-            manager.areNotificationsEnabled()
+    fun canPost(): Boolean = NotificationPermission.canPost(context)
 
     fun show(message: PushMessage) {
         if (!canPost()) return

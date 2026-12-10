@@ -5,7 +5,7 @@ BribeBank today is a self-hosted family rewards app:
 - **`bribebank-api`**: Node/Express/TypeScript + Prisma/Postgres, JWT auth with `sessionVersion`, SSE (`GET /events?token=`), Web Push (VAPID), WebAuthn passkeys, and server-side monitors for deadlines and recurrence.
 - **`bribebank-frontend`**: a React 19 PWA of about 15k lines. Most of it is in 3 files: `AdminView.tsx` (6.1k lines), `WalletView.tsx` (3.0k) and `storageService.ts` (2.8k, the API client and model mapping). It ships to Android today as a TWA (`com.homeflixlab.bribebank.twa`).
 
-Goal: build a native Kotlin/Compose Android client, step by step, in `bribebank-android/` of this repo (AGP 9.5.3, Kotlin 2.4.21, Compose BOM 2026.02, compileSdk/targetSdk 37, minSdk 35). It ships as **BribeBank 2.0**. It is a **mobile-first product**, not a port of the web UI. Most kid users are teenage girls on their own phones, so the kid side has to be engaging without being childish.
+Goal: build a native Kotlin/Compose Android client, step by step, in `bribebank-android/` of this repo (AGP 9.5.3, Kotlin 2.4.21, Compose BOM 2026.02, compileSdk/targetSdk 37, minSdk 31). It ships as **BribeBank 2.0**. It is a **mobile-first product**, not a port of the web UI. Most kid users are teenage girls on their own phones, so the kid side has to be engaging without being childish.
 
 **Repo & release workflow**
 - Development happens on the `dev` branch. Each milestone gets its own branch (`android/m4-design-system`, …), merged into `dev` through a squash-merged PR so CI runs.
@@ -21,7 +21,7 @@ Goal: build a native Kotlin/Compose Android client, step by step, in `bribebank-
 - **Mobile-first redesign** (decided 2026-12-03). The approved v2 "Bold" direction is on the design canvas: https://claude.ai/artifact/J1EbGCGAeqD3bBbzC6eJeZ (page "v2 · Bold"). Screens in M4–M10 follow it. The v1 "clean/neutral" mockups were rejected as sterile.
 - Each kid has their own phone, so there is no shared-device profile switching. Personal wallet, push and widgets come first.
 - Push uses FCM, with notifications you can act on directly (M10).
-- Keep **minSdk 35**. The S21 FE launched on Android 12 but is eligible for Android 15/16 (One UI 7+). Check Settings → About on the family's device first. If it is stuck below 15, drop minSdk to 34.
+- **minSdk 31** (Android 12), lowered from 35 for a tester on Android 12. Code above API 31 is behind version checks or AndroidX compat calls; lint's NewApi check keeps it that way.
 - Application ID / namespace: **`com.homeflixlab.bribebank`**.
 
 ## Design direction (v2 "Bold")

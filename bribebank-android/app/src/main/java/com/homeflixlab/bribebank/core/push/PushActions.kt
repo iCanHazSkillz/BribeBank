@@ -3,6 +3,7 @@ package com.homeflixlab.bribebank.core.push
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import androidx.core.content.IntentCompat
 import androidx.hilt.work.HiltWorker
 import androidx.work.BackoffPolicy
 import androidx.work.Constraints
@@ -33,7 +34,7 @@ class PushActionReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val action = intent.getStringExtra(EXTRA_ACTION)?.let { runCatching { PushAction.valueOf(it) }.getOrNull() } ?: return
         @Suppress("UNCHECKED_CAST")
-        val fields = (intent.getSerializableExtra(EXTRA_MESSAGE, HashMap::class.java) as? HashMap<String, String>) ?: return
+        val fields = (IntentCompat.getSerializableExtra(intent, EXTRA_MESSAGE, HashMap::class.java) as? HashMap<String, String>) ?: return
         val message = PushMessage.parse(fields) ?: return
         PushActionWorker.enqueue(context, message, action)
     }

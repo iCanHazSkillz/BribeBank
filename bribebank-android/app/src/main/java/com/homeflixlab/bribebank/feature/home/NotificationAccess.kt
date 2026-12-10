@@ -3,7 +3,6 @@ package com.homeflixlab.bribebank.feature.home
 import android.Manifest
 import android.content.Context
 import android.content.Intent
-import android.content.pm.PackageManager
 import android.provider.Settings
 import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -22,11 +21,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.core.app.NotificationManagerCompat
-import androidx.core.content.ContextCompat
 import androidx.core.content.edit
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.google.firebase.FirebaseApp
+import com.homeflixlab.bribebank.core.push.NotificationPermission
 import com.homeflixlab.bribebank.core.designsystem.component.BlockCard
 import com.homeflixlab.bribebank.core.designsystem.component.BrandButton
 import com.homeflixlab.bribebank.core.designsystem.component.BrandButtonStyle
@@ -70,7 +68,7 @@ fun rememberNotificationAccess(): NotificationAccess {
         request = {
             val canAsk = !prefs(context).getBoolean(KEY_ASKED, false) ||
                 activity?.shouldShowRequestPermissionRationale(Manifest.permission.POST_NOTIFICATIONS) == true
-            if (ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED && canAsk) {
+            if (NotificationPermission.needsRequest(context) && canAsk) {
                 launcher.launch(Manifest.permission.POST_NOTIFICATIONS)
             } else {
                 openSettings()
@@ -118,6 +116,4 @@ private const val KEY_ASKED = "askedBefore"
 
 private fun prefs(context: Context) = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
-private fun isGranted(context: Context): Boolean =
-    ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED &&
-        NotificationManagerCompat.from(context).areNotificationsEnabled()
+private fun isGranted(context: Context): Boolean = NotificationPermission.canPost(context)

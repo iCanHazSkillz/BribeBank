@@ -572,7 +572,7 @@ fun ActivityScreen() {
     val feed = remember(data.history, data.notifications) {
         ActivityFeed.build(data.history.take(80), data.notifications, forParent = false)
     }
-    val grouped = feed.groupBy { LocalDate.ofInstant(it.event.timestamp, zone) }
+    val grouped = feed.groupBy { it.event.timestamp.atZone(zone).toLocalDate() }
 
     PullToRefreshBox(isRefreshing = home.ui.refreshing, onRefresh = home.actions.refresh, modifier = Modifier.fillMaxSize()) {
         LazyColumn(Modifier.fillMaxSize(), contentPadding = homeContentPadding()) {

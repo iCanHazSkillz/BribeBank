@@ -118,7 +118,7 @@ class TemplateTransferViewModel @Inject constructor(
         val text = withContext(io) {
             runCatching {
                 context.contentResolver.openInputStream(from)!!.use { input ->
-                    val bytes = input.readNBytes(TemplateFile.MAX_BYTES + 1)
+                    val bytes = input.readUpTo(TemplateFile.MAX_BYTES + 1)
                     if (bytes.size > TemplateFile.MAX_BYTES) null else bytes.decodeToString()
                 }
             }.getOrNull()
@@ -155,4 +155,16 @@ class TemplateTransferViewModel @Inject constructor(
     private fun say(text: String) {
         _messages.trySend(text)
     }
+}
+
+/** Reads at most [limit] bytes (InputStream.readNBytes needs Android 13). */
+internal fun java.io.InputStream.readUpTo(limit: Int): ByteArray {
+    val out = java.io.ByteArrayOutputStream()
+    val buffer = ByteArray(8 * 1024)
+    while (out.size() < limit) {
+        val read = read(buffer, 0, minOf(buffer.size, limit - out.size()))
+        if (read < 0) break
+        out.write(buffer, 0, read)
+    }
+    return out.toByteArray()
 }
