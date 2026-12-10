@@ -73,7 +73,7 @@ android {
 
     defaultConfig {
         applicationId = "com.homeflixlab.bribebank"
-        minSdk = 35
+        minSdk = 31
         targetSdk = 37
         versionCode = appVersionCode
         versionName = appVersion

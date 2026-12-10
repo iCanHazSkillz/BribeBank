@@ -1,5 +1,6 @@
 package com.homeflixlab.bribebank.core.designsystem.component
 
+import android.os.Build
 import android.view.HapticFeedbackConstants
 import android.view.View
 import androidx.compose.runtime.Composable
@@ -18,7 +19,9 @@ class BrandHaptics(private val view: View) {
     fun reject() = view.performHapticFeedback(HapticFeedbackConstants.REJECT)
 
     /** Crossing a swipe threshold, stepping a counter. */
-    fun tick() = view.performHapticFeedback(HapticFeedbackConstants.SEGMENT_TICK)
+    fun tick() = view.performHapticFeedback(
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) HapticFeedbackConstants.SEGMENT_TICK else HapticFeedbackConstants.CLOCK_TICK,
+    )
 
     /** The win moment. */
     fun celebrate() {

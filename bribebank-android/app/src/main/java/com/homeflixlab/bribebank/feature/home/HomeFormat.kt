@@ -30,7 +30,7 @@ object HomeFormat {
 
     fun timeAgo(time: Instant, now: Instant, zone: ZoneId): String {
         val minutes = Duration.between(time, now).toMinutes()
-        val days = LocalDate.ofInstant(now, zone).toEpochDay() - LocalDate.ofInstant(time, zone).toEpochDay()
+        val days = now.atZone(zone).toLocalDate().toEpochDay() - time.atZone(zone).toLocalDate().toEpochDay()
         return when {
             minutes < 1 -> "just now"
             minutes < 60 -> "$minutes min ago"
@@ -51,7 +51,7 @@ object HomeFormat {
     fun due(expires: Instant, now: Instant, zone: ZoneId): String {
         val left = Duration.between(now, expires)
         if (left.isNegative) return "overdue"
-        val sameDay = LocalDate.ofInstant(expires, zone) == LocalDate.ofInstant(now, zone)
+        val sameDay = expires.atZone(zone).toLocalDate() == now.atZone(zone).toLocalDate()
         val at = if (sameDay) clock(expires, zone) else "${weekday.format(expires.atZone(zone))} ${clock(expires, zone)}"
         val remaining = when {
             left.toMinutes() < 60 -> "${left.toMinutes()} min left"
