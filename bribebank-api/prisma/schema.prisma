@@ -62,6 +62,9 @@ model User {
   displayName            String
   role                   Role      @default(CHILD) // PARENT or CHILD
   avatarColor            String?   @default("bg-blue-500")
+  // A kid's card look on the Kids tab, picked by a parent: a preset id the app knows ("stars_lilac").
+  // Null = the default look from avatarColor. Not validated against a list: presets live in the app.
+  cardStyle              String?
   avatarUrl              String?   @db.Text // Optional profile picture URL (base64 data URL) - needs Text for large images
   ticketBalance          Int       @default(0)
   sessionVersion         Int       @default(0)
