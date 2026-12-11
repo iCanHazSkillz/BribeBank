@@ -28,6 +28,7 @@ import mockwebserver3.MockWebServer
 import mockwebserver3.RecordedRequest
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -215,5 +216,9 @@ class FamilyDataRepositoryTest {
         repo.restore(loaded)
         assertEquals(snapshot.storeItems, repo.storeItems.value.data)
         assertEquals(snapshot.savedAt, repo.storeItems.value.updatedAt)
+        // Marked as saved data until the server answers (the parent landing tab waits for that).
+        assertTrue(repo.storeItems.value.restored)
+        repo.refresh(SyncTarget.ALL - SyncTarget.PROFILE)
+        assertFalse(repo.storeItems.value.restored)
     }
 }

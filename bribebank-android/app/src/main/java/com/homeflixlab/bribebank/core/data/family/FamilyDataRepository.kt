@@ -45,6 +45,8 @@ data class Slice<out T>(
     val refreshing: Boolean = false,
     val error: ApiError? = null,
     val updatedAt: Instant? = null,
+    /** True while [data] is the saved offline snapshot and the network hasn't answered yet. */
+    val restored: Boolean = false,
 )
 
 @Serializable
@@ -232,7 +234,7 @@ class FamilyDataRepository @Inject constructor(
         val ctx = context ?: return
         if (snapshot.familyId != ctx.familyId || snapshot.userId != ctx.userId) return
         fun <T> MutableStateFlow<Slice<T>>.seed(data: T?) {
-            if (data != null && value.data == null) update { it.copy(data = data, updatedAt = snapshot.savedAt) }
+            if (data != null && value.data == null) update { it.copy(data = data, updatedAt = snapshot.savedAt, restored = true) }
         }
         _members.seed(snapshot.members)
         _rewardTemplates.seed(snapshot.rewardTemplates)

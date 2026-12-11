@@ -8,6 +8,7 @@ import com.homeflixlab.bribebank.navigation.ParentKidKey
 import com.homeflixlab.bribebank.navigation.ParentKidsKey
 import com.homeflixlab.bribebank.navigation.ParentLibraryKey
 import com.homeflixlab.bribebank.navigation.ParentProfileKey
+import com.homeflixlab.bribebank.core.push.PushDestination
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -50,5 +51,33 @@ class TabNavigationTest {
         nav.navigate(ParentKidKey("leo"))
         nav.navigate(ParentKidsKey)
         assertEquals(listOf<NavKey>(ParentKidsKey), nav.stacks.getValue(ParentKidsKey).toList())
+    }
+
+    @Test fun `a parent with nothing waiting opens on Kids`() {
+        assertEquals(ParentKidsKey, parentStartTab(inboxCount = 0, opening = null))
+    }
+
+    @Test fun `a parent with something waiting opens on the Inbox`() {
+        assertEquals(ParentInboxKey, parentStartTab(inboxCount = 2, opening = null))
+    }
+
+    @Test fun `a notification about waiting work opens on the Inbox even if it's empty now`() {
+        assertEquals(ParentInboxKey, parentStartTab(0, PushDestination.Review("task1")))
+        assertEquals(ParentInboxKey, parentStartTab(0, PushDestination.Inbox))
+    }
+
+    @Test fun `shortcuts that aren't about the inbox follow the count`() {
+        assertEquals(ParentKidsKey, parentStartTab(0, PushDestination.Give))
+        assertEquals(ParentKidsKey, parentStartTab(0, PushDestination.Home))
+        assertEquals(ParentInboxKey, parentStartTab(1, PushDestination.Shop))
+    }
+
+    @Test fun `opened on Kids, back returns to Kids, not the Inbox`() {
+        val fromKids = TabNavigation(tabs, mutableIntStateOf(1), tabs.associateWith { NavBackStack<NavKey>(it) }, home = 1)
+        assertEquals(ParentKidsKey, fromKids.currentTab)
+        fromKids.navigate(ParentInboxKey)
+        fromKids.goBack()
+        assertEquals(ParentKidsKey, fromKids.currentTab)
+        assertEquals(ParentKidsKey, fromKids.homeTab)
     }
 }

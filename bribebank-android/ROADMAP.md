@@ -459,7 +459,13 @@ Feedback from the rc5 internal test group. It falls into polish that fixes a fir
 | Nudge kids to use rewards and tickets (rarely) | M15 |
 | Trading between kids, and with parents | M16–M17 |
 
-**M13 — Parent landing & ticket value** *(app only, no API change)*
+**M13 — Parent landing & ticket value** ✅ *(done 2026-12-10; app only, no API change)*
+- *Done — landing*: a parent opens on **Kids** unless something is waiting, then on **Inbox**. Back returns to the tab the app opened on, then leaves. A tapped notification about a task or claim still opens the Inbox; the Give shortcut now opens over Kids.
+  - *Found on the emulator*: the saved snapshot can be stale (a task finished while the app was closed), so deciding from it opened Kids with work waiting. The choice now waits up to 1.5 s for the server's inbox (slices restored from the snapshot are marked `restored` until the network answers), then falls back to what's saved.
+- *Done — ticket value*: `TicketValue` (phone's currency, rounded to its minor unit, whole amounts without cents, hidden when the rate is 0) on kid cards (balance and the Give stepper), the kid screen, the Give sheet, store purchases in the Inbox, shop items in the Library, both editors and the family-settings rate ("Tickets per £1" on a UK phone). Replaces the editors' truncating `StoreMoney`.
+- *Tests*: 223 unit tests (landing rule, Back to the opening tab, `TicketValue` incl. euro/yen/no-country locales, `restored` flag). *Verified on the Android 12 emulator*: nothing waiting → Kids; one task waiting → Inbox; stale snapshot with 1 waiting but server 0 → Kids; values on cards, Give sheet and Library.
+
+Plan:
 - *Landing tab*: a parent shell opens on **Inbox** when it has anything to act on, otherwise on **Kids**.
   - Decided once per cold start, from the cached snapshot (no flicker, works offline). A refresh that lands after the decision doesn't move the user.
   - A push notification or its action still opens the Inbox (or the item) whatever the count.

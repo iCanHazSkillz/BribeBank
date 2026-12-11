@@ -62,6 +62,7 @@ import com.homeflixlab.bribebank.core.designsystem.theme.BribeBankTheme
 import com.homeflixlab.bribebank.core.designsystem.theme.MemberColors
 import com.homeflixlab.bribebank.core.model.User
 import com.homeflixlab.bribebank.feature.home.LocalHome
+import com.homeflixlab.bribebank.feature.home.TicketValue
 
 /** The parent's action holder, for the tab screens. Only provided when a parent is signed in. */
 val LocalParent = staticCompositionLocalOf<ParentViewModel?> { null }
@@ -130,7 +131,7 @@ private fun GiveSheet(request: GiveRequest, giving: Boolean, onGive: (List<Gift>
                 },
             )
             when (kind) {
-                GiftKind.TICKETS -> TicketPicker(amount) { amount = it }
+                GiftKind.TICKETS -> TicketPicker(amount, LocalHome.current.data.ticketRate) { amount = it }
                 else -> GiftStack(kind, templateIds) { templateIds = it }
             }
 
@@ -157,7 +158,7 @@ private fun GiveSheet(request: GiveRequest, giving: Boolean, onGive: (List<Gift>
 }
 
 @Composable
-private fun TicketPicker(amount: Int, onChange: (Int) -> Unit) {
+private fun TicketPicker(amount: Int, rate: Int?, onChange: (Int) -> Unit) {
     val colors = BribeBankTheme.colors
     Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -170,7 +171,11 @@ private fun TicketPicker(amount: Int, onChange: (Int) -> Unit) {
             )
             RoundStep(Icons.Rounded.Add, "More tickets", enabled = amount < 999) { onChange((amount + 1).coerceAtMost(999)) }
         }
-        Text("tickets", style = MaterialTheme.typography.labelMedium, color = colors.muted)
+        Text(
+            TicketValue.format(amount, rate)?.let { "tickets · $it" } ?: "tickets",
+            style = MaterialTheme.typography.labelMedium,
+            color = colors.muted,
+        )
         Row(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             QUICK_AMOUNTS.forEach { value ->
                 val on = value == amount

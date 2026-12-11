@@ -1,5 +1,6 @@
 package com.homeflixlab.bribebank.feature.account
 
+import com.homeflixlab.bribebank.feature.home.TicketValue
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -311,7 +312,7 @@ fun FamilySettings(row: @Composable (title: String, subtitle: String?, onClick: 
     var editZone by rememberSaveable { mutableStateOf(false) }
     val config = home.data.wheel?.config
     if (isOwner && config != null) {
-        row("Tickets per \$1: ${config.ticketConversionRate}", "What a ticket is worth, shown to parents when pricing") { editRate = true }
+        row("Tickets per ${TicketValue.oneUnit()}: ${config.ticketConversionRate}", "What a ticket is worth, shown to parents next to ticket amounts") { editRate = true }
         row("Timezone: ${config.timezone ?: "the server's"}", "When days start for streaks, deadlines and the week") { editZone = true }
     }
     if (isOwner) {
@@ -340,8 +341,8 @@ fun FamilySettings(row: @Composable (title: String, subtitle: String?, onClick: 
     }
     if (editRate && config != null) {
         ValueDialog(
-            title = "Tickets per \$1",
-            text = "How many tickets make \$1. The library shows what tasks and shop prices are worth with it: at 10, 50 tickets is \$5.",
+            title = "Tickets per ${TicketValue.oneUnit()}",
+            text = "How many tickets make ${TicketValue.oneUnit()}. Parents see what tickets are worth with it: at 10, 50 tickets is ${TicketValue.format(50, 10)}.",
             initial = config.ticketConversionRate.toString(),
             number = true,
             busy = AccountJob.CONVERSION_RATE in ui.busy,
