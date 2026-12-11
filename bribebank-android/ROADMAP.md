@@ -442,6 +442,92 @@ Original M3 scope:
   - a migration note for families on 1.x (same accounts and data; install the app, sign in)
   - PR `dev` → `master`, tag `v2.0.0`, GitHub Release
 
+## After 2.0: tester feedback (planned 2026-12-10)
+Feedback from the rc5 internal test group. It falls into polish that fixes a first impression (M13–M14) and two new features (M15–M17).
+
+*Decided 2026-12-10*:
+- M13–M14 go into **2.0.0** (rc6+), and 2.0.0 ships to production after them. M15–M17 are **2.1**.
+- Kid ↔ kid trades go through once both kids agree; parent approval is a family setting, **off** by default.
+- The ticket value uses the **phone's locale** currency symbol (no family currency setting). Each milestone keeps the usual rule: it builds, has tests, is demoed against the local API, and ships as an rc through internal testing.
+
+| Feedback | Milestone |
+|---|---|
+| Parents land on an empty inbox | M13 |
+| No sense of what tickets are worth while giving them | M13 |
+| Kid cards feel impersonal; let parents theme them | M14 |
+| Nobody likes Matcha or Cloud; want two replacements | M14 |
+| Nudge kids to use rewards and tickets (rarely) | M15 |
+| Trading between kids, and with parents | M16–M17 |
+
+**M13 — Parent landing & ticket value** *(app only, no API change)*
+- *Landing tab*: a parent shell opens on **Inbox** when it has anything to act on, otherwise on **Kids**.
+  - Decided once per cold start, from the cached snapshot (no flicker, works offline). A refresh that lands after the decision doesn't move the user.
+  - A push notification or its action still opens the Inbox (or the item) whatever the count.
+  - An empty Inbox keeps its badge-free tab; it's just not the first screen.
+- *Ticket value cue*: wherever a parent picks or reads a ticket amount, show what it's worth at the family rate (`ticketConversionRate`, already in family settings), e.g. `25 tickets · $2.50`.
+  - Where: the Give stepper on kid cards and the gift sheet, task and store editors (the Library already shows it in two places: reuse that helper), a kid's balance on the Kids tab and kid screen, store purchases in the Inbox.
+  - One formatter (`TicketValue.format(tickets, rate)`): rounds to cents, hides when the rate is 0, uses the device locale's currency symbol.
+  - Parents only. Kids keep seeing tickets, not money.
+- *Tests*: landing decision (empty, tasks waiting, store purchase waiting, cold start from push); formatter (rounding, rate 0, large amounts, locale).
+
+**M14 — Personal kid cards & two new themes** *(small API change)*
+- *Design first*: kid card and theme candidates drawn on the v2 canvas, then picked with the test group before building.
+- *Kid cards* (Kids tab):
+  - The kid's profile photo (`avatarUrl`, falling back to the initial on their colour), larger name, balance with its value (M13), streak, savings-goal progress, and what's waiting on them.
+  - **Card style per kid, set by a parent**: a preset (colour/gradient + pattern or emoji motif) picked from a sheet on the kid screen. Stored as `User.cardStyle` (nullable; null = today's look from `avatarColor`). Presets live in the app, so adding one is an app release, not a migration.
+  - The same style tints the kid screen header, so a parent recognises the kid at a glance.
+  - Contrast test covers every preset in every theme.
+- *Themes*: **remove Matcha and Cloud, add two replacements** — one dark and one light, to keep the pair balance (Midnight dark, Sorbet light).
+  - API: add the two new `AppTheme` enum values; existing `MATCHA`/`CLOUD` users are moved by the migration (Matcha → new dark, Cloud → new light). Postgres can't drop enum values in place, so the old values are removed by recreating the enum in the same migration.
+  - The app maps an unknown stored theme to the role default, so an older app never crashes on a new value.
+  - Theme picker previews, contrast tests and widgets updated.
+- *Tests*: card style round trip (API + mapper), theme migration on a copy of the production dump, contrast for new themes and presets.
+
+**M15 — Gentle nudges** *(API + app)*
+- *What*: an occasional push to a kid who isn't using what they've earned.
+  - **Unused rewards**: rewards sitting in the wallet and nothing claimed in 7 days → "Your Ice cream run is waiting — claim it?"
+  - **Tickets to spend**: no spending in 7 days and the balance covers something in the store (or the goal is within reach) → "You have 120 tickets: enough for Movie night."
+- *Cadence*: at most **one nudge per kid per week**, never on the day of another BribeBank push, only in the afternoon in the family's timezone, and none after the kid opened the app in the last 2 days. Message types alternate so the same one doesn't repeat.
+- *API*: a `nudgeMonitor` service next to `deadlineMonitor` (hourly tick, picks families whose local time is in the window). `User.lastNudgeAt`; a `nudgesEnabled` family setting (default on); FCM payload type `NUDGE` with a deep link to the reward or the store item. No history event, no in-app notification row (a nudge isn't news).
+- *App*: a **Reminders** notification channel (low importance), so a kid or parent can silence it in system settings; parent switch in family settings; tapping opens the reward or the store item.
+- *Tests*: selection rules with a fixed clock (7-day windows, weekly cap, quiet window, timezone edges, kid opened app recently, nothing to suggest); payload and deep link.
+
+**M16 — Trading: API** *(API only)*
+- *Kinds of trade*:
+  - **Kid ↔ kid**: any mix of rewards and tickets on each side ("my Ice cream run for your Stay up until midnight", "50 tickets for your No school day").
+  - **Kid → parent (exchange)**: a kid offers a reward back for tickets, or tickets/rewards for a reward from the family's reward list. A parent accepts or declines.
+- *Lifecycle*: `PROPOSED` → (kid ↔ kid: other kid `ACCEPTED`) → (if the family requires it: parent `APPROVED`) → `COMPLETED`. Also `DECLINED`, `CANCELLED` (by the proposer), `EXPIRED` (after 3 days).
+- *Rules*:
+  - Only `AVAILABLE` rewards can be offered; an offered reward is **held** (can't be claimed, offered elsewhere or removed) until the trade ends.
+  - Tickets aren't held; the balance is checked again at completion.
+  - Completion is one database transaction: rewards change owner (`AssignedPrize.userId`), tickets move through the ledger (new `TicketReason.TRADE`, one row per side, `refId` = trade), history events for both kids. Anything stale (reward gone, balance short) fails the whole trade with a clear reason.
+  - Parent-to-kid exchanges create the reward from its template, as an assignment does.
+  - A family setting **"Parents approve trades between kids"** (default **off**; parents still see every trade in the kid's activity), and a per-reward-template **"Can be traded"** flag (default on) for rewards that only make sense for one kid.
+  - Limits: a kid has at most 5 open offers; one trade can't involve more than 3 rewards per side.
+- *Models*: `Trade` (family, proposer, counterparty user or the parents, status, expiry, timestamps, decided by) and `TradeItem` (trade, side, reward assignment or template or ticket amount).
+- *Routes*: `POST /trades`, `GET /trades` (mine / family for parents), `POST /trades/:id/accept|decline|cancel|approve`. SSE `TRADE_UPDATE`; FCM to whoever must act next (with Accept/Decline actions, as tasks have today). A parent's pending approvals count toward the Inbox (and so toward the M13 landing decision).
+- *Tests*: every transition and who may make it, holds, stale completion, concurrent accept/claim races, ledger and history rows, expiry job, deletion of a kid with open trades.
+
+**M17 — Trading: app**
+- *Kid*:
+  - "Trade" from a reward in the wallet or from a sibling's profile: pick what you give, what you want, send. Tickets use the same stepper as the shop.
+  - A Trades section in Activity: incoming offers to accept or decline, your open offers to cancel, finished trades.
+  - Offered rewards show "On offer" and can't be claimed.
+  - "Trade with Mom/Dad" flow from a reward ("Swap for tickets") or the reward list.
+- *Parent*:
+  - Trade approvals in the Inbox, next to tasks and purchases, with both sides shown and the ticket value (M13) of each.
+  - Approve/Decline from the notification.
+  - A trade history on each kid screen; family setting switches (approval, tradable flag in the reward editor).
+- *Tests*: view model state for every status, offline/optimistic behaviour (as task review), notification actions; live test of a full kid ↔ kid ↔ parent trade on two emulators/devices.
+
+**2.0.0 release** (after M14): the M12 *Left (owner)* steps — `dev` → `master` PR, `v2.0.0` tag, promote to production.
+
+**M18 — Release 2.1**
+- Update `docs/agent/*`, README features, privacy policy (no new data types expected) and Play data safety if anything changes.
+- rc builds through internal testing, then `v2.1.0`.
+- Server upgrade note in the release (migrations for theme enum, card style, nudges, trades).
+
+
 ## Files to port from (reference)
 - Design: the v2 canvas (link above) is the source for layout, color, type and copy tone.
 - API contract: `docs/agent/contracts-rest.md`, `docs/agent/contracts-events.md`, `bribebank-api/src/routes/*`, `bribebank-api/src/controllers/*`, `bribebank-api/prisma/schema.prisma`.
