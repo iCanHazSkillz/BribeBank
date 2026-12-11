@@ -222,8 +222,12 @@ export const getHome = async (req: Request, res: Response) => {
 
 // ---- PATCH /me/preferences ---------------------------------------
 
+/** Themes retired in M14, still sent by older app builds: saved as their replacements. */
+const RETIRED_THEMES: Record<string, AppTheme> = { MATCHA: AppTheme.DEEP_SEA, CLOUD: AppTheme.LEMONADE };
+
 export const updatePreferences = async (req: Request, res: Response) => {
-  const { theme, celebrations } = req.body ?? {};
+  const { theme: requested, celebrations } = req.body ?? {};
+  const theme = typeof requested === "string" ? RETIRED_THEMES[requested] ?? requested : requested;
   const data: { theme?: AppTheme | null; celebrations?: boolean } = {};
 
   if (theme !== undefined) {

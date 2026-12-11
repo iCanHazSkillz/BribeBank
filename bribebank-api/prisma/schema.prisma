@@ -93,11 +93,12 @@ model User {
   @@index([familyId, createdAt])
 }
 
+// Matcha and Cloud were replaced by Deep Sea and Lemonade after 2.0 testing (M14).
 enum AppTheme {
   MIDNIGHT
   SORBET
-  MATCHA
-  CLOUD
+  DEEP_SEA
+  LEMONADE
 }
 
 model AuthDeviceToken {
