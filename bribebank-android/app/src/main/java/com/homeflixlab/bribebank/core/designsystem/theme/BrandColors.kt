@@ -73,8 +73,8 @@ private val Pink = Accent(Color(0xFFFFA3D7), Color(0xFF3A0A26))
 private val Mint = Accent(Color(0xFFB8F2C4), Color(0xFF0B2A17))
 private val Butter = Accent(Color(0xFFF6E27A), Color(0xFF2E2600))
 private val Peach = Accent(Color(0xFFFFB38A), Color(0xFF3A1600))
-private val Violet = Accent(Color(0xFF6A4BF0), Color(0xFFFFFFFF))
 private val Sky = Accent(Color(0xFF9FD3FF), Color(0xFF07243A))
+private val Sunny = Accent(Color(0xFFFFD94A), Color(0xFF2E2600))
 
 /**
  * Reward coupon colors: the brand pastels with dark ink, the same in every theme (a reward
@@ -92,6 +92,30 @@ object RewardPalette {
         "pink" to Pink, "fuchsia" to Pink,
     )
     val all: List<Accent> = listOf(Coral, Peach, Butter, Lime, Mint, Sky, Lilac, Pink)
+}
+
+/** The motif drawn over a kid's card colour. */
+enum class CardPattern { STARS, WAVES, CONFETTI, ZIGZAG, DOTS, RINGS, CHECKS, PLAIN }
+
+/**
+ * A kid's card look, picked by a parent (M14): a brand pastel plus a pattern, the same in every
+ * theme, like reward colours. [id] is what the server stores; adding one is an app change only.
+ */
+enum class CardStyle(val id: String, val label: String, val accent: Accent, val pattern: CardPattern) {
+    STARS("stars_lilac", "Stars", Lilac, CardPattern.STARS),
+    WAVES("waves_coral", "Waves", Coral, CardPattern.WAVES),
+    CONFETTI("confetti_pink", "Confetti", Pink, CardPattern.CONFETTI),
+    ZIGZAG("zigzag_lime", "Zigzag", Lime, CardPattern.ZIGZAG),
+    DOTS("dots_mint", "Dots", Mint, CardPattern.DOTS),
+    RINGS("rings_sky", "Rings", Sky, CardPattern.RINGS),
+    CHECKS("checks_butter", "Checks", Butter, CardPattern.CHECKS),
+    PLAIN("plain_peach", "Plain", Peach, CardPattern.PLAIN),
+    ;
+
+    companion object {
+        /** Null for no style or one this app version doesn't know (the kid keeps the default look). */
+        fun byId(id: String?): CardStyle? = entries.firstOrNull { it.id == id }
+    }
 }
 
 val MidnightColors = BrandColors(
@@ -138,44 +162,46 @@ val SorbetColors = BrandColors(
     warning = Color(0xFF8A5A00),
 )
 
-val MatchaColors = BrandColors(
-    theme = AppTheme.MATCHA,
-    background = Color(0xFF0E1A14),
-    surface = Color(0xFF17261E),
-    surfaceHigh = Color(0xFF21382C),
-    line = Color(0xFF2C4638),
-    outline = Color(0xFF5F8A72),
-    ink = Color(0xFFEEF7F0),
-    muted = Color(0xFFA9C2B2),
-    action = Mint,
-    highlight = Mint,
-    hero = Mint,
+/** Navy with sky blue (dark), picked by the 2.0 test group to replace Matcha. */
+val DeepSeaColors = BrandColors(
+    theme = AppTheme.DEEP_SEA,
+    background = Color(0xFF0A1322),
+    surface = Color(0xFF13203A),
+    surfaceHigh = Color(0xFF1B2C4C),
+    line = Color(0xFF263A5E),
+    outline = Color(0xFF6B80A6),
+    ink = Color(0xFFEEF4FF),
+    muted = Color(0xFFA8B9D6),
+    action = Sky,
+    highlight = Sky,
+    hero = Sky,
     streak = Peach,
-    attention = Peach,
-    win = Butter,
-    recap = Lilac,
+    attention = Coral,
+    win = Mint,
+    recap = Pink,
     danger = Color(0xFFFF9E94),
     dangerContainer = Accent(Color(0xFF4A1F22), Color(0xFFFFDAD6)),
     success = Color(0xFFB8F2C4),
-    warning = Color(0xFFF6E27A),
+    warning = Color(0xFFFFD58A),
 )
 
-val CloudColors = BrandColors(
-    theme = AppTheme.CLOUD,
-    background = Color(0xFFF4F0FF),
+/** Pale yellow with sunny yellow (light), picked by the 2.0 test group to replace Cloud. */
+val LemonadeColors = BrandColors(
+    theme = AppTheme.LEMONADE,
+    background = Color(0xFFFFF9E3),
     surface = Color(0xFFFFFFFF),
-    surfaceHigh = Color(0xFFE6DFFF),
-    line = Color(0xFFDCD3FF),
-    outline = Color(0xFF8576C9),
-    ink = Color(0xFF1D1530),
-    muted = Color(0xFF5A4F73),
-    action = Violet,
-    highlight = Violet,
-    hero = Violet,
+    surfaceHigh = Color(0xFFF6EDC8),
+    line = Color(0xFFEADFB5),
+    outline = Color(0xFF857A57),
+    ink = Color(0xFF1F1A0E),
+    muted = Color(0xFF5C5438),
+    action = Accent(Color(0xFF1F1A0E), Color(0xFFFFFFFF)),
+    highlight = Sunny,
+    hero = Sunny,
     streak = Coral,
     attention = Coral,
-    win = Pink,
-    recap = Lime,
+    win = Sky,
+    recap = Lilac,
     danger = Color(0xFFB3261E),
     dangerContainer = Accent(Color(0xFFFFDAD6), Color(0xFF410002)),
     success = Color(0xFF2E7D32),
@@ -185,8 +211,8 @@ val CloudColors = BrandColors(
 fun brandColorsFor(theme: AppTheme): BrandColors = when (theme) {
     AppTheme.MIDNIGHT -> MidnightColors
     AppTheme.SORBET -> SorbetColors
-    AppTheme.MATCHA -> MatchaColors
-    AppTheme.CLOUD -> CloudColors
+    AppTheme.DEEP_SEA -> DeepSeaColors
+    AppTheme.LEMONADE -> LemonadeColors
 }
 
 /** Maps the tokens onto Material 3 roles so stock components (fields, switches, dialogs) match. */
