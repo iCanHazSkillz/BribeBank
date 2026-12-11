@@ -52,6 +52,7 @@ import com.homeflixlab.bribebank.core.model.RewardTemplate
 import com.homeflixlab.bribebank.core.network.MediaUrls
 import com.homeflixlab.bribebank.feature.account.ConfirmDialog
 import com.homeflixlab.bribebank.feature.home.LocalHome
+import com.homeflixlab.bribebank.feature.home.TicketValue
 import com.homeflixlab.bribebank.feature.parent.RewardTemplateCard
 import com.homeflixlab.bribebank.feature.parent.TaskTemplateCard
 
@@ -112,9 +113,9 @@ fun TaskEditorScreen(templateId: String?) {
                 Choices(listOf(true, false), form.paysTickets, { if (it) "Tickets" else "Something else" }) { set(form.copy(paysTickets = it)) }
                 if (form.paysTickets) {
                     TextBox(form.tickets, { set(form.copy(tickets = it)) }, "Tickets", number = true, suffix = "tickets")
-                    home.data.wheel?.config?.ticketConversionRate?.takeIf { it > 0 }?.let { rate ->
+                    TicketValue.format(form.tickets.toIntOrNull() ?: 0, home.data.ticketRate)?.let { worth ->
                         Text(
-                            "Worth about ${StoreMoney.dollars(form.tickets.toIntOrNull() ?: 0, rate)}",
+                            "Worth $worth",
                             style = MaterialTheme.typography.bodySmall,
                             color = BribeBankTheme.colors.muted,
                         )
@@ -304,7 +305,7 @@ fun StoreItemEditorScreen(itemId: String?) {
     val pick = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         if (uri != null) vm.uploadPicture(uri) { url -> form = form.copy(imageUrl = url) }
     }
-    val rate = home.data.wheel?.config?.ticketConversionRate
+    val rate = home.data.ticketRate
 
     EditorFrame(
         title = if (existing == null) "new shop item" else "edit shop item",
@@ -320,10 +321,9 @@ fun StoreItemEditorScreen(itemId: String?) {
             EditorSection("What it is") {
                 TextBox(form.title, { set(form.copy(title = it)) }, "Name", placeholder = "New phone case")
                 TextBox(form.cost, { set(form.copy(cost = it)) }, "Price", number = true, suffix = "tickets")
-                if (rate != null && rate > 0) {
-                    val tickets = form.cost.toIntOrNull() ?: 0
+                TicketValue.format(form.cost.toIntOrNull() ?: 0, rate)?.let { worth ->
                     Text(
-                        "About ${StoreMoney.dollars(tickets, rate)} at $rate tickets per \$1.",
+                        "Worth $worth at $rate tickets per ${TicketValue.oneUnit()}.",
                         style = MaterialTheme.typography.bodySmall,
                         color = colors.muted,
                     )
@@ -363,13 +363,6 @@ fun StoreItemEditorScreen(itemId: String?) {
                 }
             }
         }
-    }
-}
-
-internal object StoreMoney {
-    fun dollars(tickets: Int, ticketsPerDollar: Int): String {
-        val cents = (tickets * 100L) / ticketsPerDollar.coerceAtLeast(1)
-        return "\$%d.%02d".format(cents / 100, cents % 100)
     }
 }
 

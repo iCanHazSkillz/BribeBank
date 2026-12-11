@@ -85,6 +85,7 @@ import com.homeflixlab.bribebank.feature.home.HomeData
 import com.homeflixlab.bribebank.feature.home.HomeFormat
 import com.homeflixlab.bribebank.feature.home.LiveDot
 import com.homeflixlab.bribebank.feature.home.LocalHome
+import com.homeflixlab.bribebank.feature.home.TicketValue
 import com.homeflixlab.bribebank.feature.home.homeContentPadding
 import com.homeflixlab.bribebank.navigation.ParentProfileKey
 import com.homeflixlab.bribebank.navigation.ParentReviewKey
@@ -255,7 +256,10 @@ fun ParentInboxScreen() {
                                     points = null,
                                     photoUrl = null,
                                     showPhoto = false,
-                                    note = entry.ticketCost?.let { "Paid $it tickets. Not now gives them back." },
+                                    note = entry.ticketCost?.let { cost ->
+                                        val paid = TicketValue.format(cost, data.ticketRate)?.let { "$cost tickets ($it)" } ?: "$cost tickets"
+                                        "Paid $paid. Not now gives them back."
+                                    },
                                     primary = "Approve",
                                     secondary = "Not now",
                                     busy = busy,

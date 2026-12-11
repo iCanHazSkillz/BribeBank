@@ -104,8 +104,6 @@ class LibraryFormsTest {
         val draft = StoreItemForm(title = "Case", cost = "40", productUrl = " https://shop.example/case ").toDraft()
         assertEquals("https://shop.example/case", draft.productUrl)
         assertNull(draft.description)
-        assertEquals("\$4.00", StoreMoney.dollars(40, 10))
-        assertEquals("\$0.33", StoreMoney.dollars(1, 3))
     }
 
     @Test fun `wheel chances read as whole percents that add up to 100`() {

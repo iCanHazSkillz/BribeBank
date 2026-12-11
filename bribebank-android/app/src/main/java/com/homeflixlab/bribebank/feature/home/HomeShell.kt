@@ -44,6 +44,8 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.mutableIntStateOf
@@ -107,6 +109,8 @@ import com.homeflixlab.bribebank.navigation.TeenMeKey
 import com.homeflixlab.bribebank.navigation.TeenShopKey
 import com.homeflixlab.bribebank.navigation.TeenTodayKey
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.launch
 
 /** What every home screen can do; screens get it (with the state) from [LocalHome]. */
@@ -160,7 +164,13 @@ fun HomeRoute(onOpenSettings: () -> Unit, viewModel: HomeViewModel = hiltViewMod
             TabSpec(TeenMeKey, NavItem("Me", Icons.Rounded.Person)),
         )
     }
-    val navigation = rememberTabNavigation(tabs.map { it.key })
+    val destination by viewModel.destination.collectAsStateWithLifecycle()
+    val start = rememberStartTab(isParent, data, destination) ?: run {
+        // A parent's first tab depends on the inbox: wait (briefly) for the saved data first.
+        Box(Modifier.fillMaxSize().background(BribeBankTheme.colors.background))
+        return
+    }
+    val navigation = rememberTabNavigation(tabs.map { it.key }, start)
     val actions = remember(navigation) {
         HomeActions(
             refresh = viewModel::refresh,
@@ -184,7 +194,6 @@ fun HomeRoute(onOpenSettings: () -> Unit, viewModel: HomeViewModel = hiltViewMod
             },
         )
     }
-    val destination by viewModel.destination.collectAsStateWithLifecycle()
     CompositionLocalProvider(LocalHome provides HomeState(ui, data, actions)) {
         val shell = @Composable {
             val parent = LocalParent.current
@@ -291,9 +300,10 @@ private fun openDestination(target: PushDestination, navigation: TabNavigation, 
             is PushDestination.Review -> navigation.open(ParentInboxKey, ParentReviewKey(target.assignmentId))
             PushDestination.Shop -> navigation.open(ParentLibraryKey)
             PushDestination.Give -> {
-                navigation.open(ParentInboxKey)
+                navigation.open(ParentKidsKey)
                 openGive()
             }
+            PushDestination.Home -> navigation.open(navigation.homeTab)
             else -> navigation.open(ParentInboxKey)
         }
     } else {
@@ -306,16 +316,18 @@ private fun openDestination(target: PushDestination, navigation: TabNavigation, 
 }
 
 /**
- * One back stack per tab (Nav3 "multiple back stacks" recipe): the first tab is home, so
- * Back from another tab's root returns there, and Back on the first tab's root leaves the app.
+ * One back stack per tab (Nav3 "multiple back stacks" recipe): the tab the app opened on is home,
+ * so Back from another tab's root returns there, and Back on home's root leaves the app.
  * Re-selecting the current tab pops it to its root.
  */
 class TabNavigation(
     private val tabs: List<TabKey>,
     private val selected: MutableIntState,
     val stacks: Map<TabKey, NavBackStack<NavKey>>,
+    private val home: Int = 0,
 ) {
     val currentTab: TabKey get() = tabs[selected.intValue.coerceIn(tabs.indices)]
+    val homeTab: TabKey get() = tabs[home.coerceIn(tabs.indices)]
 
     fun navigate(key: NavKey) {
         if (key is TabKey && key in stacks) {
@@ -346,7 +358,7 @@ class TabNavigation(
         val stack = stacks.getValue(currentTab)
         when {
             stack.size > 1 -> stack.removeLastOrNull()
-            selected.intValue != 0 -> selected.intValue = 0
+            currentTab != homeTab -> selected.intValue = tabs.indexOf(homeTab)
         }
     }
 
@@ -362,18 +374,47 @@ class TabNavigation(
                 entryProvider = provider,
             )
         }
-        val home = tabs.first()
+        val home = homeTab
         val inUse = if (currentTab == home) listOf(home) else listOf(home, currentTab)
         return inUse.flatMap { decorated[it].orEmpty() }
     }
 }
 
 @Composable
-private fun rememberTabNavigation(tabs: List<TabKey>): TabNavigation {
-    val selected = rememberSaveable { mutableIntStateOf(0) }
+private fun rememberTabNavigation(tabs: List<TabKey>, start: TabKey): TabNavigation {
+    val home = tabs.indexOf(start).coerceAtLeast(0)
+    val selected = rememberSaveable { mutableIntStateOf(home) }
     val stacks = tabs.associateWith { rememberNavBackStack(it) }
-    return remember(tabs, stacks) { TabNavigation(tabs, selected, stacks) }
+    return remember(tabs, stacks, home) { TabNavigation(tabs, selected, stacks, home) }
 }
+
+/**
+ * The tab to open on, chosen once per launch (kept across rotation and process death). Kids open
+ * on Today. A parent opens on the Inbox when something is waiting, else on Kids. The saved
+ * snapshot can be stale (a task finished while the app was closed), so this waits up to
+ * [LANDING_WAIT_MS] for the server's inbox, then decides from whatever is known. Null while waiting.
+ */
+@Composable
+private fun rememberStartTab(isParent: Boolean, data: HomeData, opening: PushDestination?): TabKey? {
+    if (!isParent) return TeenTodayKey
+    var onKids by rememberSaveable { mutableStateOf<Boolean?>(null) }
+    val latestData by rememberUpdatedState(data)
+    val latestOpening by rememberUpdatedState(opening)
+    LaunchedEffect(Unit) {
+        if (onKids != null) return@LaunchedEffect
+        withTimeoutOrNull(LANDING_WAIT_MS) { snapshotFlow { latestData.inboxFresh }.first { it } }
+        onKids = parentStartTab(latestData.inboxCount, latestOpening) == ParentKidsKey
+    }
+    return onKids?.let { if (it) ParentKidsKey else ParentInboxKey }
+}
+
+/** Inbox when a notification about waiting work was tapped or anything is waiting; otherwise Kids. */
+internal fun parentStartTab(inboxCount: Int, opening: PushDestination?): TabKey = when (opening) {
+    PushDestination.Inbox, is PushDestination.Review, PushDestination.Activity -> ParentInboxKey
+    else -> if (inboxCount > 0) ParentInboxKey else ParentKidsKey
+}
+
+private const val LANDING_WAIT_MS = 1_500L
 
 @Composable
 private fun OfflineBanner(onRetry: () -> Unit) {

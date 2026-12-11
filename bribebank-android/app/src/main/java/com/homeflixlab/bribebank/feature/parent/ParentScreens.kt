@@ -65,6 +65,7 @@ import com.homeflixlab.bribebank.core.model.User
 import com.homeflixlab.bribebank.feature.home.ActivityFeed
 import com.homeflixlab.bribebank.feature.home.HomeFormat
 import com.homeflixlab.bribebank.feature.home.LocalHome
+import com.homeflixlab.bribebank.feature.home.TicketValue
 import com.homeflixlab.bribebank.feature.home.homeContentPadding
 import com.homeflixlab.bribebank.feature.teen.FeedRow
 import com.homeflixlab.bribebank.navigation.ParentAddMemberKey
@@ -129,6 +130,7 @@ fun KidsScreen() {
                         "$open to do" + if (waiting > 0) " · $waiting waiting on you" else "",
                         if (streak > 0) "$streak-day streak" else null,
                     ),
+                    rate = data.ticketRate,
                     onOpen = { home.actions.navigate(ParentKidKey(kid.id)) },
                     onGive = { amount -> parent.give(Gift.Tickets(amount), listOf(kid)) },
                 )
@@ -150,7 +152,7 @@ fun KidsScreen() {
 }
 
 @Composable
-private fun KidCard(kid: User, accent: Accent, lines: List<String>, onOpen: () -> Unit, onGive: (Int) -> Unit) {
+private fun KidCard(kid: User, accent: Accent, lines: List<String>, rate: Int?, onOpen: () -> Unit, onGive: (Int) -> Unit) {
     var amount by rememberSaveable(kid.id) { mutableIntStateOf(5) }
     BlockCard(modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp).fillMaxWidth(), accent = accent, onClick = onOpen) {
         Row(verticalAlignment = Alignment.Top) {
@@ -160,7 +162,7 @@ private fun KidCard(kid: User, accent: Accent, lines: List<String>, onOpen: () -
             }
             Column(horizontalAlignment = Alignment.End) {
                 Text(kid.ticketBalance.toString(), style = MaterialTheme.typography.displayMedium)
-                Text("tickets", style = MaterialTheme.typography.labelMedium)
+                Text(TicketValue.format(kid.ticketBalance, rate)?.let { "tickets · $it" } ?: "tickets", style = MaterialTheme.typography.labelMedium)
             }
         }
         Row(Modifier.padding(top = 16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -168,6 +170,14 @@ private fun KidCard(kid: User, accent: Accent, lines: List<String>, onOpen: () -
             Text(amount.toString(), style = BrandTextStyles.points, modifier = Modifier.width(40.dp), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
             StepButton(Icons.Rounded.Add, "More", accent) { amount += 1 }
             BrandButton("Give $amount", onClick = { onGive(amount) }, accent = Accent(accent.content, accent.container), modifier = Modifier.weight(1f))
+        }
+        TicketValue.format(amount, rate)?.let { worth ->
+            Text(
+                "$amount ${if (amount == 1) "ticket" else "tickets"} is $worth",
+                style = MaterialTheme.typography.labelMedium,
+                modifier = Modifier.padding(top = 6.dp).fillMaxWidth(),
+                textAlign = androidx.compose.ui.text.style.TextAlign.End,
+            )
         }
     }
 }
@@ -216,7 +226,7 @@ fun KidScreen(userId: String) {
                     }
                     Column(horizontalAlignment = Alignment.End) {
                         Text(kid.ticketBalance.toString(), style = MaterialTheme.typography.displayMedium, color = accent.content)
-                        Text("tickets", style = MaterialTheme.typography.labelMedium, color = accent.content)
+                        Text(TicketValue.format(kid.ticketBalance, data.ticketRate)?.let { "tickets · $it" } ?: "tickets", style = MaterialTheme.typography.labelMedium, color = accent.content)
                     }
                 }
                 Row(Modifier.padding(top = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -404,7 +414,10 @@ fun LibraryScreen() {
                         items(shop, key = { it.id }) { item ->
                             LibraryTile(
                                 title = item.title,
-                                subtitle = item.description?.takeIf { it.isNotBlank() } ?: "in the shop",
+                                subtitle = listOfNotNull(
+                                    item.description?.takeIf { it.isNotBlank() } ?: "in the shop",
+                                    TicketValue.format(item.cost, data.ticketRate),
+                                ).joinToString(" · "),
                                 value = item.cost.toString(),
                                 tile = colors.recap,
                                 onClick = { home.actions.navigate(StoreItemEditorKey(item.id)) },

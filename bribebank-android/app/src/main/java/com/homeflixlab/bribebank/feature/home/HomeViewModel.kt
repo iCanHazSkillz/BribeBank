@@ -86,10 +86,14 @@ data class HomeData(
     val inbox: Inbox? = null,
     /** True until the first data arrives (snapshot or network). */
     val loading: Boolean = true,
+    /** Parent: [inbox] came from the server this launch, not from the saved snapshot. */
+    val inboxFresh: Boolean = false,
 ) {
     val kids: List<User> get() = members.filter { !it.isParent }
     val inboxCount: Int get() = inbox?.count ?: (toVerify.size + claims.size)
     val unreadCount: Int get() = notifications.count { !it.isRead }
+    /** Tickets per one unit of money (family settings); null when unknown or turned off. */
+    val ticketRate: Int? get() = wheel?.config?.ticketConversionRate?.takeIf { it > 0 }
 }
 
 @HiltViewModel
@@ -156,6 +160,7 @@ class HomeViewModel @Inject constructor(
             week = week.data,
             inbox = inbox.data,
             loading = members.data == null && assignments.data == null,
+            inboxFresh = inbox.data != null && !inbox.restored,
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), HomeData())
 
