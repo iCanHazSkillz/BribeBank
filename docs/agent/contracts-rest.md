@@ -95,6 +95,7 @@ One request per screen for the Android app. All need auth.
 - `GET /families/:familyId/users` (auth)
 - `POST /families/:familyId/users` (auth)
 - `PATCH /users/:id` (auth)
+  - optional `cardStyle` (kids only, parents only): a preset id (`^[a-z][a-z0-9_]{0,31}$`) or `null` for the default look; errors `PARENT_ONLY`, `CARD_STYLE_KIDS_ONLY`, `INVALID_CARD_STYLE`. Users from `GET /families/:familyId/users` and `/auth/me` include `cardStyle`.
 - `PATCH /users/:id/password` (auth)
 - `DELETE /users/:id` (auth; supports self-delete and may trigger family teardown when deletion leaves no parents/users)
 

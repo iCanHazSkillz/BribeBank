@@ -2,6 +2,7 @@ package com.homeflixlab.bribebank.core.network.mapper
 
 import com.homeflixlab.bribebank.core.model.AppNotification
 import com.homeflixlab.bribebank.core.model.AppTheme
+import com.homeflixlab.bribebank.core.model.CardStyleChange
 import com.homeflixlab.bribebank.core.model.DayTotals
 import com.homeflixlab.bribebank.core.model.Goal
 import com.homeflixlab.bribebank.core.model.Home
@@ -120,9 +121,10 @@ fun UserDto.toDomain() = User(
     avatarUrl = avatarUrl?.takeIf { it.isNotBlank() },
     ticketBalance = ticketBalance,
     createdAt = createdAt,
-    theme = theme.toEnumOrNull<AppTheme>(),
+    theme = AppTheme.fromName(theme),
     celebrations = celebrations,
     goalStoreItemId = goalStoreItemId,
+    cardStyle = cardStyle?.takeIf { it.isNotBlank() },
 )
 
 fun FamilySummaryDto.toDomain() = Family(
@@ -146,9 +148,10 @@ fun MeResponse.toDomain() = CurrentUser(
         avatarUrl = avatarUrl?.takeIf { it.isNotBlank() },
         ticketBalance = ticketBalance,
         createdAt = createdAt,
-        theme = theme.toEnumOrNull<AppTheme>(),
+        theme = AppTheme.fromName(theme),
         celebrations = celebrations,
         goalStoreItemId = goalStoreItemId,
+        cardStyle = cardStyle?.takeIf { it.isNotBlank() },
     ),
     family = family?.toDomain(),
 )
@@ -165,6 +168,11 @@ fun UserUpdate.toRequestBody(): JsonObject = buildJsonObject {
         AvatarChange.Unchanged -> Unit
         AvatarChange.Remove -> put("avatarUrl", JsonNull)
         is AvatarChange.Set -> put("avatarUrl", JsonPrimitive(change.url))
+    }
+    when (val change = cardStyle) {
+        CardStyleChange.Unchanged -> Unit
+        CardStyleChange.Clear -> put("cardStyle", JsonNull)
+        is CardStyleChange.Set -> put("cardStyle", JsonPrimitive(change.id))
     }
 }
 

@@ -9,6 +9,10 @@ import com.homeflixlab.bribebank.core.data.remote.AuthRemoteDataSource
 import com.homeflixlab.bribebank.core.data.remote.BountyRemoteDataSource
 import com.homeflixlab.bribebank.core.data.remote.EconomyRemoteDataSource
 import com.homeflixlab.bribebank.core.data.remote.RewardRemoteDataSource
+import com.homeflixlab.bribebank.core.data.remote.UserRemoteDataSource
+import com.homeflixlab.bribebank.core.designsystem.theme.CardStyle
+import com.homeflixlab.bribebank.core.model.CardStyleChange
+import com.homeflixlab.bribebank.core.model.UserUpdate
 import com.homeflixlab.bribebank.core.model.AssignedReward
 import com.homeflixlab.bribebank.core.model.BountyAssignment
 import com.homeflixlab.bribebank.core.model.BountyTemplate
@@ -75,6 +79,7 @@ class ParentViewModel @Inject constructor(
     private val rewards: RewardRemoteDataSource,
     private val economy: EconomyRemoteDataSource,
     private val auth: AuthRemoteDataSource,
+    private val users: UserRemoteDataSource,
 ) : ViewModel() {
 
     private val _ui = MutableStateFlow(ParentUiState())
@@ -153,6 +158,17 @@ class ParentViewModel @Inject constructor(
             // Refresh either way: a failure usually means another parent got there first.
             repository.refresh(INBOX_TARGETS)
             _ui.update { it.copy(busy = it.busy - id, hidden = if (result is ApiResult.Failure) it.hidden else it.hidden - id) }
+        }
+    }
+
+    // ---- A kid's card -------------------------------------------------------------------------
+
+    /** Sets [kid]'s card style (M14), or back to the default look for null. */
+    fun setCardStyle(kid: User, style: CardStyle?) {
+        if (style?.id == kid.cardStyle) return
+        val change = style?.let { CardStyleChange.Set(it.id) } ?: CardStyleChange.Clear
+        handle("card:${kid.id}", "${kid.displayName}'s card is ${style?.label ?: "back to its colour"}", hide = false) {
+            users.updateUser(kid.id, UserUpdate(cardStyle = change))
         }
     }
 

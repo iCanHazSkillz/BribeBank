@@ -67,6 +67,22 @@ export function assertCanManage(requester: Member, target: Member, ownerId: stri
   }
 }
 
+/** Preset ids the app sends for a kid's card style, e.g. "stars_lilac". */
+export const CARD_STYLE_PATTERN = /^[a-z][a-z0-9_]{0,31}$/;
+
+/**
+ * A card style from a request: undefined = leave it, null (or "") = back to the default look.
+ * Only a parent sets it, and only for a kid (parents have no card).
+ */
+export function parseCardStyle(value: unknown, requester: Member, target: Member): string | null | undefined {
+  if (value === undefined) return undefined;
+  if (requester.role !== Role.PARENT) throw { status: 403, error: "PARENT_ONLY" };
+  if (target.role !== Role.CHILD) throw { status: 400, error: "CARD_STYLE_KIDS_ONLY" };
+  if (value === null || value === "") return null;
+  if (typeof value !== "string" || !CARD_STYLE_PATTERN.test(value)) throw { status: 400, error: "INVALID_CARD_STYLE" };
+  return value;
+}
+
 export function assertPasswordLength(password: unknown): void {
   if (typeof password !== "string" || password.length < MIN_PASSWORD_LENGTH) {
     throw { status: 400, error: "PASSWORD_TOO_SHORT" };

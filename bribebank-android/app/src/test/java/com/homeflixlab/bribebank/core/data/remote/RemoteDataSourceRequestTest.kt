@@ -2,6 +2,7 @@ package com.homeflixlab.bribebank.core.data.remote
 
 import com.homeflixlab.bribebank.core.model.AppTheme
 import com.homeflixlab.bribebank.core.model.AvatarChange
+import com.homeflixlab.bribebank.core.model.CardStyleChange
 import com.homeflixlab.bribebank.core.model.MediaKind
 import com.homeflixlab.bribebank.core.model.BountyTemplateDraft
 import com.homeflixlab.bribebank.core.model.DenialReason
@@ -194,8 +195,8 @@ class RemoteDataSourceRequestTest {
 
     @Test fun `preferences send only what changed, and null to reset the theme`() = runTest {
         respond(Fixtures.read("preferences"))
-        app.updatePreferences(theme = AppTheme.CLOUD)
-        assertEquals(json("""{"theme":"CLOUD"}"""), server.takeRequest().bodyJson())
+        app.updatePreferences(theme = AppTheme.LEMONADE)
+        assertEquals(json("""{"theme":"LEMONADE"}"""), server.takeRequest().bodyJson())
 
         respond(Fixtures.read("preferences"))
         app.updatePreferences(celebrations = false)
@@ -228,6 +229,18 @@ class RemoteDataSourceRequestTest {
         val request = server.takeRequest()
         assertEquals("PATCH", request.method)
         assertEquals(json("""{"displayName":"Casey","avatarUrl":null}"""), request.bodyJson())
+    }
+
+    @Test fun `card style is set by id, cleared with null, and read back`() = runTest {
+        respond(Fixtures.read("user_updated").replaceFirst("{", "{\"cardStyle\":\"stars_lilac\","))
+        val updated = users.updateUser("kid1", UserUpdate(cardStyle = CardStyleChange.Set("stars_lilac")))
+        assertEquals(json("""{"cardStyle":"stars_lilac"}"""), server.takeRequest().bodyJson())
+        assertEquals("stars_lilac", (updated as ApiResult.Success).data.cardStyle)
+
+        respond(Fixtures.read("user_updated"))
+        val cleared = users.updateUser("kid1", UserUpdate(cardStyle = CardStyleChange.Clear))
+        assertEquals(json("""{"cardStyle":null}"""), server.takeRequest().bodyJson())
+        assertEquals(null, (cleared as ApiResult.Success).data.cardStyle)
     }
 
     @Test fun `child history uses userId query`() = runTest {

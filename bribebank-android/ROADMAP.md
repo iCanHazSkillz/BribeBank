@@ -476,7 +476,16 @@ Plan:
   - Parents only. Kids keep seeing tickets, not money.
 - *Tests*: landing decision (empty, tasks waiting, store purchase waiting, cold start from push); formatter (rounding, rate 0, large amounts, locale).
 
-**M14 — Personal kid cards & two new themes** *(small API change)*
+**M14 — Personal kid cards & two new themes** ✅ *(done 2026-12-11; small API change)*
+- *Picked by the test group* (canvas page "M14 · Kid cards & themes"): card **B, the player card**; **Deep Sea** (dark) and **Lemonade** (light).
+- *Done — kid cards*: a patterned band in the kid's colour, their photo (or initial) overlapping it, name and savings goal ("Saving for Movie night · 5 to go" / "Has enough for …"), tiles for tickets (with value), streak and to-dos, and the Give stepper ("Give 5 · $0.50"). A "waiting" chip sits in the band.
+- *Done — card styles*: 8 presets (`CardStyle`: Stars, Waves, Confetti, Zigzag, Dots, Rings, Checks, Plain), each a brand pastel plus a pattern drawn by `Modifier.cardPattern`, the same in every theme. A parent picks one from the palette button on the kid's page (or goes back to the kid's own colour). The style is the kid's colour everywhere and patterns the kid page header, which now shows the photo too.
+  - API: `User.cardStyle` (migration `20261211120000_user_card_style`), set through `PATCH /users/:id` by a parent for a kid only, format-checked (presets live in the app); a change refreshes the family's other phones.
+- *Done — themes*: Matcha and Cloud replaced by **Deep Sea** (navy, sky blue) and **Lemonade** (pale yellow, sunny yellow). Migration `20261211130000_replace_matcha_cloud_themes` recreates the enum and moves Matcha → Deep Sea, Cloud → Lemonade (checked on a scratch database). The API also saves the old names from older app builds as their replacements, and the app reads them the same way (`AppTheme.fromName`), so nobody lands on an unknown theme.
+- *Also*: the kid page's Tickets / Reward / Task buttons lost their icons, which cut the labels off on narrower phones.
+- *Tests*: 227 app unit tests (contrast for both themes and every card style with its pattern, retired theme names, card style request/response) and 128 API tests (card style rules, retired theme names). *Verified on the Android 12 emulator*: Kids tab, picker, saved `stars_lilac` on the server, kid header, Deep Sea and Lemonade.
+
+Plan:
 - *Design first*: kid card and theme candidates drawn on the v2 canvas, then picked with the test group before building.
 - *Kid cards* (Kids tab):
   - The kid's profile photo (`avatarUrl`, falling back to the initial on their colour), larger name, balance with its value (M13), streak, savings-goal progress, and what's waiting on them.

@@ -7,6 +7,7 @@ import {
   canManage,
   generateJoinCode,
   isOwner,
+  parseCardStyle,
 } from "../src/lib/familyRules.js";
 
 const owner = { id: "owner", role: Role.PARENT, familyId: "f1" };
@@ -65,6 +66,28 @@ describe("join codes", () => {
       const code = generateJoinCode();
       expect(code).toMatch(/^[A-Z2-9]{6}$/);
       expect(code).not.toMatch(/[01OIL]/);
+    }
+  });
+});
+
+describe("kid card style", () => {
+  it("a parent sets or clears a kid's style", () => {
+    expect(parseCardStyle("stars_lilac", parent, kid)).toBe("stars_lilac");
+    expect(parseCardStyle(null, parent, kid)).toBeNull();
+    expect(parseCardStyle("", parent, kid)).toBeNull();
+    expect(parseCardStyle(undefined, kid, kid)).toBeUndefined();
+  });
+  it("a kid can't pick their own card", () => {
+    expect(() => parseCardStyle("stars_lilac", kid, kid)).toThrow();
+    try { parseCardStyle("stars_lilac", kid, kid); } catch (e) { expect(e).toEqual({ status: 403, error: "PARENT_ONLY" }); }
+  });
+  it("parents have no card", () => {
+    try { parseCardStyle("stars_lilac", owner, parent); } catch (e) { expect(e).toEqual({ status: 400, error: "CARD_STYLE_KIDS_ONLY" }); }
+    expect(() => parseCardStyle("stars_lilac", owner, parent)).toThrow();
+  });
+  it("only preset-shaped ids are stored", () => {
+    for (const bad of ["Stars", "1stars", "stars-lilac", "a".repeat(33), 42, "<b>"]) {
+      expect(() => parseCardStyle(bad, parent, kid)).toThrow();
     }
   });
 });

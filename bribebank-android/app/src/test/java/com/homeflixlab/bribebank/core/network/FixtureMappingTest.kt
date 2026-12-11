@@ -81,8 +81,9 @@ class FixtureMappingTest {
         assertNull(child.user.goalStoreItemId)
 
         // After setting preferences, an avatar and a goal (API 2.0).
+        // Recorded before M14 with the retired MATCHA: it reads as its replacement, Deep Sea.
         val later = decode<MeResponse>("auth_me_child_v2").toDomain().user
-        assertEquals(AppTheme.MATCHA, later.theme)
+        assertEquals(AppTheme.DEEP_SEA, later.theme)
         assertFalse(later.celebrations)
         assertNotNull(later.goalStoreItemId)
         assertTrue(MediaUrls.isServerMedia(later.avatarUrl))
@@ -150,7 +151,7 @@ class FixtureMappingTest {
     }
 
     @Test fun `preferences, goal and media`() {
-        assertEquals(Preferences(AppTheme.MATCHA, celebrations = false), decode<PreferencesDto>("preferences").toDomain())
+        assertEquals(Preferences(AppTheme.DEEP_SEA, celebrations = false), decode<PreferencesDto>("preferences").toDomain())
         assertNotNull(decode<GoalResponseDto>("goal_set").goal)
         val upload = decode<MediaUploadDto>("media_upload").toDomain()
         assertTrue(MediaUrls.isServerMedia(upload.url))
