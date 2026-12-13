@@ -26,7 +26,6 @@ import androidx.compose.material.icons.rounded.Inbox
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.ShoppingBag
 import androidx.compose.material.icons.rounded.SpaceDashboard
-import androidx.compose.material.icons.rounded.Update
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Snackbar
@@ -262,7 +261,6 @@ private fun HomeShell(
         when {
             ui.needsLocalNetworkPermission -> LocalNetworkPermissionCard(onGranted = onRetry, modifier = Modifier.padding(12.dp))
             ui.offline -> OfflineBanner(onRetry)
-            ui.serverOutdated && ui.currentUser?.user?.isParent == true -> ServerOutdatedBanner()
         }
         Box(Modifier.weight(1f).fillMaxWidth()) {
             NavDisplay(
@@ -444,39 +442,13 @@ private fun OfflineBanner(onRetry: () -> Unit) {
     }
 }
 
-/**
- * The family's server is older than this app (parents only: kids can't do anything about it).
- * It can be hidden until the app is next opened; the check runs again then.
- */
-@Composable
-private fun ServerOutdatedBanner() {
-    val colors = BribeBankTheme.colors
-    var hidden by rememberSaveable { mutableStateOf(false) }
-    if (hidden) return
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 6.dp)
-            .background(colors.dangerContainer.container, MaterialTheme.shapes.large)
-            .padding(start = 16.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        Icon(Icons.Rounded.Update, contentDescription = null, tint = colors.dangerContainer.content, modifier = Modifier.size(18.dp))
-        Text(
-            ServerOutdatedCopy.BANNER,
-            style = MaterialTheme.typography.labelMedium,
-            color = colors.dangerContainer.content,
-            modifier = Modifier.weight(1f),
-        )
-        TextButton(onClick = { hidden = true }) { Text("Hide", color = colors.dangerContainer.content) }
-    }
-}
+/** Server version wording (parents see it under Me → Server & app). */
+object ServerVersionCopy {
+    /** "Server v0 · latest v1"; null until the server has answered. */
+    fun versions(server: Int?, latest: Int = com.homeflixlab.bribebank.core.network.ServerCompatibility.LATEST_API_VERSION): String? =
+        server?.let { "Server v$it · latest v$latest" }
 
-/** What parents are told when the server is behind the app. */
-object ServerOutdatedCopy {
-    const val BANNER = "Your BribeBank server needs an update. Until then, some changes (like card styles and the newer themes) won't save."
-    const val CARD_STYLE = "Your server needs an update before card styles can be saved."
+    const val CARD_STYLE = "Card styles need a server update."
 }
 
 /**

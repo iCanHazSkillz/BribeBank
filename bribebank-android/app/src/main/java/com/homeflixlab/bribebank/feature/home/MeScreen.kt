@@ -47,6 +47,7 @@ import androidx.compose.material.icons.automirrored.rounded.Logout
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Dns
+import androidx.compose.material.icons.rounded.Update
 import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
@@ -220,7 +221,17 @@ fun MeScreen() {
                     },
                 )
                 com.homeflixlab.bribebank.feature.account.SignInOptionsRows(onMessage = home.actions.message)
-                SettingRow(Icons.Rounded.Dns, "Server & app", subtitle = "Server address and app info", onClick = home.actions.openSettings)
+                // Parents see the server's version next to the latest one; an old server is flagged.
+                val versions = if (me.isParent) ServerVersionCopy.versions(home.ui.serverVersion) else null
+                SettingRow(
+                    Icons.Rounded.Dns,
+                    "Server & app",
+                    subtitle = versions ?: "Server address and app info",
+                    onClick = home.actions.openSettings,
+                    trailing = if (me.isParent && home.ui.serverOutdated) {
+                        { Icon(Icons.Rounded.Update, contentDescription = "Server update available", tint = colors.dangerContainer.content) }
+                    } else null,
+                )
                 SettingRow(Icons.AutoMirrored.Rounded.Logout, "Sign out", onClick = { confirmLogout = true })
                 if (teen != null) {
                     SettingRow(

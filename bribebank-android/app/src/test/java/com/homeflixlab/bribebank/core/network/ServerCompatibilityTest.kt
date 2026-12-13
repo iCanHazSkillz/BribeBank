@@ -43,12 +43,16 @@ class ServerCompatibilityTest {
     ).also { it.start(); runCurrent() }
 
     @Test fun `a current server is fine`() = runTest {
-        assertFalse(start().outdated.value)
+        val check = start()
+        assertFalse(check.outdated.value)
+        assertEquals(ServerCompatibility.MIN_API_VERSION, check.serverVersion.value)
     }
 
     @Test fun `a server from before apiVersion reads as out of date`() = runTest {
         answer = ServerProbe.Result.Online(0)
-        assertTrue(start().outdated.value)
+        val check = start()
+        assertTrue(check.outdated.value)
+        assertEquals(0, check.serverVersion.value)
     }
 
     @Test fun `an unreachable server says nothing either way`() = runTest {
@@ -98,6 +102,12 @@ class ServerCompatibilityTest {
         url.value = "https://other.example.com/".toHttpUrl(); runCurrent()
         assertEquals(2, probes)
         assertFalse(check.outdated.value)
+        assertEquals(ServerCompatibility.MIN_API_VERSION, check.serverVersion.value)
+    }
+
+    @Test fun `parents see the server's version next to the latest`() {
+        assertEquals("Server v0 · latest v1", com.homeflixlab.bribebank.feature.home.ServerVersionCopy.versions(0, latest = 1))
+        assertEquals(null, com.homeflixlab.bribebank.feature.home.ServerVersionCopy.versions(null))
     }
 
     @Test fun `a dropped save marks the server out of date`() = runTest {

@@ -189,7 +189,7 @@ class ParentViewModel @Inject constructor(
                     say("${kid.displayName}'s card is ${style?.label ?: "back to its colour"}")
                 } else {
                     serverCompatibility.reportOutdated()
-                    say(com.homeflixlab.bribebank.feature.home.ServerOutdatedCopy.CARD_STYLE)
+                    say(com.homeflixlab.bribebank.feature.home.ServerVersionCopy.CARD_STYLE)
                 }
             }
             repository.refresh(INBOX_TARGETS)

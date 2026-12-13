@@ -15,7 +15,7 @@ import java.time.Duration
 import java.time.Instant
 
 /**
- * Tells whether the family's server is too old for this app: some changes (card styles, the
+ * Tells whether the family's server is too old for this app (shown to parents under Me): some changes (card styles, the
  * newer themes) look saved but the server drops them. Checked from `GET /`'s `apiVersion`:
  *  - while signed in, each time the app comes to the front (at most every [recheck]);
  *  - again straight away when the server address changes (which also clears the warning).
@@ -36,6 +36,10 @@ class ServerCompatibility(
     /** True once the server is known to be older than [MIN_API_VERSION]. */
     val outdated: StateFlow<Boolean> = _outdated.asStateFlow()
 
+    private val _serverVersion = MutableStateFlow<Int?>(null)
+    /** The server's `apiVersion` from its last answer (0 for servers too old to send it); null until one answers. */
+    val serverVersion: StateFlow<Int?> = _serverVersion.asStateFlow()
+
     private var checkedUrl: HttpUrl? = null
     private var checkedAt: Instant = Instant.MIN
 
@@ -48,12 +52,14 @@ class ServerCompatibility(
                     checkedUrl = url
                     checkedAt = Instant.MIN
                     _outdated.value = false
+                    _serverVersion.value = null
                 }
                 if (url == null || !inside || !visible) return@collectLatest
                 if (Duration.between(checkedAt, clock.instant()) < recheck) return@collectLatest
                 val result = probe(url)
                 if (result is ServerProbe.Result.Online) {
                     checkedAt = clock.instant()
+                    _serverVersion.value = result.apiVersion
                     _outdated.value = result.apiVersion < MIN_API_VERSION
                 }
             }
@@ -71,5 +77,8 @@ class ServerCompatibility(
          * 1 = M14: kid card styles and the Deep Sea / Lemonade themes.
          */
         const val MIN_API_VERSION = 1
+
+        /** The newest server version this app knows about (shown to parents as "latest"). */
+        const val LATEST_API_VERSION = MIN_API_VERSION
     }
 }
