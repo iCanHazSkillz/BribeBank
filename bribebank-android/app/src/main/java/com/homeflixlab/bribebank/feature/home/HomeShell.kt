@@ -442,7 +442,7 @@ private fun OfflineBanner(onRetry: () -> Unit) {
     }
 }
 
-/** Server version wording (parents see it under Me → Server & app). */
+/** Server version wording (the family owner sees it under Me → Server & app). */
 object ServerVersionCopy {
     /** "Server v0 · latest v1"; null until the server has answered. */
     fun versions(server: Int?, latest: Int = com.homeflixlab.bribebank.core.network.ServerCompatibility.LATEST_API_VERSION): String? =

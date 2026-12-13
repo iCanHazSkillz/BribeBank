@@ -47,7 +47,6 @@ import androidx.compose.material.icons.automirrored.rounded.Logout
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Dns
-import androidx.compose.material.icons.rounded.Update
 import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
@@ -221,15 +220,17 @@ fun MeScreen() {
                     },
                 )
                 com.homeflixlab.bribebank.feature.account.SignInOptionsRows(onMessage = home.actions.message)
-                // Parents see the server's version next to the latest one; an old server is flagged.
-                val versions = if (me.isParent) ServerVersionCopy.versions(home.ui.serverVersion) else null
+                // The family's owner (who runs the server) sees its version next to the latest one,
+                // with a green dot when they match and a red one when the server is behind.
+                val owner = com.homeflixlab.bribebank.feature.account.FamilyPermissions.isOwner(me, home.ui.currentUser?.family)
+                val versions = if (owner) ServerVersionCopy.versions(home.ui.serverVersion) else null
                 SettingRow(
                     Icons.Rounded.Dns,
                     "Server & app",
                     subtitle = versions ?: "Server address and app info",
                     onClick = home.actions.openSettings,
-                    trailing = if (me.isParent && home.ui.serverOutdated) {
-                        { Icon(Icons.Rounded.Update, contentDescription = "Server update available", tint = colors.dangerContainer.content) }
+                    trailing = if (versions != null) {
+                        { VersionDot(behind = home.ui.serverOutdated) }
                     } else null,
                 )
                 SettingRow(Icons.AutoMirrored.Rounded.Logout, "Sign out", onClick = { confirmLogout = true })
@@ -322,6 +323,18 @@ private fun ThemeOption(theme: AppTheme, selected: Boolean, onSelect: () -> Unit
             }
         }
     }
+}
+
+/** Green when the server is on the version this app expects, red when it's behind. */
+@Composable
+private fun VersionDot(behind: Boolean) {
+    val colors = BribeBankTheme.colors
+    Box(
+        Modifier
+            .size(12.dp)
+            .background(if (behind) colors.danger else colors.success, CircleShape)
+            .semantics { contentDescription = if (behind) "Server is behind" else "Server is up to date" },
+    )
 }
 
 @Composable
