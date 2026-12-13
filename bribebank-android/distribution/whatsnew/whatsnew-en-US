@@ -1,6 +1,5 @@
 New in this test build:
-- Kid cards: each kid's tickets (and what they're worth), streak and to-dos at a glance, with a quick Give button
-- Parents can pick a card style for each kid, shown across the app
-- Two new themes, Deep Sea and Lemonade, replace Matcha and Cloud
-- A new star coin app icon, and a clearer notification icon
-- Parents now open on the Kids tab unless the inbox has something waiting
+- Undo: tickets, rewards and tasks you give wait a few seconds, so you can take back one given by accident
+- "New reward" and "New task" are now first when giving, and come straight back picked
+- The family's owner can see the server's version under Me, with a red dot when the server needs an update
+- Card styles say when the server needs an update, instead of looking saved
