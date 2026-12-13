@@ -80,7 +80,7 @@ class ServerSetupViewModel @Inject constructor(
                 return@launch
             }
             when (probe.probe(valid.url)) {
-                ServerProbe.Result.Online -> save(valid.normalized)
+                is ServerProbe.Result.Online -> save(valid.normalized)
                 is ServerProbe.Result.NotBribeBank -> fail(FailureReason.NOT_BRIBEBANK, canSaveAnyway = false)
                 ServerProbe.Result.CleartextBlocked -> fail(FailureReason.CLEARTEXT_BLOCKED, canSaveAnyway = false)
                 is ServerProbe.Result.TlsError -> fail(FailureReason.TLS_ERROR, canSaveAnyway = false)

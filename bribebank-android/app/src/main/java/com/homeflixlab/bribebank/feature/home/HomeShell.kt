@@ -126,8 +126,11 @@ class HomeActions(
     val navigate: (NavKey) -> Unit,
     val back: () -> Unit,
     val share: (String) -> Unit,
-    /** A message with an Undo button, up for a few seconds; [onUndo] runs only if it's tapped. */
-    val undoable: (text: String, onUndo: () -> Unit) -> Unit = { text, _ -> message(text) },
+    /**
+     * A message with an Undo button, up for a few seconds: [onUndo] runs if it's tapped,
+     * otherwise [onDone] runs once it goes away (timed out, replaced, or the screen closed).
+     */
+    val undoable: (text: String, onUndo: () -> Unit, onDone: () -> Unit) -> Unit = { text, _, onDone -> message(text); onDone() },
 )
 
 class HomeState(val ui: HomeUiState, val data: HomeData, val actions: HomeActions)
@@ -175,11 +178,16 @@ fun HomeRoute(onOpenSettings: () -> Unit, viewModel: HomeViewModel = hiltViewMod
         HomeActions(
             refresh = viewModel::refresh,
             message = { text -> scope.launch { snackbar.currentSnackbarData?.dismiss(); snackbar.showSnackbar(text) } },
-            undoable = { text, onUndo ->
+            undoable = { text, onUndo, onDone ->
                 scope.launch {
                     snackbar.currentSnackbarData?.dismiss()
-                    val result = snackbar.showSnackbar(text, actionLabel = "Undo", duration = SnackbarDuration.Short)
-                    if (result == SnackbarResult.ActionPerformed) onUndo()
+                    var undone = false
+                    try {
+                        undone = snackbar.showSnackbar(text, actionLabel = "Undo", duration = SnackbarDuration.Short) == SnackbarResult.ActionPerformed
+                    } finally {
+                        // Also when this is cancelled (the shell left the screen): onDone must still run.
+                        if (undone) onUndo() else onDone()
+                    }
                 }
             },
             openSettings = onOpenSettings,
@@ -212,7 +220,7 @@ fun HomeRoute(onOpenSettings: () -> Unit, viewModel: HomeViewModel = hiltViewMod
                 onRetry = viewModel::refresh,
             )
         }
-        if (isParent) ParentHost(onMessage = actions.message, content = shell) else TeenHost(onMessage = actions.message, content = shell)
+        if (isParent) ParentHost(onMessage = actions.message, onUndoable = actions.undoable, content = shell) else TeenHost(onMessage = actions.message, content = shell)
     }
 }
 
@@ -239,8 +247,8 @@ private fun HomeShell(
         entry<ParentReviewKey> { key -> ReviewScreen(key.assignmentId) }
         entry<ParentAddMemberKey> { AddMemberScreen() }
         entry<MemberKey> { key -> MemberScreen(key.userId) }
-        entry<TaskEditorKey> { key -> TaskEditorScreen(key.templateId) }
-        entry<RewardEditorKey> { key -> RewardEditorScreen(key.templateId) }
+        entry<TaskEditorKey> { key -> TaskEditorScreen(key.templateId, key.giveAfter) }
+        entry<RewardEditorKey> { key -> RewardEditorScreen(key.templateId, key.giveAfter) }
         entry<StoreItemEditorKey> { key -> StoreItemEditorScreen(key.itemId) }
         entry<WheelEditorKey> { WheelEditorScreen() }
     }
@@ -432,6 +440,15 @@ private fun OfflineBanner(onRetry: () -> Unit) {
         Text("Offline: showing saved info", style = MaterialTheme.typography.labelMedium, color = colors.dangerContainer.content, modifier = Modifier.weight(1f))
         TextButton(onClick = onRetry) { Text("Retry", color = colors.dangerContainer.content) }
     }
+}
+
+/** Server version wording (the family owner sees it under Me → Server & app). */
+object ServerVersionCopy {
+    /** "Server v0 · latest v1"; null until the server has answered. */
+    fun versions(server: Int?, latest: Int = com.homeflixlab.bribebank.core.network.ServerCompatibility.LATEST_API_VERSION): String? =
+        server?.let { "Server v$it · latest v$latest" }
+
+    const val CARD_STYLE = "Card styles need a server update."
 }
 
 /**

@@ -55,6 +55,13 @@ data class GiveRequest(
 
 enum class GiftKind { TICKETS, REWARD, TASK }
 
+/** What the parent screens show in the snackbar. */
+sealed interface ParentMessage {
+    data class Text(val text: String) : ParentMessage
+    /** With an Undo button: [onUndo] if it's tapped, otherwise [onDone] once it goes away. */
+    class Undoable(val text: String, val onUndo: () -> Unit, val onDone: () -> Unit) : ParentMessage
+}
+
 data class ParentUiState(
     /** Inbox items with a request in flight (their buttons show progress). */
     val busy: Set<String> = emptySet(),
@@ -62,7 +69,6 @@ data class ParentUiState(
     val hidden: Set<String> = emptySet(),
     /** The Give sheet while it's open. */
     val give: GiveRequest? = null,
-    val giving: Boolean = false,
     /** Roles whose new join code is on its way. */
     val renewingCodes: Set<Role> = emptySet(),
 )
@@ -80,14 +86,16 @@ class ParentViewModel @Inject constructor(
     private val economy: EconomyRemoteDataSource,
     private val auth: AuthRemoteDataSource,
     private val users: UserRemoteDataSource,
+    private val pendingGives: PendingGives,
+    private val serverCompatibility: com.homeflixlab.bribebank.core.network.ServerCompatibility,
 ) : ViewModel() {
 
     private val _ui = MutableStateFlow(ParentUiState())
     val ui: StateFlow<ParentUiState> = _ui
 
-    private val _messages = Channel<String>(Channel.BUFFERED)
+    private val _messages = Channel<ParentMessage>(Channel.BUFFERED)
     /** One-off messages for the snackbar. */
-    val messages: Flow<String> = _messages.receiveAsFlow()
+    val messages: Flow<ParentMessage> = _messages.receiveAsFlow()
 
     private val me: User?
         get() = (sessionRepository.state.value as? SessionState.SignedIn)?.currentUser?.user
@@ -163,12 +171,29 @@ class ParentViewModel @Inject constructor(
 
     // ---- A kid's card -------------------------------------------------------------------------
 
-    /** Sets [kid]'s card style (M14), or back to the default look for null. */
+    /**
+     * Sets [kid]'s card style (M14), or back to the default look for null. A server from before
+     * card styles answers "OK" but drops the change: that's caught here and the parent is told
+     * the server needs an update instead.
+     */
     fun setCardStyle(kid: User, style: CardStyle?) {
         if (style?.id == kid.cardStyle) return
+        val id = "card:${kid.id}"
+        if (id in _ui.value.busy) return
         val change = style?.let { CardStyleChange.Set(it.id) } ?: CardStyleChange.Clear
-        handle("card:${kid.id}", "${kid.displayName}'s card is ${style?.label ?: "back to its colour"}", hide = false) {
-            users.updateUser(kid.id, UserUpdate(cardStyle = change))
+        _ui.update { it.copy(busy = it.busy + id) }
+        viewModelScope.launch {
+            when (val result = users.updateUser(kid.id, UserUpdate(cardStyle = change))) {
+                is ApiResult.Failure -> say(errorText(result.error))
+                is ApiResult.Success -> if (cardStyleSaved(style?.id, result.data)) {
+                    say("${kid.displayName}'s card is ${style?.label ?: "back to its colour"}")
+                } else {
+                    serverCompatibility.reportOutdated()
+                    say(com.homeflixlab.bribebank.feature.home.ServerVersionCopy.CARD_STYLE)
+                }
+            }
+            repository.refresh(INBOX_TARGETS)
+            _ui.update { it.copy(busy = it.busy - id) }
         }
     }
 
@@ -179,37 +204,50 @@ class ParentViewModel @Inject constructor(
     }
 
     fun closeGive() {
-        if (!_ui.value.giving) _ui.update { it.copy(give = null) }
+        _ui.update { it.copy(give = null) }
     }
 
     fun give(gift: Gift, kids: List<User>) = give(listOf(gift), kids)
 
     /**
-     * Gives every one of [gifts] to each of [kids] (one request each) and reports how it went.
-     * Some can fail (a task was deleted meanwhile); the rest still go and the message says so.
+     * Gives every one of [gifts] to each of [kids], after a few seconds in which the parent can
+     * undo it (see [PendingGives]). The sheet closes at once; the snackbar says what's going
+     * and offers Undo. Some can fail when sent (a task was deleted meanwhile); the rest still go
+     * and a message says so.
      */
     fun give(gifts: List<Gift>, kids: List<User>) {
         val familyId = me?.familyId ?: return
-        if (kids.isEmpty() || gifts.isEmpty() || _ui.value.giving) return
-        _ui.update { it.copy(giving = true) }
-        viewModelScope.launch {
-            val failed = mutableListOf<ApiError>()
-            var sent = 0
-            for (gift in gifts) for (kid in kids) {
-                val result = when (gift) {
-                    is Gift.Tickets -> economy.giveTickets(kid.id, gift.amount)
-                    is Gift.Reward -> rewards.assign(familyId, gift.template.id, kid.id)
-                    is Gift.Task -> bounties.assign(familyId, gift.template.id, kid.id)
-                }
-                if (result is ApiResult.Success) sent++ else failed += (result as ApiResult.Failure).error
+        if (kids.isEmpty() || gifts.isEmpty()) return
+        _ui.update { it.copy(give = null) }
+        // An earlier give's Undo is about to be replaced by this one's: send that one now.
+        pendingGives.releaseAll()
+        val id = pendingGives.hold { send(familyId, gifts, kids) }
+        _messages.trySend(
+            ParentMessage.Undoable(
+                text = ParentCopy.gave(gifts, kids.map(User::displayName)),
+                onUndo = { say(if (pendingGives.cancel(id)) "Undone. Nothing was sent." else "Too late to undo: it was already sent.") },
+                onDone = { pendingGives.release(id) },
+            ),
+        )
+    }
+
+    /** One request per gift and kid; only failures are reported (the give was already announced). */
+    private suspend fun send(familyId: String, gifts: List<Gift>, kids: List<User>) {
+        val failed = mutableListOf<ApiError>()
+        var sent = 0
+        for (gift in gifts) for (kid in kids) {
+            val result = when (gift) {
+                is Gift.Tickets -> economy.giveTickets(kid.id, gift.amount)
+                is Gift.Reward -> rewards.assign(familyId, gift.template.id, kid.id)
+                is Gift.Task -> bounties.assign(familyId, gift.template.id, kid.id)
             }
-            repository.refresh(GIVE_TARGETS)
-            _ui.update { it.copy(giving = false, give = if (sent == 0) it.give else null) }
-            when {
-                sent > 0 -> say(ParentCopy.gave(gifts, kids.map(User::displayName)) +
-                    if (failed.isNotEmpty()) ". ${failed.size} didn't go through" else "")
-                failed.isNotEmpty() -> say(errorText(failed.first()))
-            }
+            if (result is ApiResult.Success) sent++ else failed += (result as ApiResult.Failure).error
+        }
+        repository.refresh(GIVE_TARGETS)
+        when {
+            failed.isEmpty() -> Unit
+            sent > 0 -> say("${failed.size} of ${sent + failed.size} didn't go through")
+            else -> say(errorText(failed.first()))
         }
     }
 
@@ -232,7 +270,7 @@ class ParentViewModel @Inject constructor(
     }
 
     private fun say(text: String) {
-        _messages.trySend(text)
+        _messages.trySend(ParentMessage.Text(text))
     }
 
     companion object {
@@ -241,6 +279,9 @@ class ParentViewModel @Inject constructor(
             SyncTarget.HISTORY, SyncTarget.HOME, SyncTarget.INBOX,
         )
         private val GIVE_TARGETS = INBOX_TARGETS
+
+        /** Whether the server kept the card style it was sent (older servers drop it silently). */
+        fun cardStyleSaved(requested: String?, returned: User): Boolean = returned.cardStyle == requested
 
         fun errorText(error: ApiError): String = when (error) {
             is ApiError.Http -> when (error.errorCode) {

@@ -63,24 +63,45 @@ import com.homeflixlab.bribebank.core.designsystem.theme.MemberColors
 import com.homeflixlab.bribebank.core.model.User
 import com.homeflixlab.bribebank.feature.home.LocalHome
 import com.homeflixlab.bribebank.feature.home.TicketValue
+import com.homeflixlab.bribebank.navigation.GiveReturn
+import com.homeflixlab.bribebank.navigation.RewardEditorKey
+import com.homeflixlab.bribebank.navigation.TaskEditorKey
 
 /** The parent's action holder, for the tab screens. Only provided when a parent is signed in. */
 val LocalParent = staticCompositionLocalOf<ParentViewModel?> { null }
 
 /** Wraps the parent shell: provides [ParentViewModel], sends its messages to the snackbar, shows the Give sheet. */
 @Composable
-fun ParentHost(onMessage: (String) -> Unit, content: @Composable () -> Unit) {
+fun ParentHost(
+    onMessage: (String) -> Unit,
+    onUndoable: (text: String, onUndo: () -> Unit, onDone: () -> Unit) -> Unit,
+    content: @Composable () -> Unit,
+) {
     val parent: ParentViewModel = hiltViewModel()
     val ui by parent.ui.collectAsStateWithLifecycle()
-    LaunchedEffect(parent) { parent.messages.collect(onMessage) }
+    val navigate = LocalHome.current.actions.navigate
+    LaunchedEffect(parent) {
+        parent.messages.collect { message ->
+            when (message) {
+                is ParentMessage.Text -> onMessage(message.text)
+                is ParentMessage.Undoable -> onUndoable(message.text, message.onUndo, message.onDone)
+            }
+        }
+    }
+    // "New reward" / "New task" in the sheet: close it, open the editor, come back after saving.
+    val onCreate: (GiftKind, List<String>, List<String>, Boolean) -> Unit = { kind, kidIds, templateIds, fromLibrary ->
+        parent.closeGive()
+        val back = GiveReturn(kidIds, templateIds, fromLibrary)
+        navigate(if (kind == GiftKind.TASK) TaskEditorKey(giveAfter = back) else RewardEditorKey(giveAfter = back))
+    }
     // Text outside cards and sheets takes the theme's ink instead of the default black.
     CompositionLocalProvider(LocalParent provides parent, LocalContentColor provides BribeBankTheme.colors.ink) {
         content()
         ui.give?.let { request ->
             if (request.fromLibrary) {
-                AssignSheet(request, ui.giving, onGive = { gifts, kids -> parent.give(gifts, kids) }, onDismiss = parent::closeGive)
+                AssignSheet(request, onGive = { gifts, kids -> parent.give(gifts, kids) }, onCreate = onCreate, onDismiss = parent::closeGive)
             } else {
-                GiveSheet(request, ui.giving, onGive = { gifts, kids -> parent.give(gifts, kids) }, onDismiss = parent::closeGive)
+                GiveSheet(request, onGive = { gifts, kids -> parent.give(gifts, kids) }, onCreate = onCreate, onDismiss = parent::closeGive)
             }
         }
     }
@@ -94,7 +115,12 @@ private val QUICK_AMOUNTS = listOf(1, 5, 10, 25)
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun GiveSheet(request: GiveRequest, giving: Boolean, onGive: (List<Gift>, List<User>) -> Unit, onDismiss: () -> Unit) {
+private fun GiveSheet(
+    request: GiveRequest,
+    onGive: (List<Gift>, List<User>) -> Unit,
+    onCreate: (GiftKind, List<String>, List<String>, Boolean) -> Unit,
+    onDismiss: () -> Unit,
+) {
     val data = LocalHome.current.data
     val colors = BribeBankTheme.colors
     val kids = data.kids
@@ -132,7 +158,7 @@ private fun GiveSheet(request: GiveRequest, giving: Boolean, onGive: (List<Gift>
             )
             when (kind) {
                 GiftKind.TICKETS -> TicketPicker(amount, LocalHome.current.data.ticketRate) { amount = it }
-                else -> GiftStack(kind, templateIds) { templateIds = it }
+                else -> GiftStack(kind, templateIds, onCreate = { onCreate(kind, chosen, templateIds, false) }) { templateIds = it }
             }
 
             Text("TO", style = BrandTextStyles.overline, color = colors.muted)
@@ -151,7 +177,6 @@ private fun GiveSheet(request: GiveRequest, giving: Boolean, onGive: (List<Gift>
                 modifier = Modifier.fillMaxWidth(),
                 accent = colors.win,
                 enabled = gifts.isNotEmpty() && picked.isNotEmpty(),
-                loading = giving,
             )
         }
     }

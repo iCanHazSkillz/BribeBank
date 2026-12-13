@@ -33,6 +33,8 @@ data class EditorUi(
     val error: String? = null,
     /** Saved or deleted: the editor closes. */
     val done: Boolean = false,
+    /** The id of the task or reward just saved (for a new one, its new id). */
+    val savedId: String? = null,
 )
 
 /** Creates, changes and deletes library templates, store items and the wheel. */
@@ -153,7 +155,12 @@ class LibraryEditorViewModel @Inject constructor(
         if (result is ApiResult.Success) {
             repository.refresh(targets)
             _messages.trySend(done)
-            _ui.update { it.idle().copy(done = true) }
+            val savedId = when (val saved = (result as ApiResult.Success).data) {
+                is com.homeflixlab.bribebank.core.model.RewardTemplate -> saved.id
+                is com.homeflixlab.bribebank.core.model.BountyTemplate -> saved.id
+                else -> null
+            }
+            _ui.update { it.idle().copy(done = true, savedId = savedId) }
         } else {
             _ui.update { it.idle().copy(error = errorText((result as ApiResult.Failure).error)) }
         }

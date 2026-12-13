@@ -16,6 +16,7 @@ import templateRoutes from "./routes/templates.js";
 import appRoutes from "./routes/app.js";
 import joinRoutes from "./routes/join.js";
 import { migrateInlineMedia } from "./services/mediaService.js";
+import { rootStatus } from "./lib/apiVersion.js";
 import { startDeadlineMonitoring } from "./services/deadlineMonitor.js";
 import { startRecurrenceMonitoring } from "./services/recurrenceMonitor.js";
 
@@ -51,7 +52,7 @@ app.use("/templates", templateRoutes);
 app.use(joinRoutes);
 
 app.get("/", (_req, res) => {
-    res.json({ message: "BribeBank API Online" });
+    res.json(rootStatus());
 });
 
 app.listen(config.port, () => {

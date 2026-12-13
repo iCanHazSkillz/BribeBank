@@ -12,7 +12,10 @@ import java.net.UnknownServiceException
 import java.util.concurrent.TimeUnit
 import javax.net.ssl.SSLException
 
-/** Checks that a URL points at a reachable BribeBank API (`GET /` → `{"message":"BribeBank API Online"}`). */
+/**
+ * Checks that a URL points at a reachable BribeBank API (`GET /` → `{"message":"BribeBank API Online","apiVersion":1}`).
+ * Servers from before `apiVersion` existed leave it out: that reads as 0.
+ */
 class ServerProbe(
     baseClient: OkHttpClient,
     private val json: Json,
@@ -25,7 +28,8 @@ class ServerProbe(
         .build()
 
     sealed interface Result {
-        data object Online : Result
+        /** A BribeBank API at feature level [apiVersion] (see `ServerCompatibility`). */
+        data class Online(val apiVersion: Int) : Result
         /** Server answered, but not like a BribeBank API. */
         data class NotBribeBank(val httpCode: Int) : Result
         /** Plain HTTP is blocked by the network security config (release builds). */
@@ -35,16 +39,16 @@ class ServerProbe(
     }
 
     @Serializable
-    private data class RootResponse(val message: String? = null)
+    private data class RootResponse(val message: String? = null, val apiVersion: Int = 0)
 
     suspend fun probe(baseUrl: HttpUrl): Result = withContext(ioDispatcher) {
         val request = Request.Builder().url(baseUrl.newBuilder().addPathSegment("").build()).get().build()
         try {
             client.newCall(request).execute().use { response ->
                 val body = response.body.string()
-                val message = runCatching { json.decodeFromString<RootResponse>(body).message }.getOrNull()
-                if (response.isSuccessful && message?.contains("BribeBank", ignoreCase = true) == true) {
-                    Result.Online
+                val root = runCatching { json.decodeFromString<RootResponse>(body) }.getOrNull()
+                if (response.isSuccessful && root?.message?.contains("BribeBank", ignoreCase = true) == true) {
+                    Result.Online(root.apiVersion)
                 } else {
                     Result.NotBribeBank(response.code)
                 }

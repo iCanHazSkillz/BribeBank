@@ -50,6 +50,10 @@ data class HomeUiState(
     val needsLocalNetworkPermission: Boolean = false,
     val realtime: RealtimeStatus = RealtimeStatus.DISCONNECTED,
     val settings: AppSettings = AppSettings(),
+    /** The server is older than this app needs: some changes won't save (shown to parents under Me). */
+    val serverOutdated: Boolean = false,
+    /** The server's version, once it has answered (see ServerCompatibility). */
+    val serverVersion: Int? = null,
 ) {
     val theme: AppTheme
         get() = settings.theme ?: AppTheme.defaultFor(currentUser?.user?.isParent == true)
@@ -104,6 +108,7 @@ class HomeViewModel @Inject constructor(
     private val settingsRepository: AppSettingsRepository,
     private val preferences: PreferencesSync,
     private val serverConfig: ServerConfig,
+    serverCompatibility: com.homeflixlab.bribebank.core.network.ServerCompatibility,
     private val localNetwork: LocalNetworkPermission,
     @IoDispatcher private val ioDispatcher: CoroutineDispatcher,
     private val pushNavigation: com.homeflixlab.bribebank.core.push.PushNavigation,
@@ -122,11 +127,13 @@ class HomeViewModel @Inject constructor(
         refreshing,
         localNetworkBlocked,
         familySync.connectionStatus,
-        settingsRepository.settings,
-    ) { session, isRefreshing, blocked, realtime, settings ->
+        combine(settingsRepository.settings, serverCompatibility.outdated, serverCompatibility.serverVersion) { settings, outdated, version ->
+            Triple(settings, outdated, version)
+        },
+    ) { session, isRefreshing, blocked, realtime, (settings, outdated, version) ->
         val signedIn = session as? SessionState.SignedIn
         val offline = signedIn?.offline == true
-        HomeUiState(signedIn?.currentUser, offline, isRefreshing, offline && blocked, realtime, settings)
+        HomeUiState(signedIn?.currentUser, offline, isRefreshing, offline && blocked, realtime, settings, outdated, version)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), HomeUiState())
 
     val data: StateFlow<HomeData> = combine(

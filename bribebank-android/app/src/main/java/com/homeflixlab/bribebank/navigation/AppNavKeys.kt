@@ -85,11 +85,18 @@ data object ParentAddMemberKey : AppNavKey
 data class MemberKey(val userId: String) : AppNavKey, ClosesOnTabSwitch
 
 // ---- Library editors (parent): null id = a new one ----
+/**
+ * A new task or reward started from the Give sheet: once it's saved, the sheet opens again with
+ * these kids and templates picked, plus the new one.
+ */
 @Serializable
-data class TaskEditorKey(val templateId: String? = null) : AppNavKey, ClosesOnTabSwitch
+data class GiveReturn(val kidIds: List<String>, val templateIds: List<String>, val fromLibrary: Boolean)
 
 @Serializable
-data class RewardEditorKey(val templateId: String? = null) : AppNavKey, ClosesOnTabSwitch
+data class TaskEditorKey(val templateId: String? = null, val giveAfter: GiveReturn? = null) : AppNavKey, ClosesOnTabSwitch
+
+@Serializable
+data class RewardEditorKey(val templateId: String? = null, val giveAfter: GiveReturn? = null) : AppNavKey, ClosesOnTabSwitch
 
 @Serializable
 data class StoreItemEditorKey(val itemId: String? = null) : AppNavKey, ClosesOnTabSwitch

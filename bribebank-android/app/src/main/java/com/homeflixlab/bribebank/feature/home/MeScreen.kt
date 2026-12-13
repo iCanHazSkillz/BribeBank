@@ -220,7 +220,19 @@ fun MeScreen() {
                     },
                 )
                 com.homeflixlab.bribebank.feature.account.SignInOptionsRows(onMessage = home.actions.message)
-                SettingRow(Icons.Rounded.Dns, "Server & app", subtitle = "Server address and app info", onClick = home.actions.openSettings)
+                // The family's owner (who runs the server) sees its version next to the latest one,
+                // with a green dot when they match and a red one when the server is behind.
+                val owner = com.homeflixlab.bribebank.feature.account.FamilyPermissions.isOwner(me, home.ui.currentUser?.family)
+                val versions = if (owner) ServerVersionCopy.versions(home.ui.serverVersion) else null
+                SettingRow(
+                    Icons.Rounded.Dns,
+                    "Server & app",
+                    subtitle = versions ?: "Server address and app info",
+                    onClick = home.actions.openSettings,
+                    trailing = if (versions != null) {
+                        { VersionDot(behind = home.ui.serverOutdated) }
+                    } else null,
+                )
                 SettingRow(Icons.AutoMirrored.Rounded.Logout, "Sign out", onClick = { confirmLogout = true })
                 if (teen != null) {
                     SettingRow(
@@ -311,6 +323,18 @@ private fun ThemeOption(theme: AppTheme, selected: Boolean, onSelect: () -> Unit
             }
         }
     }
+}
+
+/** Green when the server is on the version this app expects, red when it's behind. */
+@Composable
+private fun VersionDot(behind: Boolean) {
+    val colors = BribeBankTheme.colors
+    Box(
+        Modifier
+            .size(12.dp)
+            .background(if (behind) colors.danger else colors.success, CircleShape)
+            .semantics { contentDescription = if (behind) "Server is behind" else "Server is up to date" },
+    )
 }
 
 @Composable

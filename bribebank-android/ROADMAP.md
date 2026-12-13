@@ -498,6 +498,13 @@ Plan:
   - Theme picker previews, contrast tests and widgets updated.
 - *Tests*: card style round trip (API + mapper), theme migration on a copy of the production dump, contrast for new themes and presets.
 
+**rc6 feedback** ✅ *(done 2026-12-13; goes into 2.0.0 as rc7; small API change)*
+- *Found in rc6*: the tester's server was still on the rc5 API. It answered "OK" to a card style but dropped it, so the card stayed in its default colour and the app showed a false confirmation.
+- *Done — out-of-date server warning*: `GET /` now sends `apiVersion` (`bribebank-api/src/lib/apiVersion.ts`, 1 = M14). `ServerCompatibility` checks it when the app comes to the front (at most every 30 min, and again when the server address changes); the family's owner (who runs the server) sees it under Me → **Server & app** as "Server v0 · latest v1", with a green dot when it matches and a red dot when it's below `MIN_API_VERSION` (missing = 0, older servers). Other members see nothing. Nothing on the main screens. A card style the server doesn't send back says "Card styles need a server update." instead of confirming.
+- *Done — "New reward" / "New task" first* in the Give and Library assign sheets. It opens the editor; after saving, the sheet opens again with the new one picked and the same kids chosen.
+- *Done — Undo after giving*: tickets, rewards and tasks wait a few seconds behind an Undo snackbar before they're sent (`PendingGives`), so the kid hears nothing about an accidental give. They go when the snackbar goes, when the app leaves the screen, or after a 15 s safety timer. (Sending first and taking back isn't possible: the API can't take tickets away, and the kid would already have had the push.)
+- *Tests*: 242 app unit tests (`PendingGives`: held, undo, sent once, safety timer, app closing; `ServerCompatibility`: version, unreachable, recheck window, signed out, address change; card style check; probe reads `apiVersion`) and 130 API tests. *Verified on a Galaxy S25 against the local API*: Undo keeps the balance, a give that isn't undone arrives, New reward → editor → back in the sheet with it picked, and the server versions under Me with the API reporting version 0.
+
 **M15 — Gentle nudges** *(API + app)*
 - *What*: an occasional push to a kid who isn't using what they've earned.
   - **Unused rewards**: rewards sitting in the wallet and nothing claimed in 7 days → "Your Ice cream run is waiting — claim it?"
