@@ -32,6 +32,7 @@ import javax.inject.Inject
 class BribeBankApplication : Application(), SingletonImageLoader.Factory, Configuration.Provider {
 
     @Inject lateinit var familySync: FamilySync
+    @Inject lateinit var serverCompatibility: com.homeflixlab.bribebank.core.network.ServerCompatibility
     @Inject lateinit var preferencesSync: PreferencesSync
     @Inject lateinit var sessionRepository: SessionRepository
     @Inject @MediaClient lateinit var mediaClient: dagger.Lazy<OkHttpClient>
@@ -56,6 +57,8 @@ class BribeBankApplication : Application(), SingletonImageLoader.Factory, Config
         notifier.ensureChannels()
         // Keeps family data fresh (realtime events while visible) for the app's lifetime.
         familySync.start()
+        // Checks the server is new enough for this app (warns parents if not).
+        serverCompatibility.start()
         // Theme and win animations follow the account across devices.
         preferencesSync.start()
         startPush()

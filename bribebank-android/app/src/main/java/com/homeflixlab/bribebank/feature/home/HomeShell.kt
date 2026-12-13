@@ -26,6 +26,7 @@ import androidx.compose.material.icons.rounded.Inbox
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.ShoppingBag
 import androidx.compose.material.icons.rounded.SpaceDashboard
+import androidx.compose.material.icons.rounded.Update
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Snackbar
@@ -126,8 +127,11 @@ class HomeActions(
     val navigate: (NavKey) -> Unit,
     val back: () -> Unit,
     val share: (String) -> Unit,
-    /** A message with an Undo button, up for a few seconds; [onUndo] runs only if it's tapped. */
-    val undoable: (text: String, onUndo: () -> Unit) -> Unit = { text, _ -> message(text) },
+    /**
+     * A message with an Undo button, up for a few seconds: [onUndo] runs if it's tapped,
+     * otherwise [onDone] runs once it goes away (timed out, replaced, or the screen closed).
+     */
+    val undoable: (text: String, onUndo: () -> Unit, onDone: () -> Unit) -> Unit = { text, _, onDone -> message(text); onDone() },
 )
 
 class HomeState(val ui: HomeUiState, val data: HomeData, val actions: HomeActions)
@@ -175,11 +179,16 @@ fun HomeRoute(onOpenSettings: () -> Unit, viewModel: HomeViewModel = hiltViewMod
         HomeActions(
             refresh = viewModel::refresh,
             message = { text -> scope.launch { snackbar.currentSnackbarData?.dismiss(); snackbar.showSnackbar(text) } },
-            undoable = { text, onUndo ->
+            undoable = { text, onUndo, onDone ->
                 scope.launch {
                     snackbar.currentSnackbarData?.dismiss()
-                    val result = snackbar.showSnackbar(text, actionLabel = "Undo", duration = SnackbarDuration.Short)
-                    if (result == SnackbarResult.ActionPerformed) onUndo()
+                    var undone = false
+                    try {
+                        undone = snackbar.showSnackbar(text, actionLabel = "Undo", duration = SnackbarDuration.Short) == SnackbarResult.ActionPerformed
+                    } finally {
+                        // Also when this is cancelled (the shell left the screen): onDone must still run.
+                        if (undone) onUndo() else onDone()
+                    }
                 }
             },
             openSettings = onOpenSettings,
@@ -212,7 +221,7 @@ fun HomeRoute(onOpenSettings: () -> Unit, viewModel: HomeViewModel = hiltViewMod
                 onRetry = viewModel::refresh,
             )
         }
-        if (isParent) ParentHost(onMessage = actions.message, content = shell) else TeenHost(onMessage = actions.message, content = shell)
+        if (isParent) ParentHost(onMessage = actions.message, onUndoable = actions.undoable, content = shell) else TeenHost(onMessage = actions.message, content = shell)
     }
 }
 
@@ -239,8 +248,8 @@ private fun HomeShell(
         entry<ParentReviewKey> { key -> ReviewScreen(key.assignmentId) }
         entry<ParentAddMemberKey> { AddMemberScreen() }
         entry<MemberKey> { key -> MemberScreen(key.userId) }
-        entry<TaskEditorKey> { key -> TaskEditorScreen(key.templateId) }
-        entry<RewardEditorKey> { key -> RewardEditorScreen(key.templateId) }
+        entry<TaskEditorKey> { key -> TaskEditorScreen(key.templateId, key.giveAfter) }
+        entry<RewardEditorKey> { key -> RewardEditorScreen(key.templateId, key.giveAfter) }
         entry<StoreItemEditorKey> { key -> StoreItemEditorScreen(key.itemId) }
         entry<WheelEditorKey> { WheelEditorScreen() }
     }
@@ -253,6 +262,7 @@ private fun HomeShell(
         when {
             ui.needsLocalNetworkPermission -> LocalNetworkPermissionCard(onGranted = onRetry, modifier = Modifier.padding(12.dp))
             ui.offline -> OfflineBanner(onRetry)
+            ui.serverOutdated && ui.currentUser?.user?.isParent == true -> ServerOutdatedBanner()
         }
         Box(Modifier.weight(1f).fillMaxWidth()) {
             NavDisplay(
@@ -432,6 +442,41 @@ private fun OfflineBanner(onRetry: () -> Unit) {
         Text("Offline: showing saved info", style = MaterialTheme.typography.labelMedium, color = colors.dangerContainer.content, modifier = Modifier.weight(1f))
         TextButton(onClick = onRetry) { Text("Retry", color = colors.dangerContainer.content) }
     }
+}
+
+/**
+ * The family's server is older than this app (parents only: kids can't do anything about it).
+ * It can be hidden until the app is next opened; the check runs again then.
+ */
+@Composable
+private fun ServerOutdatedBanner() {
+    val colors = BribeBankTheme.colors
+    var hidden by rememberSaveable { mutableStateOf(false) }
+    if (hidden) return
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 6.dp)
+            .background(colors.dangerContainer.container, MaterialTheme.shapes.large)
+            .padding(start = 16.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Icon(Icons.Rounded.Update, contentDescription = null, tint = colors.dangerContainer.content, modifier = Modifier.size(18.dp))
+        Text(
+            ServerOutdatedCopy.BANNER,
+            style = MaterialTheme.typography.labelMedium,
+            color = colors.dangerContainer.content,
+            modifier = Modifier.weight(1f),
+        )
+        TextButton(onClick = { hidden = true }) { Text("Hide", color = colors.dangerContainer.content) }
+    }
+}
+
+/** What parents are told when the server is behind the app. */
+object ServerOutdatedCopy {
+    const val BANNER = "Your BribeBank server needs an update. Until then, some changes (like card styles and the newer themes) won't save."
+    const val CARD_STYLE = "Your server needs an update before card styles can be saved."
 }
 
 /**

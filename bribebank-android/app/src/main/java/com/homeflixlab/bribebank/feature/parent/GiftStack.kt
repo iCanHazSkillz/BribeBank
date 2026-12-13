@@ -125,9 +125,10 @@ object TaskCopy {
 /**
  * The rewards or tasks about to be given, as their cards. Swipe one away (or use its remove
  * action) to drop it; "Add another" opens the list, which stays open to stack as many as wanted.
+ * The list starts with "New reward" / "New task" ([onCreate]), then the library's.
  */
 @Composable
-fun GiftStack(kind: GiftKind, chosen: List<String>, onChange: (List<String>) -> Unit) {
+fun GiftStack(kind: GiftKind, chosen: List<String>, onCreate: () -> Unit, onChange: (List<String>) -> Unit) {
     val data = LocalHome.current.data
     val colors = BribeBankTheme.colors
     val all: List<Pair<String, String>> = when (kind) {
@@ -137,7 +138,8 @@ fun GiftStack(kind: GiftKind, chosen: List<String>, onChange: (List<String>) -> 
     }
     val noun = if (kind == GiftKind.TASK) "task" else "reward"
     if (all.isEmpty()) {
-        Text("No ${noun}s yet. Make some in Library.", style = MaterialTheme.typography.bodyMedium, color = colors.muted)
+        CreateRow(noun, onCreate)
+        Text("No ${noun}s in the library yet.", style = MaterialTheme.typography.bodySmall, color = colors.muted)
         return
     }
     var browsing by rememberSaveable(kind) { mutableStateOf(chosen.isEmpty()) }
@@ -162,6 +164,7 @@ fun GiftStack(kind: GiftKind, chosen: List<String>, onChange: (List<String>) -> 
             if (stillChosen.isNotEmpty()) {
                 Text("ADD ANOTHER", style = BrandTextStyles.overline, color = colors.muted)
             }
+            CreateRow(noun, onCreate)
             // The list stays open after a pick, so several can be stacked in a row.
             left.forEach { (id, _) ->
                 PickRow(kind, id) { onChange(chosen + id) }
@@ -223,6 +226,30 @@ private fun PickRow(kind: GiftKind, id: String, onPick: () -> Unit) {
     }
 }
 
+/** First in the list: make a new one, then come back to this sheet with it picked. */
+@Composable
+private fun CreateRow(noun: String, onCreate: () -> Unit) {
+    val colors = BribeBankTheme.colors
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .heightIn(min = 56.dp)
+            .border(2.dp, colors.ink, RoundedCornerShape(18.dp))
+            .selectable(selected = false, role = Role.Button, onClick = onCreate)
+            .padding(horizontal = 12.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Box(Modifier.background(colors.win.container, RoundedCornerShape(12.dp)).padding(8.dp)) {
+            Icon(Icons.Rounded.Add, contentDescription = null, tint = colors.win.content)
+        }
+        Column(Modifier.weight(1f)) {
+            Text("New $noun", style = MaterialTheme.typography.titleSmall)
+            Text("Make one, then give it", style = MaterialTheme.typography.bodySmall, color = colors.muted)
+        }
+    }
+}
+
 private data class Quad(val emoji: String, val title: String, val sub: String, val accent: Accent)
 
 /** Swipe either way to remove; the card also gets a small remove button and a TalkBack action. */
@@ -264,7 +291,12 @@ private fun SwipeAway(label: String, onRemove: () -> Unit, content: @Composable 
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun AssignSheet(request: GiveRequest, giving: Boolean, onGive: (List<Gift>, List<User>) -> Unit, onDismiss: () -> Unit) {
+fun AssignSheet(
+    request: GiveRequest,
+    onGive: (List<Gift>, List<User>) -> Unit,
+    onCreate: (GiftKind, List<String>, List<String>, Boolean) -> Unit,
+    onDismiss: () -> Unit,
+) {
     val data = LocalHome.current.data
     val colors = BribeBankTheme.colors
     val kids = data.kids
@@ -296,7 +328,7 @@ fun AssignSheet(request: GiveRequest, giving: Boolean, onGive: (List<Gift>, List
                 )
                 Icon(Icons.Rounded.Close, contentDescription = "Close", modifier = Modifier.clip(RoundedCornerShape(12.dp)).selectable(false, onClick = onDismiss).padding(8.dp))
             }
-            GiftStack(request.kind, chosen) { chosen = it }
+            GiftStack(request.kind, chosen, onCreate = { onCreate(request.kind, kidIds, chosen, true) }) { chosen = it }
 
             Text("TO", style = BrandTextStyles.overline, color = colors.muted)
             KidPicker(kids, kidIds) { kidIds = it }
@@ -311,7 +343,6 @@ fun AssignSheet(request: GiveRequest, giving: Boolean, onGive: (List<Gift>, List
                 modifier = Modifier.fillMaxWidth(),
                 accent = colors.win,
                 enabled = gifts.isNotEmpty() && picked.isNotEmpty(),
-                loading = giving,
             )
         }
     }

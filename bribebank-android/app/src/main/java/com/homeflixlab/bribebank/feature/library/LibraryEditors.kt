@@ -1,5 +1,6 @@
 package com.homeflixlab.bribebank.feature.library
 
+import com.homeflixlab.bribebank.navigation.GiveReturn
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -70,6 +71,23 @@ private fun EditorEffects(vm: LibraryEditorViewModel, done: Boolean) {
     LaunchedEffect(done) { if (done) home.actions.back() }
 }
 
+/** Started from the Give sheet: once the new one is saved, reopen the sheet with it picked. */
+@Composable
+private fun GiveAfterSave(kind: com.homeflixlab.bribebank.feature.parent.GiftKind, giveAfter: GiveReturn?, savedId: String?) {
+    val parent = com.homeflixlab.bribebank.feature.parent.LocalParent.current
+    LaunchedEffect(savedId) {
+        if (giveAfter == null || savedId == null || parent == null) return@LaunchedEffect
+        parent.openGive(
+            com.homeflixlab.bribebank.feature.parent.GiveRequest(
+                kind = kind,
+                kidIds = giveAfter.kidIds.toSet(),
+                templateIds = giveAfter.templateIds + savedId,
+                fromLibrary = giveAfter.fromLibrary,
+            ),
+        )
+    }
+}
+
 /** The thing being edited went away (another parent deleted it): close, unless this editor did it. */
 @Composable
 private fun Gone(ui: EditorUi) {
@@ -80,11 +98,12 @@ private fun Gone(ui: EditorUi) {
 // ---- Task -------------------------------------------------------------------------------------
 
 @Composable
-fun TaskEditorScreen(templateId: String?) {
+fun TaskEditorScreen(templateId: String?, giveAfter: GiveReturn? = null) {
     val home = LocalHome.current
     val vm: LibraryEditorViewModel = hiltViewModel(key = "task-${templateId ?: "new"}")
     val ui by vm.ui.collectAsStateWithLifecycle()
     EditorEffects(vm, ui.done)
+    GiveAfterSave(com.homeflixlab.bribebank.feature.parent.GiftKind.TASK, giveAfter, ui.savedId)
     val existing = templateId?.let { id -> home.data.taskTemplates.firstOrNull { it.id == id } }
     if (templateId != null && existing == null) return Gone(ui)
     var form by rememberSaveable(stateSaver = FormSaver.task) { mutableStateOf(existing?.let(TaskForm::from) ?: TaskForm()) }
@@ -93,7 +112,7 @@ fun TaskEditorScreen(templateId: String?) {
     EditorFrame(
         title = if (existing == null) "new task" else "edit task",
         ui = ui,
-        saveLabel = if (existing == null) "Add to the library" else "Save",
+        saveLabel = if (existing == null) (if (giveAfter != null) "Add, then assign it" else "Add to the library") else "Save",
         onBack = home.actions.back,
         onSave = { vm.saveTask(templateId, form) },
         deleteQuestion = existing?.let { "Delete ${it.title}?" },
@@ -243,11 +262,12 @@ private fun previewTask(d: com.homeflixlab.bribebank.core.model.BountyTemplateDr
 // ---- Reward -----------------------------------------------------------------------------------
 
 @Composable
-fun RewardEditorScreen(templateId: String?) {
+fun RewardEditorScreen(templateId: String?, giveAfter: GiveReturn? = null) {
     val home = LocalHome.current
     val vm: LibraryEditorViewModel = hiltViewModel(key = "reward-${templateId ?: "new"}")
     val ui by vm.ui.collectAsStateWithLifecycle()
     EditorEffects(vm, ui.done)
+    GiveAfterSave(com.homeflixlab.bribebank.feature.parent.GiftKind.REWARD, giveAfter, ui.savedId)
     val existing = templateId?.let { id -> home.data.rewardTemplates.firstOrNull { it.id == id } }
     if (templateId != null && existing == null) return Gone(ui)
     var form by rememberSaveable(stateSaver = FormSaver.reward) { mutableStateOf(existing?.let(RewardForm::from) ?: RewardForm()) }
@@ -256,7 +276,7 @@ fun RewardEditorScreen(templateId: String?) {
     EditorFrame(
         title = if (existing == null) "new reward" else "edit reward",
         ui = ui,
-        saveLabel = if (existing == null) "Add to the library" else "Save",
+        saveLabel = if (existing == null) (if (giveAfter != null) "Add, then give it" else "Add to the library") else "Save",
         onBack = home.actions.back,
         onSave = { vm.saveReward(templateId, form) },
         deleteQuestion = existing?.let { "Delete ${it.title}?" },

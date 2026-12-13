@@ -14,6 +14,9 @@ Source of truth: route modules in `bribebank-api/src/routes/*` and wiring in `br
 
 ## Endpoint inventory
 
+### Status
+- `GET /` (no auth) — `{ message: "BribeBank API Online", apiVersion }`. `apiVersion` is the server's feature level (`src/lib/apiVersion.ts`); the app warns parents when it's below what the app needs. Servers from before it was added don't send it (read as 0).
+
 ### App 2.0 (mobile-shaped)
 One request per screen for the Android app. All need auth.
 - `GET /me/home` — the signed-in user's home in one call:

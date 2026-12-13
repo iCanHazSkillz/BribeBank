@@ -73,7 +73,7 @@ class InviteViewModel @Inject constructor(
                 return@launch
             }
             when (probe.probe(url)) {
-                ServerProbe.Result.Online -> {
+                is ServerProbe.Result.Online -> {
                     settings.setServerUrl(target)
                     done(invite)
                 }

@@ -26,14 +26,19 @@ class ServerProbeTest {
 
     @Test fun `online when API answers with BribeBank message`() = runTest {
         server.enqueue(MockResponse.Builder().code(200).body("""{"message":"BribeBank API Online"}""").build())
-        assertEquals(ServerProbe.Result.Online, probe.probe(server.url("/")))
+        assertEquals(ServerProbe.Result.Online(0), probe.probe(server.url("/")))
         assertEquals("/", server.takeRequest().url.encodedPath)
     }
 
     @Test fun `probe hits root under path prefix`() = runTest {
         server.enqueue(MockResponse.Builder().code(200).body("""{"message":"BribeBank API Online"}""").build())
-        assertEquals(ServerProbe.Result.Online, probe.probe(server.url("/api")))
+        assertEquals(ServerProbe.Result.Online(0), probe.probe(server.url("/api")))
         assertEquals("/api/", server.takeRequest().url.encodedPath)
+    }
+
+    @Test fun `reads the server's feature level`() = runTest {
+        server.enqueue(MockResponse.Builder().code(200).body("""{"message":"BribeBank API Online","apiVersion":3}""").build())
+        assertEquals(ServerProbe.Result.Online(3), probe.probe(server.url("/")))
     }
 
     @Test fun `other server is not BribeBank`() = runTest {

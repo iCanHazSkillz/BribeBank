@@ -87,7 +87,7 @@ class LoginViewModel @Inject constructor(
             }
             _uiState.update { it.copy(serverLabel = label, serverStatus = ServerStatus.CHECKING) }
             val blocked = !localNetwork.isGranted() && LocalAddresses.resolvesToLocalNetwork(url.host, ioDispatcher)
-            val online = !blocked && probe.probe(url) == ServerProbe.Result.Online
+            val online = !blocked && probe.probe(url) is ServerProbe.Result.Online
             _uiState.update {
                 it.copy(
                     serverStatus = if (online) ServerStatus.ONLINE else ServerStatus.OFFLINE,

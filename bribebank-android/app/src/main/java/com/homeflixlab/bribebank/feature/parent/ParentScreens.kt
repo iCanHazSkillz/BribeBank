@@ -311,7 +311,7 @@ fun LibraryScreen() {
     var showArchived by rememberSaveable { mutableStateOf<TemplateKind?>(null) }
     val archiveOne = { kind: TemplateKind, id: String, title: String ->
         archive.archive(kind, id)
-        home.actions.undoable("$title archived") { archive.restore(kind, id) }
+        home.actions.undoable("$title archived", { archive.restore(kind, id) }, {})
     }
     val matches: (String) -> Boolean = { title -> query.isBlank() || title.contains(query.trim(), ignoreCase = true) }
 

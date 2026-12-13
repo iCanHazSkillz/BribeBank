@@ -8,7 +8,11 @@ import com.homeflixlab.bribebank.core.data.auth.SessionRepository
 import com.homeflixlab.bribebank.core.data.family.FamilyDataRepository
 import com.homeflixlab.bribebank.core.data.family.FamilySnapshotStore
 import com.homeflixlab.bribebank.core.data.family.FamilySync
+import com.homeflixlab.bribebank.core.data.auth.SessionState
 import com.homeflixlab.bribebank.core.network.AuthTokenProvider
+import com.homeflixlab.bribebank.core.network.ServerCompatibility
+import com.homeflixlab.bribebank.core.network.ServerConfig
+import com.homeflixlab.bribebank.core.network.ServerProbe
 import com.homeflixlab.bribebank.core.network.SessionEventBus
 import com.homeflixlab.bribebank.core.realtime.RealtimeClient
 import dagger.Module
@@ -71,6 +75,33 @@ object DataModule {
         scope = scope,
         clock = clock,
     )
+
+    /** Warns parents when the family's server is too old for this app (see [ServerCompatibility]). */
+    @Provides
+    @Singleton
+    fun provideServerCompatibility(
+        probe: ServerProbe,
+        serverConfig: ServerConfig,
+        sessionRepository: SessionRepository,
+        @ApplicationScope scope: CoroutineScope,
+        clock: Clock,
+    ): ServerCompatibility = ServerCompatibility(
+        probe = probe::probe,
+        baseUrl = serverConfig.baseUrl,
+        signedIn = sessionRepository.state.map { it is SessionState.SignedIn },
+        foreground = ProcessLifecycleOwner.get().lifecycle.currentStateFlow.map { it.isAtLeast(Lifecycle.State.STARTED) },
+        scope = scope,
+        clock = clock,
+    )
+
+    /** Gives held for a few seconds so they can be undone (see [com.homeflixlab.bribebank.feature.parent.PendingGives]). */
+    @Provides
+    @Singleton
+    fun providePendingGives(@ApplicationScope scope: CoroutineScope): com.homeflixlab.bribebank.feature.parent.PendingGives =
+        com.homeflixlab.bribebank.feature.parent.PendingGives(
+            scope = scope,
+            foreground = ProcessLifecycleOwner.get().lifecycle.currentStateFlow.map { it.isAtLeast(Lifecycle.State.STARTED) },
+        )
 
     /** Signing out on purpose unregisters this phone's push token first. */
     @Provides
