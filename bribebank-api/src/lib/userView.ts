@@ -7,6 +7,7 @@ export const PUBLIC_USER_SELECT = {
   role: true,
   avatarColor: true,
   avatarUrl: true,
+  cardStyle: true,
   ticketBalance: true,
   createdAt: true,
   theme: true,

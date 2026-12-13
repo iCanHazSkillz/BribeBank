@@ -82,6 +82,7 @@ data class MeResponse(
     val theme: String? = null,
     val celebrations: Boolean = true,
     val goalStoreItemId: String? = null,
+    val cardStyle: String? = null,
     val family: FamilySummaryDto? = null,
 )
 

@@ -65,6 +65,34 @@ class BrandColorsTest {
         assertTrue(problems.joinToString("\n"), problems.isEmpty())
     }
 
+    /** Kid card styles (M14): text stays readable on the colour and on the pattern drawn over it (16% at most). */
+    @Test fun `card styles pass WCAG AA, pattern included`() {
+        val problems = CardStyle.entries.flatMap { style ->
+            val a = style.accent
+            listOf(a.container, over(a.content, 0.16f, a.container)).mapNotNull { bg ->
+                val ratio = contrast(a.content, bg)
+                if (ratio < 4.5) "${style.label}: %.2f < 4.5".format(ratio) else null
+            }
+        }
+        assertTrue(problems.joinToString("\n"), problems.isEmpty())
+    }
+
+    @Test fun `card style ids are unique and unknown ones fall back`() {
+        assertEquals(CardStyle.entries.size, CardStyle.entries.map { it.id }.toSet().size)
+        assertTrue(CardStyle.entries.all { Regex("^[a-z][a-z0-9_]{0,31}$").matches(it.id) })
+        assertEquals(CardStyle.STARS, CardStyle.byId("stars_lilac"))
+        assertEquals(null, CardStyle.byId("from_a_newer_app"))
+        assertEquals(null, CardStyle.byId(null))
+    }
+
+    @Test fun `retired themes read as their replacements`() {
+        assertEquals(AppTheme.DEEP_SEA, AppTheme.fromName("MATCHA"))
+        assertEquals(AppTheme.LEMONADE, AppTheme.fromName("CLOUD"))
+        assertEquals(AppTheme.SORBET, AppTheme.fromName("SORBET"))
+        assertEquals(null, AppTheme.fromName("SOMETHING_NEW"))
+        assertEquals(null, AppTheme.fromName(null))
+    }
+
     @Test fun `all themes pass WCAG AA`() {
         val problems = AppTheme.entries.flatMap { failures(brandColorsFor(it)) }
         assertTrue(problems.joinToString("\n"), problems.isEmpty())

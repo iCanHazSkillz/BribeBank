@@ -17,10 +17,15 @@ object MemberColors {
      */
     fun accentFor(user: User, members: List<User>, colors: BrandColors): Accent {
         if (user.isParent) return colors.action
+        // A card style a parent picked is the kid's colour everywhere.
+        CardStyle.byId(user.cardStyle)?.let { return it.accent }
         val kids = members.filter { !it.isParent }.sortedWith(compareBy({ it.createdAt }, { it.id }))
         val index = kids.indexOfFirst { it.id == user.id }
         return colors.kidAccent(if (index >= 0) index else user.id.hashCode())
     }
+
+    /** The pattern on a kid's card: their card style's, or none. */
+    fun patternFor(user: User): CardPattern = CardStyle.byId(user.cardStyle)?.pattern ?: CardPattern.PLAIN
 
     /** Accent for a template's stored Tailwind theme string, or null for "no color". */
     fun accentForTemplate(themeColor: String?, colors: BrandColors): Accent? {

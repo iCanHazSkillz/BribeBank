@@ -28,6 +28,8 @@ data class User(
     val celebrations: Boolean = true,
     /** The store item this kid is saving for. */
     val goalStoreItemId: String? = null,
+    /** A kid's card style id, picked by a parent (see CardStyle); null = the default look. */
+    val cardStyle: String? = null,
 ) {
     val isParent: Boolean get() = role == Role.PARENT
 }
@@ -66,7 +68,19 @@ data class UserUpdate(
     val role: Role? = null,
     val avatarColor: String? = null,
     val avatar: AvatarChange = AvatarChange.Unchanged,
+    val cardStyle: CardStyleChange = CardStyleChange.Unchanged,
 )
+
+@Serializable
+sealed interface CardStyleChange {
+    @Serializable
+    data object Unchanged : CardStyleChange
+    /** Back to the default look. */
+    @Serializable
+    data object Clear : CardStyleChange
+    @Serializable
+    data class Set(val id: String) : CardStyleChange
+}
 
 @Serializable
 sealed interface AvatarChange {

@@ -11,6 +11,7 @@ import { broadcastToFamily } from "../realtime/eventBus.js";
 import { SseEvent } from "../types/sseEvents.js";
 import {
   assertCanManage,
+  parseCardStyle,
   assertOwner,
   assertPasswordLength,
   assertRoomFor,
@@ -64,6 +65,7 @@ export const getFamilyUsers = async (req: Request, res: Response) => {
         createdAt: true,
         avatarColor: true,
         avatarUrl: true,
+        cardStyle: true,
         ticketBalance: true,
         goalStoreItemId: true,
       },
@@ -154,7 +156,7 @@ export const createUser = async (req: Request, res: Response) => {
 
 export const updateUser = async (req: Request, res: Response) => {
   const { id } = req.params;
-  let { username, displayName, role, avatarColor, avatarUrl } = req.body;
+  let { username, displayName, role, avatarColor, avatarUrl, cardStyle } = req.body;
 
   if (!id) {
     return res.status(400).json({ error: "MISSING_USER_ID" });
@@ -172,6 +174,7 @@ export const updateUser = async (req: Request, res: Response) => {
     }
     const ownerId = await ownerIdOf(prisma, target.familyId);
     assertCanManage(requester, target, ownerId);
+    const newCardStyle = parseCardStyle(cardStyle, requester, target);
 
     avatarUrl = await resolveImageInput(avatarUrl, {
       familyId: target.familyId,
@@ -264,10 +267,12 @@ export const updateUser = async (req: Request, res: Response) => {
         ...(avatarUrl !== undefined && {
           avatarUrl: avatarUrl || null,
         }),
+        ...(newCardStyle !== undefined && { cardStyle: newCardStyle }),
       },
       });
     });
-    if (changesRole) membersChanged(target.familyId);
+    // Other phones redraw the kid's card (a role change also moves them between lists).
+    if (changesRole || (newCardStyle !== undefined && newCardStyle !== target.cardStyle)) membersChanged(target.familyId);
 
     if (avatarUrl !== undefined && target.avatarUrl !== updated.avatarUrl) {
       await deleteMediaByUrl(target.avatarUrl);
@@ -281,6 +286,7 @@ export const updateUser = async (req: Request, res: Response) => {
       role: updated.role,
       avatarColor: updated.avatarColor,
       avatarUrl: updated.avatarUrl,
+      cardStyle: updated.cardStyle,
     });
   } catch (err: any) {
     if (err && typeof err === "object" && "status" in err) {

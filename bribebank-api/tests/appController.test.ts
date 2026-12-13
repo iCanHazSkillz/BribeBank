@@ -63,11 +63,19 @@ beforeEach(() => {
 
 describe("PATCH /me/preferences", () => {
   it("saves a theme and the celebrations switch", async () => {
-    prismaMock.user.update.mockResolvedValue({ theme: "MATCHA", celebrations: false });
+    prismaMock.user.update.mockResolvedValue({ theme: "DEEP_SEA", celebrations: false });
     const res = mockRes();
-    await updatePreferences({ userId: "kid", body: { theme: "MATCHA", celebrations: false } } as any, res);
-    expect(prismaMock.user.update).toHaveBeenCalledWith(expect.objectContaining({ data: { theme: "MATCHA", celebrations: false } }));
-    expect(body(res)).toEqual({ theme: "MATCHA", celebrations: false });
+    await updatePreferences({ userId: "kid", body: { theme: "DEEP_SEA", celebrations: false } } as any, res);
+    expect(prismaMock.user.update).toHaveBeenCalledWith(expect.objectContaining({ data: { theme: "DEEP_SEA", celebrations: false } }));
+    expect(body(res)).toEqual({ theme: "DEEP_SEA", celebrations: false });
+  });
+
+  it("saves the retired Matcha and Cloud (older apps) as Deep Sea and Lemonade", async () => {
+    prismaMock.user.update.mockResolvedValue({ theme: "DEEP_SEA", celebrations: true });
+    await updatePreferences({ userId: "kid", body: { theme: "MATCHA" } } as any, mockRes());
+    expect(prismaMock.user.update.mock.calls[0][0].data).toEqual({ theme: "DEEP_SEA" });
+    await updatePreferences({ userId: "kid", body: { theme: "CLOUD" } } as any, mockRes());
+    expect(prismaMock.user.update.mock.calls[1][0].data).toEqual({ theme: "LEMONADE" });
   });
 
   it("accepts null to go back to the role default", async () => {

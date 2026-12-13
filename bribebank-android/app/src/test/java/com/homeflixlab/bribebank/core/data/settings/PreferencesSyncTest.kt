@@ -46,7 +46,7 @@ class PreferencesSyncTest {
     private lateinit var sync: PreferencesSync
     private val requests = CopyOnWriteArrayList<RecordedRequest>()
 
-    /** `/auth/me` answer; by default the account has MATCHA and win animations off saved. */
+    /** `/auth/me` answer; by default the account has DEEP_SEA and win animations off saved. */
     @Volatile private var meFixture = "auth_me_child_v2"
 
     @Before fun setUp() {
@@ -93,20 +93,20 @@ class PreferencesSyncTest {
 
     @Test fun `signing in applies the account's saved look on this phone`() = runBlocking {
         signIn()
-        val applied = awaitSettings { it.theme == AppTheme.MATCHA }
+        val applied = awaitSettings { it.theme == AppTheme.DEEP_SEA }
         assertEquals(false, applied.celebrations)
     }
 
     @Test fun `changing the theme applies at once and saves it to the account`() = runBlocking {
         signIn()
-        awaitSettings { it.theme == AppTheme.MATCHA }
+        awaitSettings { it.theme == AppTheme.DEEP_SEA }
 
-        sync.setTheme(AppTheme.CLOUD)
+        sync.setTheme(AppTheme.LEMONADE)
 
-        assertEquals(AppTheme.CLOUD, settings.settings.value.theme)
+        assertEquals(AppTheme.LEMONADE, settings.settings.value.theme)
         val patch = requests.last { it.url.encodedPath == "/me/preferences" }
         assertEquals("PATCH", patch.method)
-        assertEquals(Json.parseToJsonElement("""{"theme":"CLOUD"}"""), Json.parseToJsonElement(patch.body!!.utf8()))
+        assertEquals(Json.parseToJsonElement("""{"theme":"LEMONADE"}"""), Json.parseToJsonElement(patch.body!!.utf8()))
     }
 
     @Test fun `an account without a saved theme keeps the phone's look`() = runBlocking {
@@ -120,7 +120,7 @@ class PreferencesSyncTest {
 
     @Test fun `signing out hands the phone back to the defaults`() = runBlocking {
         signIn()
-        awaitSettings { it.theme == AppTheme.MATCHA }
+        awaitSettings { it.theme == AppTheme.DEEP_SEA }
 
         session.logout()
 
@@ -132,13 +132,13 @@ class PreferencesSyncTest {
 
     @Test fun `signing back in as the same person brings their look back`() = runBlocking {
         signIn()
-        awaitSettings { it.theme == AppTheme.MATCHA }
+        awaitSettings { it.theme == AppTheme.DEEP_SEA }
         session.logout()
         awaitSettings { it.theme == null }
 
         signIn()
 
-        val applied = awaitSettings { it.theme == AppTheme.MATCHA }
+        val applied = awaitSettings { it.theme == AppTheme.DEEP_SEA }
         assertEquals(false, applied.celebrations)
     }
 }

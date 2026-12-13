@@ -46,7 +46,7 @@ class DataStoreAppSettingsRepository @Inject constructor(
     override val settings: Flow<AppSettings> = dataStore.data.map { prefs ->
         AppSettings(
             serverUrl = prefs[Keys.SERVER_URL],
-            theme = prefs[Keys.THEME]?.let { runCatching { AppTheme.valueOf(it) }.getOrNull() },
+            theme = AppTheme.fromName(prefs[Keys.THEME]),
             celebrations = prefs[Keys.CELEBRATIONS] ?: true,
             lastUsername = prefs[Keys.LAST_USERNAME],
         )

@@ -109,12 +109,12 @@ class LiveApiContractTest {
         assertTrue(activity.notifications(childId).ok("notifications").all { it.isRead })
 
         // API 2.0: preferences, avatar upload, goal, home and week.
-        assertEquals(AppTheme.CLOUD, app.updatePreferences(theme = AppTheme.CLOUD).ok("preferences").theme)
+        assertEquals(AppTheme.LEMONADE, app.updatePreferences(theme = AppTheme.LEMONADE).ok("preferences").theme)
         val avatar = app.uploadImage(MediaKind.AVATAR, TINY_PNG, "image/png").ok("upload avatar")
         users.updateUser(childId, UserUpdate(avatar = AvatarChange.Set(avatar.url))).ok("set avatar")
         app.setGoal(childId, goalItem.id).ok("set goal")
         val childMe = auth.me().ok("child me").user
-        assertEquals(AppTheme.CLOUD, childMe.theme)
+        assertEquals(AppTheme.LEMONADE, childMe.theme)
         assertEquals(avatar.url, childMe.avatarUrl)
         assertEquals(goalItem.id, childMe.goalStoreItemId)
         val kidHome = app.home().ok("kid home")

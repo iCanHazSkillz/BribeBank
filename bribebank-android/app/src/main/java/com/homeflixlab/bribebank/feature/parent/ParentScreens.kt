@@ -1,5 +1,7 @@
 package com.homeflixlab.bribebank.feature.parent
 
+import com.homeflixlab.bribebank.core.designsystem.component.cardPattern
+import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -120,15 +122,19 @@ fun KidsScreen() {
             item { BrandTopBar(title = "kids") { ProfileButton() } }
             items(data.kids, key = { it.id }) { kid ->
                 val accent = MemberColors.accentFor(kid, data.members, colors)
-                val open = data.allAssignments.count { it.userId == kid.id && it.status != BountyStatus.VERIFIED }
-                val waiting = data.toVerify.count { it.userId == kid.id } + data.claims.count { it.userId == kid.id }
-                val streak = data.allAssignments.filter { it.userId == kid.id && it.streakEnabled }.maxOfOrNull { it.series?.currentStreak ?: 0 } ?: 0
+                val goal = kid.goalStoreItemId?.let { id -> data.storeItems.firstOrNull { it.id == id } }
                 KidCard(
                     kid = kid,
                     accent = accent,
-                    lines = listOfNotNull(
-                        "$open to do" + if (waiting > 0) " · $waiting waiting on you" else "",
-                        if (streak > 0) "$streak-day streak" else null,
+                    pattern = MemberColors.patternFor(kid),
+                    info = KidCardInfo(
+                        toDo = data.allAssignments.count { it.userId == kid.id && it.status != BountyStatus.VERIFIED },
+                        waiting = data.toVerify.count { it.userId == kid.id } + data.claims.count { it.userId == kid.id },
+                        streak = data.allAssignments.filter { it.userId == kid.id && it.streakEnabled }.maxOfOrNull { it.series?.currentStreak ?: 0 } ?: 0,
+                        goal = goal?.let {
+                            val toGo = it.cost - kid.ticketBalance
+                            if (toGo > 0) "Saving for ${it.title} · $toGo to go" else "Has enough for ${it.title}"
+                        },
                     ),
                     rate = data.ticketRate,
                     onOpen = { home.actions.navigate(ParentKidKey(kid.id)) },
@@ -152,44 +158,6 @@ fun KidsScreen() {
 }
 
 @Composable
-private fun KidCard(kid: User, accent: Accent, lines: List<String>, rate: Int?, onOpen: () -> Unit, onGive: (Int) -> Unit) {
-    var amount by rememberSaveable(kid.id) { mutableIntStateOf(5) }
-    BlockCard(modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp).fillMaxWidth(), accent = accent, onClick = onOpen) {
-        Row(verticalAlignment = Alignment.Top) {
-            Column(Modifier.weight(1f)) {
-                Text(kid.displayName, style = MaterialTheme.typography.headlineSmall)
-                lines.forEach { Text(it, style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(top = 3.dp)) }
-            }
-            Column(horizontalAlignment = Alignment.End) {
-                Text(kid.ticketBalance.toString(), style = MaterialTheme.typography.displayMedium)
-                Text(TicketValue.format(kid.ticketBalance, rate)?.let { "tickets · $it" } ?: "tickets", style = MaterialTheme.typography.labelMedium)
-            }
-        }
-        Row(Modifier.padding(top = 16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            StepButton(Icons.Rounded.Remove, "Less", accent) { amount = (amount - 1).coerceAtLeast(1) }
-            Text(amount.toString(), style = BrandTextStyles.points, modifier = Modifier.width(40.dp), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-            StepButton(Icons.Rounded.Add, "More", accent) { amount += 1 }
-            BrandButton("Give $amount", onClick = { onGive(amount) }, accent = Accent(accent.content, accent.container), modifier = Modifier.weight(1f))
-        }
-        TicketValue.format(amount, rate)?.let { worth ->
-            Text(
-                "$amount ${if (amount == 1) "ticket" else "tickets"} is $worth",
-                style = MaterialTheme.typography.labelMedium,
-                modifier = Modifier.padding(top = 6.dp).fillMaxWidth(),
-                textAlign = androidx.compose.ui.text.style.TextAlign.End,
-            )
-        }
-    }
-}
-
-@Composable
-private fun StepButton(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, accent: Accent, onClick: () -> Unit) {
-    Surface(onClick = onClick, shape = CircleShape, color = accent.content.copy(alpha = 0.12f), contentColor = accent.content, modifier = Modifier.size(44.dp)) {
-        Box(contentAlignment = Alignment.Center) { Icon(icon, contentDescription = label, modifier = Modifier.size(18.dp)) }
-    }
-}
-
-@Composable
 fun KidScreen(userId: String) {
     val home = LocalHome.current
     val parent = LocalParent.current ?: return
@@ -201,25 +169,38 @@ fun KidScreen(userId: String) {
     val now = remember(data) { Instant.now() }
     var tab by rememberSaveable { mutableIntStateOf(0) }
     var managing by rememberSaveable { mutableStateOf<String?>(null) }
+    var stylingCard by rememberSaveable { mutableStateOf(false) }
     val parentUi by parent.ui.collectAsStateWithLifecycle()
     val tasks = data.allAssignments.filter { it.userId == userId && it.status != BountyStatus.VERIFIED && it.id !in parentUi.hidden }
     val rewards = data.allRewards.filter { it.userId == userId && it.status != PrizeStatus.REDEEMED }
     val history = data.history.filter { it.userId == userId }.take(40)
 
+    if (stylingCard) {
+        CardStyleSheet(
+            kid = kid,
+            defaultAccent = MemberColors.accentFor(kid.copy(cardStyle = null), data.members, colors),
+            onDone = { style -> parent.setCardStyle(kid, style); stylingCard = false },
+            onDismiss = { stylingCard = false },
+        )
+    }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = homeContentPadding()) {
         item {
             Column(
                 Modifier
                     .fillMaxWidth()
-                    .background(accent.container, RoundedCornerShape(bottomStart = 36.dp, bottomEnd = 36.dp))
+                    .clip(RoundedCornerShape(bottomStart = 36.dp, bottomEnd = 36.dp))
+                    .background(accent.container)
+                    .cardPattern(MemberColors.patternFor(kid), accent.content)
                     .padding(16.dp),
             ) {
-                Row {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     TileIconButton(Icons.AutoMirrored.Rounded.ArrowBack, "Back", onClick = home.actions.back)
                     Spacer(Modifier.weight(1f))
+                    TileIconButton(Icons.Rounded.Palette, "${kid.displayName}'s card style", onClick = { stylingCard = true })
                     TileIconButton(Icons.Rounded.Edit, "Edit ${kid.displayName}'s account", onClick = { home.actions.navigate(MemberKey(kid.id)) })
                 }
-                Row(Modifier.padding(top = 8.dp, start = 4.dp, end = 4.dp), verticalAlignment = Alignment.Bottom) {
+                Row(Modifier.padding(top = 8.dp, start = 4.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                    RingedAvatar(kid, accent, size = 60.dp, ring = colors.surface)
                     Column(Modifier.weight(1f)) {
                         Text(kid.displayName, style = MaterialTheme.typography.headlineLarge, color = accent.content)
                         Text("@${kid.username}", style = MaterialTheme.typography.labelMedium, color = accent.content)
@@ -231,9 +212,9 @@ fun KidScreen(userId: String) {
                 }
                 Row(Modifier.padding(top = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     val dark = Accent(accent.content, accent.container)
-                    BrandButton("Tickets", onClick = { parent.openGive(GiveRequest(GiftKind.TICKETS, setOf(kid.id))) }, accent = dark, icon = Icons.Rounded.ConfirmationNumber, modifier = Modifier.weight(1f))
-                    BrandButton("Reward", onClick = { parent.openGive(GiveRequest(GiftKind.REWARD, setOf(kid.id))) }, accent = dark, icon = Icons.Rounded.Redeem, modifier = Modifier.weight(1f))
-                    BrandButton("Task", onClick = { parent.openGive(GiveRequest(GiftKind.TASK, setOf(kid.id))) }, accent = dark, icon = Icons.Rounded.Check, modifier = Modifier.weight(1f))
+                    BrandButton("Tickets", onClick = { parent.openGive(GiveRequest(GiftKind.TICKETS, setOf(kid.id))) }, accent = dark, modifier = Modifier.weight(1f))
+                    BrandButton("Reward", onClick = { parent.openGive(GiveRequest(GiftKind.REWARD, setOf(kid.id))) }, accent = dark, modifier = Modifier.weight(1f))
+                    BrandButton("Task", onClick = { parent.openGive(GiveRequest(GiftKind.TASK, setOf(kid.id))) }, accent = dark, modifier = Modifier.weight(1f))
                 }
             }
         }

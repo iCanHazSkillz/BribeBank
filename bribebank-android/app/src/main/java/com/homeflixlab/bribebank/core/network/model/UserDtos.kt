@@ -21,10 +21,11 @@ data class UserDto(
     val avatarUrl: String? = null,
     val ticketBalance: Int = 0,
     val createdAt: Instant? = null,
-    /** `MIDNIGHT`, `SORBET`, `MATCHA`, `CLOUD` or null (role default). Only on the signed-in user. */
+    /** `MIDNIGHT`, `SORBET`, `DEEP_SEA`, `LEMONADE` or null (role default). Only on the signed-in user. */
     val theme: String? = null,
     val celebrations: Boolean = true,
     val goalStoreItemId: String? = null,
+    val cardStyle: String? = null,
 )
 
 @Serializable
