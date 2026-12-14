@@ -1,5 +1,6 @@
 package com.homeflixlab.bribebank.feature.library
 
+import com.homeflixlab.bribebank.core.designsystem.component.readableWidth
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -79,7 +80,7 @@ internal fun EditorFrame(
 ) {
     val colors = BribeBankTheme.colors
     var confirmDelete by rememberSaveable { mutableStateOf(false) }
-    Column(Modifier.fillMaxSize().imePadding()) {
+    Column(Modifier.fillMaxSize().imePadding().readableWidth()) {
         LazyColumn(Modifier.weight(1f).fillMaxWidth()) {
             item {
                 Row(Modifier.padding(start = 12.dp, top = 12.dp)) {

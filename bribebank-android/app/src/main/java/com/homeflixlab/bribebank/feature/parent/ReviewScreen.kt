@@ -1,5 +1,8 @@
 package com.homeflixlab.bribebank.feature.parent
 
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.wrapContentWidth
+import com.homeflixlab.bribebank.core.designsystem.component.readableWidth
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -115,7 +118,7 @@ fun ReviewScreen(assignmentId: String) {
 
     // The buttons sit under the scroll area (not over it), and the keyboard shrinks both, so a
     // focused note field always scrolls into view above them.
-    Column(Modifier.fillMaxSize().imePadding()) {
+    Column(Modifier.fillMaxSize().imePadding().readableWidth()) {
         Column(
             Modifier
                 .weight(1f)
@@ -153,7 +156,12 @@ fun ReviewScreen(assignmentId: String) {
             }
 
             if (task.bounty?.requiresPhoto == true || task.photoUrl != null) {
-                Photo(task.photoUrl, "Photo proof", Modifier.fillMaxWidth().aspectRatio(3f / 4f)) { zoomed = task.photoUrl }
+                Photo(
+                    task.photoUrl,
+                    "Photo proof",
+                    // Short windows (a phone on its side) keep the whole photo in view.
+                    Modifier.fillMaxWidth().wrapContentWidth().heightIn(max = 520.dp).aspectRatio(3f / 4f, matchHeightConstraintsFirst = true),
+                ) { zoomed = task.photoUrl }
             }
             if (attempt != null) PreviousAttemptCard(attempt, now, zone) { zoomed = attempt.photoUrl }
 

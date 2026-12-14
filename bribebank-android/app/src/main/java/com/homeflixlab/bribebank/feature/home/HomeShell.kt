@@ -2,6 +2,19 @@ package com.homeflixlab.bribebank.feature.home
 
 import android.content.Intent
 import androidx.compose.foundation.background
+import com.homeflixlab.bribebank.core.designsystem.component.WindowLayout
+import com.homeflixlab.bribebank.core.designsystem.component.NavRail
+import com.homeflixlab.bribebank.core.designsystem.component.LocalWindowLayout
+import com.homeflixlab.bribebank.core.designsystem.component.ContentWidth
+import androidx.compose.ui.unit.Dp
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -138,9 +151,19 @@ class HomeState(val ui: HomeUiState, val data: HomeData, val actions: HomeAction
 /** Read by the tab screens; provided by [HomeShell] so cached nav entries always see fresh data. */
 val LocalHome = compositionLocalOf<HomeState> { error("No HomeState provided") }
 
-/** Breathing room at the end of a tab's content (the docked bar sits below the content area). */
+/**
+ * Padding for a tab's list: breathing room at the end, and on wide windows equal sides that
+ * centre the content at no more than [maxWidth] (pass [ContentWidth.Wide] for card grids). With
+ * the navigation rail there's no docked bar below the content, so the end also clears the
+ * system navigation bar.
+ */
 @Composable
-fun homeContentPadding(top: Int = 0): PaddingValues = PaddingValues(top = top.dp, bottom = 16.dp)
+fun homeContentPadding(top: Int = 0, maxWidth: Dp = ContentWidth.Readable): PaddingValues {
+    val layout = LocalWindowLayout.current
+    val side = layout.gutter(maxWidth)
+    val navBar = if (layout.railed) WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() else 0.dp
+    return PaddingValues(start = side, end = side, top = top.dp, bottom = 16.dp + navBar)
+}
 
 private data class TabSpec(val key: TabKey, val item: NavItem)
 
@@ -252,51 +275,62 @@ private fun HomeShell(
         entry<StoreItemEditorKey> { key -> StoreItemEditorScreen(key.itemId) }
         entry<WheelEditorKey> { WheelEditorScreen() }
     }
-    Column(
-        Modifier
-            .fillMaxSize()
-            .background(colors.background)
-            .windowInsetsPadding(WindowInsets.statusBars),
-    ) {
-        when {
-            ui.needsLocalNetworkPermission -> LocalNetworkPermissionCard(onGranted = onRetry, modifier = Modifier.padding(12.dp))
-            ui.offline -> OfflineBanner(onRetry)
-        }
-        Box(Modifier.weight(1f).fillMaxWidth()) {
-            NavDisplay(
-                entries = navigation.decoratedEntries(provider),
-                onBack = navigation::goBack,
-                modifier = Modifier.fillMaxSize(),
-            )
-            SnackbarHost(
-                snackbar,
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .padding(bottom = 8.dp),
-            ) { data ->
-                Snackbar(
-                    action = data.visuals.actionLabel?.let { label ->
-                        {
-                            // Same colour as the message, bold: an accent colour on the inverted snackbar was hard to read.
-                            TextButton(onClick = data::performAction) {
-                                Text(label, style = MaterialTheme.typography.labelLarge.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Bold), color = colors.background)
-                            }
-                        }
-                    },
-                    shape = MaterialTheme.shapes.medium,
-                    containerColor = colors.ink,
-                    contentColor = colors.background,
-                ) { Text(data.visuals.message) }
+    val tabItems = tabs.map { it.item }
+    val selectedTab = tabs.indexOfFirst { it.key == navigation.currentTab }
+    val selectTab = { index: Int -> navigation.navigate(tabs[index].key) }
+    BoxWithConstraints(Modifier.fillMaxSize().background(colors.background)) {
+        val railed = WindowLayout.usesRail(maxWidth, maxHeight)
+        Row(Modifier.fillMaxSize()) {
+            if (railed) NavRail(tabItems, selectedTab, selectTab)
+            Column(
+                Modifier
+                    .weight(1f)
+                    .fillMaxHeight()
+                    .windowInsetsPadding(WindowInsets.statusBars)
+                    .windowInsetsPadding(WindowInsets.safeDrawing.only(if (railed) WindowInsetsSides.End else WindowInsetsSides.Horizontal)),
+            ) {
+                when {
+                    ui.needsLocalNetworkPermission -> LocalNetworkPermissionCard(onGranted = onRetry, modifier = Modifier.padding(12.dp))
+                    ui.offline -> OfflineBanner(onRetry)
+                }
+                BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
+                    val layout = WindowLayout(width = maxWidth, height = maxHeight, railed = railed)
+                    CompositionLocalProvider(LocalWindowLayout provides layout) {
+                        NavDisplay(
+                            entries = navigation.decoratedEntries(provider),
+                            onBack = navigation::goBack,
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                    }
+                    SnackbarHost(
+                        snackbar,
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .widthIn(max = 600.dp)
+                            .padding(bottom = 8.dp)
+                            .then(if (railed) Modifier.windowInsetsPadding(WindowInsets.navigationBars.only(WindowInsetsSides.Bottom)) else Modifier),
+                    ) { data ->
+                        Snackbar(
+                            action = data.visuals.actionLabel?.let { label ->
+                                {
+                                    // Same colour as the message, bold: an accent colour on the inverted snackbar was hard to read.
+                                    TextButton(onClick = data::performAction) {
+                                        Text(label, style = MaterialTheme.typography.labelLarge.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Bold), color = colors.background)
+                                    }
+                                }
+                            },
+                            shape = MaterialTheme.shapes.medium,
+                            containerColor = colors.ink,
+                            contentColor = colors.background,
+                        ) { Text(data.visuals.message) }
+                    }
+                }
+                // Docked, not floating: nothing scrolls behind it. While typing it steps aside so the
+                // keyboard pushes forms up from the real bottom of the screen.
+                if (!railed && !WindowInsets.isImeVisible) {
+                    BottomNavBar(items = tabItems, selectedIndex = selectedTab, onSelect = selectTab)
+                }
             }
-        }
-        // Docked, not floating: nothing scrolls behind it. While typing it steps aside so the
-        // keyboard pushes forms up from the real bottom of the screen.
-        if (!WindowInsets.isImeVisible) {
-            BottomNavBar(
-                items = tabs.map { it.item },
-                selectedIndex = tabs.indexOfFirst { it.key == navigation.currentTab },
-                onSelect = { navigation.navigate(tabs[it].key) },
-            )
         }
     }
 }

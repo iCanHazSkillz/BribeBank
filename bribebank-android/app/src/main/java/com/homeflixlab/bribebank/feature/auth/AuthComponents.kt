@@ -1,5 +1,6 @@
 package com.homeflixlab.bribebank.feature.auth
 
+import com.homeflixlab.bribebank.core.designsystem.component.BrandFormLayout
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -68,17 +69,8 @@ fun AuthLayout(
     topEnd: @Composable () -> Unit = {},
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    BrandBackground {
-        Column(
-            modifier = Modifier
-                .safeDrawingPadding()
-                .imePadding()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp, vertical = 12.dp)
-                .align(Alignment.TopCenter)
-                .widthIn(max = 480.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
+    BrandFormLayout(
+        header = {
             Box(Modifier.fillMaxWidth().height(48.dp)) {
                 if (onBack != null) {
                     TileIconButton(Icons.AutoMirrored.Filled.ArrowBack, "Back", onClick = onBack, modifier = Modifier.align(Alignment.CenterStart))
@@ -92,19 +84,18 @@ fun AuthLayout(
                 color = BribeBankTheme.colors.muted,
                 modifier = Modifier.padding(top = 4.dp),
             )
-            Spacer(Modifier.height(20.dp))
-            Card(
-                shape = MaterialTheme.shapes.extraLarge,
-                colors = CardDefaults.cardColors(containerColor = BribeBankTheme.colors.surface),
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Column(
-                    modifier = Modifier.padding(24.dp),
-                    verticalArrangement = Arrangement.spacedBy(14.dp),
-                    content = content,
-                )
-            }
-            Spacer(Modifier.height(24.dp))
+        },
+    ) {
+        Card(
+            shape = MaterialTheme.shapes.extraLarge,
+            colors = CardDefaults.cardColors(containerColor = BribeBankTheme.colors.surface),
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Column(
+                modifier = Modifier.padding(24.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp),
+                content = content,
+            )
         }
     }
 }

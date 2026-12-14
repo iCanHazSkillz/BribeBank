@@ -81,6 +81,7 @@ fun KidCard(
     rate: Int?,
     onOpen: () -> Unit,
     onGive: (Int) -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val colors = BribeBankTheme.colors
     var amount by rememberSaveable(kid.id) { mutableIntStateOf(5) }
@@ -89,7 +90,7 @@ fun KidCard(
         shape = RoundedCornerShape(32.dp),
         color = colors.surface,
         contentColor = colors.ink,
-        modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp).fillMaxWidth(),
+        modifier = modifier.fillMaxWidth(),
     ) {
         Column {
             Box(
