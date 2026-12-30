@@ -16,11 +16,13 @@ import templateRoutes from "./routes/templates.js";
 import appRoutes from "./routes/app.js";
 import joinRoutes from "./routes/join.js";
 import { migrateInlineMedia } from "./services/mediaService.js";
+import { TRUSTED_PROXIES } from "./lib/clientAddress.js";
 import { rootStatus } from "./lib/apiVersion.js";
 import { startDeadlineMonitoring } from "./services/deadlineMonitor.js";
 import { startRecurrenceMonitoring } from "./services/recurrenceMonitor.js";
 
 const app = express();
+app.set("trust proxy", TRUSTED_PROXIES);
 
 process.on("uncaughtException", (err) => {
   console.error("UNCAUGHT EXCEPTION:", err);
