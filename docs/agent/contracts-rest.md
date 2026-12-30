@@ -37,13 +37,13 @@ One request per screen for the Android app. All need auth.
 
 ### Auth (`/auth`)
 - `POST /auth/register-parent` (public)
-- `POST /auth/login` (public)
+- `POST /auth/login` (public) — wrong passwords are limited per 10 minutes: 8 for one username from one address, 30 from one address in all. Then `429` `TOO_MANY_ATTEMPTS` with `Retry-After` (seconds).
 - `POST /auth/join-family` (public)
 - `POST /auth/regenerate-code` (auth)
 - `GET /auth/me` (auth)
 - `GET /auth/recovery-key/status` (auth; parent-only)
 - `POST /auth/recovery-key/regenerate` (auth; parent-only)
-- `POST /auth/forgot-password/reset` (public; parent-targeted recovery)
+- `POST /auth/forgot-password/reset` (public; parent-targeted recovery) — 8 failed tries for one username from one address per 10 minutes, then the same `429`.
 - `DELETE /auth/family` (auth; parent-only; deletes the caller's family)
 
 ### Quick login (`/auth`)

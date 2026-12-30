@@ -13,6 +13,8 @@ import {
   AccountDeletionError,
   deleteFamilyCascade,
 } from "../services/accountDeletionService.js";
+import { AttemptLimiter } from "../lib/attemptLimiter.js";
+import { clientAddress } from "../lib/clientAddress.js";
 import { isValidIanaTimezone } from "../lib/timezone.js";
 import {
   JOIN_CODE_TTL_MS,
@@ -42,46 +44,20 @@ function signToken(userId: string, sessionVersion: number) {
     return jwt.sign({ userId, sessionVersion }, config.jwtSecret, { expiresIn: "7d" });
 }
 
-const FORGOT_RESET_WINDOW_MS = 10 * 60 * 1000;
-const FORGOT_RESET_MAX_ATTEMPTS = 8;
-const forgotResetAttempts = new Map<string, { count: number; windowStart: number }>();
+const ATTEMPT_WINDOW_MS = 10 * 60 * 1000;
+/** Wrong passwords for one username from one address. */
+const loginAttempts = new AttemptLimiter(8, ATTEMPT_WINDOW_MS);
+/** Wrong logins from one address, whatever the username. Room for a family sharing one. */
+const loginAttemptsByAddress = new AttemptLimiter(30, ATTEMPT_WINDOW_MS);
+const forgotResetAttempts = new AttemptLimiter(8, ATTEMPT_WINDOW_MS);
 
-function getForgotResetKey(req: Request, username: string) {
-  const ip = req.ip || "unknown-ip";
-  return `${ip}:${username}`;
+function attemptKey(address: string, normalizedUsername: string) {
+  return `${address} ${normalizedUsername.slice(0, 100)}`;
 }
 
-function isRateLimited(req: Request, normalizedUsername: string): boolean {
-  const now = Date.now();
-  const key = getForgotResetKey(req, normalizedUsername);
-  const current = forgotResetAttempts.get(key);
-  if (!current) return false;
-
-  if (now - current.windowStart > FORGOT_RESET_WINDOW_MS) {
-    forgotResetAttempts.delete(key);
-    return false;
-  }
-
-  return current.count >= FORGOT_RESET_MAX_ATTEMPTS;
-}
-
-function trackForgotResetFailure(req: Request, normalizedUsername: string) {
-  const now = Date.now();
-  const key = getForgotResetKey(req, normalizedUsername);
-  const current = forgotResetAttempts.get(key);
-  if (!current || now - current.windowStart > FORGOT_RESET_WINDOW_MS) {
-    forgotResetAttempts.set(key, { count: 1, windowStart: now });
-    return;
-  }
-
-  forgotResetAttempts.set(key, {
-    count: current.count + 1,
-    windowStart: current.windowStart,
-  });
-}
-
-function clearForgotResetAttempts(req: Request, normalizedUsername: string) {
-  forgotResetAttempts.delete(getForgotResetKey(req, normalizedUsername));
+function tooManyAttempts(res: Response, waitSeconds: number) {
+  res.set("Retry-After", String(waitSeconds));
+  return res.status(429).json({ error: "TOO_MANY_ATTEMPTS" });
 }
 
 function isPasswordStrongEnough(password: string): boolean {
@@ -279,6 +255,7 @@ export const registerParent = async (req: Request, res: Response) => {
 // LOGIN
 // -----------------------------------------------------
 export const login = async (req: Request, res: Response) => {
+  let giveBackAttempt = () => {};
   try {
     const { username, password } = req.body as {
       username?: string;
@@ -290,6 +267,21 @@ export const login = async (req: Request, res: Response) => {
     }
 
     const normalizedUsername = username.trim().toLowerCase();
+
+    const address = clientAddress(req);
+    const key = attemptKey(address, normalizedUsername);
+    const addressWait = loginAttemptsByAddress.take(address);
+    if (addressWait > 0) return tooManyAttempts(res, addressWait);
+    const wait = loginAttempts.take(key);
+    if (wait > 0) {
+      // Already refused for this username, so it doesn't use up the address's attempts too.
+      loginAttemptsByAddress.giveBack(address);
+      return tooManyAttempts(res, wait);
+    }
+    giveBackAttempt = () => {
+      loginAttemptsByAddress.giveBack(address);
+      loginAttempts.giveBack(key);
+    };
 
     const user = await prisma.user.findUnique({
       where: { username: normalizedUsername }, // <-- field is `username`
@@ -304,10 +296,14 @@ export const login = async (req: Request, res: Response) => {
       return res.status(400).json({ error: "Invalid credentials" });
     }
 
+    loginAttemptsByAddress.giveBack(address);
+    loginAttempts.clear(key);
+
     return res.json({
       token: signToken(user.id, user.sessionVersion),
     });
   } catch (err) {
+    giveBackAttempt();
     console.error("login error:", err);
     return res.status(400).json({ error: "Login failed" });
   }
@@ -582,6 +578,7 @@ export const deleteCurrentFamily = async (req: Request, res: Response) => {
 // FORGOT PASSWORD RESET (PUBLIC)
 // -----------------------------------------------------
 export const resetForgottenPassword = async (req: Request, res: Response) => {
+  let giveBackAttempt = () => {};
   try {
     const { username, recoveryKey, newPassword } = req.body as {
       username?: string;
@@ -597,9 +594,10 @@ export const resetForgottenPassword = async (req: Request, res: Response) => {
     }
 
     const normalizedUsername = username.trim().toLowerCase();
-    if (isRateLimited(req, normalizedUsername)) {
-      return res.status(429).json({ error: "TOO_MANY_ATTEMPTS" });
-    }
+    const key = attemptKey(clientAddress(req), normalizedUsername);
+    const wait = forgotResetAttempts.take(key);
+    if (wait > 0) return tooManyAttempts(res, wait);
+    giveBackAttempt = () => forgotResetAttempts.giveBack(key);
 
     const invalidResponse = () =>
       res.status(400).json({ error: "INVALID_RECOVERY_CREDENTIALS" });
@@ -614,7 +612,6 @@ export const resetForgottenPassword = async (req: Request, res: Response) => {
     });
 
     if (!user || user.role !== Role.PARENT) {
-      trackForgotResetFailure(req, normalizedUsername);
       return invalidResponse();
     }
 
@@ -630,7 +627,6 @@ export const resetForgottenPassword = async (req: Request, res: Response) => {
       family?.passwordRecoveryKeyHash
     );
     if (!validKey) {
-      trackForgotResetFailure(req, normalizedUsername);
       return invalidResponse();
     }
 
@@ -647,7 +643,7 @@ export const resetForgottenPassword = async (req: Request, res: Response) => {
     });
     await revokeDeviceTokens(prisma, user.id);
 
-    clearForgotResetAttempts(req, normalizedUsername);
+    forgotResetAttempts.clear(key);
 
     return res.json({
       message: "PASSWORD_RESET_SUCCESS",
@@ -655,6 +651,7 @@ export const resetForgottenPassword = async (req: Request, res: Response) => {
       rotatedAt: updatedAt,
     });
   } catch (err) {
+    giveBackAttempt();
     console.error("resetForgottenPassword error:", err);
     return res.status(500).json({ error: "INTERNAL_SERVER_ERROR" });
   }
