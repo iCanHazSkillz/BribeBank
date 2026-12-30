@@ -1,5 +1,5 @@
 New in this test build:
-- Undo: tickets, rewards and tasks you give wait a few seconds, so you can take back one given by accident
-- "New reward" and "New task" are now first when giving, and come straight back picked
-- The family's owner can see the server's version under Me, with a red dot when the server needs an update
-- Card styles say when the server needs an update, instead of looking saved
+- Tablets and sideways phones get their own layout: menu on the side, cards in columns
+- Signing in and connecting to your server fit better on a sideways phone
+- Store pictures are shown whole instead of cropped
+Please try turning your phone sideways, or a tablet if you have one, and tell us if anything looks cut off or hard to reach.
