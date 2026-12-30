@@ -13,7 +13,7 @@ vi.mock("jsonwebtoken", () => ({ default: { sign: vi.fn(() => "signed-token") } 
 vi.mock("bcryptjs", () => ({ default: { compare: compareMock, hash: vi.fn() } }));
 
 import { AttemptLimiter } from "../src/lib/attemptLimiter.js";
-import { TRUSTED_PROXIES, clientAddress } from "../src/lib/clientAddress.js";
+import { clientAddress, trustNearestProxy } from "../src/lib/clientAddress.js";
 
 const RIGHT = "right";
 const WRONG = "wrong";
@@ -45,7 +45,7 @@ beforeEach(async () => {
 
   const { login: controller } = await import("../src/controllers/authController.js");
   const app = express();
-  app.set("trust proxy", TRUSTED_PROXIES);
+  app.set("trust proxy", trustNearestProxy);
   app.use(express.json());
   app.post("/login", controller);
   await new Promise<void>((done) => { server = app.listen(0, "127.0.0.1", done); });
@@ -102,6 +102,12 @@ describe("login attempt limit", () => {
     expect(tries[8]).toBe(429);
   });
 
+  it("isn't fooled by one from the home network either", async () => {
+    const tries = await statuses(9, (i) => login("mom", WRONG, `192.0.2.${i}, 192.168.1.50`));
+    expect(tries[8]).toBe(429);
+    expect((await login("mom", RIGHT, "192.168.1.51")).status).toBe(200);
+  });
+
   it("never limits successful logins", async () => {
     expect(await statuses(40, () => login("mom", RIGHT))).toEqual(Array(40).fill(200));
   });
@@ -127,6 +133,22 @@ describe("AttemptLimiter", () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+});
+
+describe("trustNearestProxy", () => {
+  it.each([
+    ["127.0.0.1", 0, true],
+    ["::1", 0, true],
+    ["::ffff:172.18.0.4", 0, true],
+    ["10.98.0.2", 0, true],
+    ["fd00::4", 0, true],
+    ["172.18.0.4", 1, false],
+    ["203.0.113.5", 0, false],
+    ["::ffff:203.0.113.5", 0, false],
+    ["2001:db8::1", 0, false],
+  ])("%s at hop %i: %s", (address, hop, trusted) => {
+    expect(trustNearestProxy(address, hop)).toBe(trusted);
   });
 });
 
