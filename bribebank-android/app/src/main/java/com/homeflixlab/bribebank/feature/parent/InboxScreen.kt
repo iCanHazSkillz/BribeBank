@@ -1,5 +1,8 @@
 package com.homeflixlab.bribebank.feature.parent
 
+import com.homeflixlab.bribebank.core.designsystem.component.gridItems
+import com.homeflixlab.bribebank.core.designsystem.component.LocalWindowLayout
+import com.homeflixlab.bribebank.core.designsystem.component.ContentWidth
 import com.homeflixlab.bribebank.feature.home.NotificationAskCard
 import androidx.compose.foundation.background
 import androidx.compose.ui.platform.LocalConfiguration
@@ -173,10 +176,11 @@ fun ParentInboxScreen() {
     val shown = InboxFilter.apply(all, filter)
     var sendingBack by remember { mutableStateOf<BountyAssignment?>(null) }
     val nameOf = { id: String -> data.members.firstOrNull { it.id == id }?.displayName ?: "your kid" }
+    val columns = LocalWindowLayout.current.columns(minCell = 320.dp, maxColumns = 3)
 
     Box(Modifier.fillMaxSize()) {
         PullToRefreshBox(isRefreshing = home.ui.refreshing, onRefresh = home.actions.refresh, modifier = Modifier.fillMaxSize()) {
-            LazyColumn(Modifier.fillMaxSize(), contentPadding = homeContentPadding()) {
+            LazyColumn(Modifier.fillMaxSize(), contentPadding = homeContentPadding(maxWidth = ContentWidth.Wide)) {
                 item {
                     BrandTopBar(
                         title = if (all.isEmpty()) "all caught up" else "${all.size} waiting on you",
@@ -200,7 +204,7 @@ fun ParentInboxScreen() {
                         )
                     }
                 }
-                items(shown, key = { it.id }) { entry ->
+                gridItems(shown, columns, key = { it.id }, rowPadding = 5.dp) { entry, cellModifier ->
                     val kid = data.members.firstOrNull { it.id == entry.userId }
                     val kidName = kid?.displayName ?: "your kid"
                     val busy = entry.id in ui.busy
@@ -213,7 +217,7 @@ fun ParentInboxScreen() {
                                 rejectLabel = "Send back",
                                 onApprove = { parent.approveTask(task, kidName) },
                                 onReject = { sendingBack = task },
-                                modifier = Modifier.animateItem(),
+                                modifier = cellModifier,
                             ) {
                                 InboxCard(
                                     kid = kid,
@@ -243,7 +247,7 @@ fun ParentInboxScreen() {
                                 rejectLabel = "Not now",
                                 onApprove = { parent.approveClaim(claim, kidName) },
                                 onReject = { parent.declineClaim(claim, kidName) },
-                                modifier = Modifier.animateItem(),
+                                modifier = cellModifier,
                             ) {
                                 InboxCard(
                                     kid = kid,
@@ -274,8 +278,8 @@ fun ParentInboxScreen() {
                 val handled = data.inbox?.handledToday.orEmpty()
                 if (handled.isNotEmpty()) {
                     item { SectionHeader("Earlier today") }
-                    items(handled, key = { "handled-${it.id}" }) { item ->
-                        HandledRow(item, HomeFormat.timeAgo(item.at, now, zone))
+                    gridItems(handled, columns, key = { "handled-${it.id}" }, rowPadding = 0.dp) { item, cellModifier ->
+                        HandledRow(item, HomeFormat.timeAgo(item.at, now, zone), cellModifier)
                     }
                 }
                 item { Spacer(Modifier.height(72.dp)) }
@@ -287,7 +291,7 @@ fun ParentInboxScreen() {
             onClick = { parent.openGive() },
             modifier = Modifier
                 .align(Alignment.BottomEnd)
-                .padding(homeContentPadding())
+                .padding(homeContentPadding(maxWidth = ContentWidth.Wide))
                 .padding(end = 16.dp),
         )
     }
@@ -364,7 +368,6 @@ private fun SwipeCard(
     SwipeToDismissBox(
         state = state,
         modifier = modifier
-            .padding(horizontal = 16.dp, vertical = 5.dp)
             .semantics {
                 customActions = listOf(
                     CustomAccessibilityAction(approveLabel) { onApprove(); true },
@@ -460,7 +463,7 @@ private fun InboxCard(
 }
 
 @Composable
-private fun HandledRow(item: HandledItem, ago: String) {
+private fun HandledRow(item: HandledItem, ago: String, modifier: Modifier = Modifier) {
     val colors = BribeBankTheme.colors
     val (verb, accent) = when (item.outcome) {
         HandledOutcome.APPROVED -> "approved" to colors.win
@@ -469,9 +472,9 @@ private fun HandledRow(item: HandledItem, ago: String) {
         HandledOutcome.UNKNOWN -> "handled" to Accent(colors.surfaceHigh, colors.ink)
     }
     Row(
-        Modifier
+        modifier
             .fillMaxWidth()
-            .padding(horizontal = 20.dp, vertical = 8.dp)
+            .padding(horizontal = 4.dp, vertical = 8.dp)
             .semantics(mergeDescendants = true) {},
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),

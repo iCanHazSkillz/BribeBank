@@ -1,5 +1,10 @@
 package com.homeflixlab.bribebank.feature.teen
 
+import androidx.compose.foundation.layout.IntrinsicSize
+import com.homeflixlab.bribebank.core.designsystem.component.GridSpacing
+import com.homeflixlab.bribebank.core.designsystem.component.gridItems
+import com.homeflixlab.bribebank.core.designsystem.component.LocalWindowLayout
+import com.homeflixlab.bribebank.core.designsystem.component.ContentWidth
 import androidx.compose.ui.platform.LocalDensity
 import com.homeflixlab.bribebank.feature.home.NotificationAskCard
 import androidx.compose.foundation.shape.CircleShape
@@ -9,9 +14,7 @@ import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material3.IconToggleButton
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.layout.ContentScale
-import coil3.compose.AsyncImage
+import com.homeflixlab.bribebank.core.designsystem.component.WholePicture
 import com.homeflixlab.bribebank.core.model.StoreItem
 import com.homeflixlab.bribebank.core.network.MediaUrls
 import com.homeflixlab.bribebank.core.model.AssignedReward
@@ -31,6 +34,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -140,8 +144,13 @@ fun TodayScreen() {
         capture.chooseFromGallery()
     }
 
+    val layout = LocalWindowLayout.current
+    val columns = layout.columns(minCell = 320.dp, maxColumns = 3)
+    // Wide windows put the streak beside the balance instead of under it.
+    val heroBeside = columns > 1 && streakTask != null
+
     PullToRefreshBox(isRefreshing = home.ui.refreshing, onRefresh = home.actions.refresh, modifier = Modifier.fillMaxSize()) {
-        LazyColumn(Modifier.fillMaxSize(), contentPadding = homeContentPadding()) {
+        LazyColumn(Modifier.fillMaxSize(), contentPadding = homeContentPadding(maxWidth = ContentWidth.Wide)) {
             item {
                 BrandTopBar(title = "hey ${me.displayName.substringBefore(' ').lowercase()}") {
                     LiveDot(home.ui.realtime)
@@ -161,29 +170,32 @@ fun TodayScreen() {
                 }
             }
             item {
-                HeroBalance(
-                    balance = me.ticketBalance,
-                    todayDelta = data.home?.today?.earned,
-                    goal = data.home?.goal?.let { GoalProgress(it.title, it.cost, me.ticketBalance) },
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
-                )
+                val hero = @Composable { modifier: Modifier ->
+                    HeroBalance(
+                        balance = me.ticketBalance,
+                        todayDelta = data.home?.today?.earned,
+                        goal = data.home?.goal?.let { GoalProgress(it.title, it.cost, me.ticketBalance) },
+                        modifier = modifier,
+                    )
+                }
+                if (heroBeside && streakTask != null) {
+                    Row(
+                        Modifier.padding(horizontal = 16.dp, vertical = 6.dp).height(IntrinsicSize.Min),
+                        horizontalArrangement = Arrangement.spacedBy(GridSpacing),
+                    ) {
+                        hero(Modifier.weight(1.4f))
+                        TodayStreak(streakTask, Modifier.weight(1f).fillMaxHeight(), tall = true)
+                    }
+                } else {
+                    hero(Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
+                }
             }
             // Just sent something for a check: the moment to offer notifications.
             if (data.home?.tasks.orEmpty().any { it.status == BountyStatus.COMPLETED }) {
                 item { NotificationAskCard(isParent = false, modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) }
             }
-            if (streakTask != null) {
-                item {
-                    val current = streakTask.series?.currentStreak ?: 0
-                    val next = streakTask.bounty?.streakMilestones?.sortedBy { it.threshold }?.firstOrNull { it.threshold > current }
-                    StreakCard(
-                        title = streakTitle(current, streakTask.bounty?.title?.lowercase() ?: "task"),
-                        filled = current,
-                        total = next?.threshold ?: 7,
-                        bonusHint = next?.takeIf { it.rewardType == RewardKind.TICKETS }?.let { "+${it.rewardValue}\nat ${it.threshold}" },
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
-                    )
-                }
+            if (streakTask != null && !heroBeside) {
+                item { TodayStreak(streakTask, Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) }
             }
             item {
                 SectionHeader("on your list", trailing = if (upForGrabs > 0) "$upForGrabs tickets up for grabs" else null)
@@ -191,7 +203,7 @@ fun TodayScreen() {
             if (tasks.isEmpty()) {
                 item { EmptyNote(if (data.loading) "loading your list…" else "nothing on your list. enjoy it.") }
             }
-            items(tasks, key = { it.id }) { task ->
+            gridItems(tasks, columns, key = { it.id }) { task, cellModifier ->
                 TodayTaskRow(
                     task = task,
                     now = now,
@@ -201,11 +213,12 @@ fun TodayScreen() {
                     onStart = { teen.start(task) },
                     onDone = { teen.done(task) },
                     onPhoto = { takePhoto(task) },
+                    modifier = cellModifier,
                 )
             }
             if (rewards.isNotEmpty()) {
                 item { SectionHeader("your rewards", trailing = rewards.size.toString()) }
-                items(rewards, key = { it.id }) { reward ->
+                gridItems(rewards, columns, key = { it.id }) { reward, cellModifier ->
                     val waiting = reward.status == PrizeStatus.PENDING_APPROVAL
                     val busy = reward.id in teenUi.busy
                     val accent = MemberColors.accentForReward(reward.themeColor, reward.displayTitle)
@@ -221,7 +234,7 @@ fun TodayScreen() {
                         accent = accent,
                         seed = reward.id,
                         description = reward.description,
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
+                        modifier = cellModifier,
                         onClick = { rewardPrompt = reward },
                         actions = {
                             TagButton(
@@ -310,6 +323,21 @@ fun TodayScreen() {
 }
 
 /** One task on Today. Tap opens the sheet; the trailing control is the one-tap action. */
+/** The streak worth showing on Today: how far along it is and the next bonus. */
+@Composable
+private fun TodayStreak(task: BountyAssignment, modifier: Modifier, tall: Boolean = false) {
+    val current = task.series?.currentStreak ?: 0
+    val next = task.bounty?.streakMilestones?.sortedBy { it.threshold }?.firstOrNull { it.threshold > current }
+    StreakCard(
+        title = streakTitle(current, task.bounty?.title?.lowercase() ?: "task"),
+        filled = current,
+        total = next?.threshold ?: 7,
+        bonusHint = next?.takeIf { it.rewardType == RewardKind.TICKETS }?.let { "+${it.rewardValue}\nat ${it.threshold}" },
+        modifier = modifier,
+        tall = tall,
+    )
+}
+
 @Composable
 private fun TodayTaskRow(
     task: BountyAssignment,
@@ -320,6 +348,7 @@ private fun TodayTaskRow(
     onStart: () -> Unit,
     onDone: () -> Unit,
     onPhoto: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val colors = BribeBankTheme.colors
     val (line, highlight) = HomeFormat.taskLine(task, now, zone)
@@ -342,7 +371,7 @@ private fun TodayTaskRow(
         outline = if (highlight) colors.ink else null,
         accent = MemberColors.accentForReward(bounty?.themeColor, title),
         points = HomeFormat.points(task),
-        modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
+        modifier = modifier,
         onClick = onOpen,
         actions = {
             when (taskAction(task)) {
@@ -396,8 +425,10 @@ fun ShopScreen() {
     val teenUi by teen.ui.collectAsStateWithLifecycle()
     var buying by remember { mutableStateOf<StoreItem?>(null) }
 
+    val shopColumns = LocalWindowLayout.current.columns(minCell = 168.dp, maxColumns = 5).coerceAtLeast(2)
+
     PullToRefreshBox(isRefreshing = home.ui.refreshing, onRefresh = home.actions.refresh, modifier = Modifier.fillMaxSize()) {
-        LazyColumn(Modifier.fillMaxSize(), contentPadding = homeContentPadding()) {
+        LazyColumn(Modifier.fillMaxSize(), contentPadding = homeContentPadding(maxWidth = ContentWidth.Wide)) {
             item { BrandTopBar(title = "shop") { TicketChip(me.ticketBalance) } }
             data.wheel?.takeIf { it.segments.isNotEmpty() }?.let { wheel ->
                 item {
@@ -412,7 +443,7 @@ fun ShopScreen() {
             }
             item { SectionHeader("treat yourself", trailing = if (data.storeItems.isEmpty()) null else "cheapest first") }
             if (data.storeItems.isEmpty()) item { EmptyNote("the store is empty for now.") }
-            val rows = data.storeItems.chunked(2)
+            val rows = data.storeItems.chunked(shopColumns)
             items(rows.size) { rowIndex ->
                 Row(
                     Modifier
@@ -421,7 +452,7 @@ fun ShopScreen() {
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     rows[rowIndex].forEachIndexed { col, item ->
-                        val accent = itemAccents[(rowIndex * 2 + col) % itemAccents.size]
+                        val accent = itemAccents[(rowIndex * shopColumns + col) % itemAccents.size]
                         val toGo = item.cost - me.ticketBalance
                         val isGoal = me.goalStoreItemId == item.id
                         BlockCard(
@@ -431,15 +462,13 @@ fun ShopScreen() {
                             contentPadding = PaddingValues(14.dp),
                         ) {
                             MediaUrls.model(item.imageUrl, thumb = true)?.let { model ->
-                                AsyncImage(
+                                WholePicture(
                                     model = model,
-                                    contentDescription = null,
-                                    contentScale = ContentScale.Crop,
+                                    shape = MaterialTheme.shapes.medium,
                                     modifier = Modifier
-                                        .fillMaxWidth()
-                                        .height(96.dp)
                                         .padding(bottom = 10.dp)
-                                        .clip(MaterialTheme.shapes.medium),
+                                        .fillMaxWidth()
+                                        .aspectRatio(4f / 3f),
                                 )
                             }
                             Row(verticalAlignment = Alignment.Top) {
@@ -484,7 +513,7 @@ fun ShopScreen() {
                             }
                         }
                     }
-                    if (rows[rowIndex].size == 1) Spacer(Modifier.weight(1f))
+                    repeat(shopColumns - rows[rowIndex].size) { Spacer(Modifier.weight(1f)) }
                 }
             }
         }
@@ -694,12 +723,7 @@ private fun BuySheet(item: StoreItem, balance: Int, onBuy: () -> Unit, onDismiss
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             MediaUrls.model(item.imageUrl)?.let { model ->
-                AsyncImage(
-                    model = model,
-                    contentDescription = null,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxWidth().height(180.dp).clip(MaterialTheme.shapes.large),
-                )
+                WholePicture(model, MaterialTheme.shapes.large, Modifier.fillMaxWidth().height(200.dp))
             }
             Text(item.title, style = MaterialTheme.typography.headlineSmall)
             item.description?.takeIf { it.isNotBlank() }?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = colors.muted) }

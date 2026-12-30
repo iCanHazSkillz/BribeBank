@@ -505,6 +505,14 @@ Plan:
 - *Done — Undo after giving*: tickets, rewards and tasks wait a few seconds behind an Undo snackbar before they're sent (`PendingGives`), so the kid hears nothing about an accidental give. They go when the snackbar goes, when the app leaves the screen, or after a 15 s safety timer. (Sending first and taking back isn't possible: the API can't take tickets away, and the kid would already have had the push.)
 - *Tests*: 242 app unit tests (`PendingGives`: held, undo, sent once, safety timer, app closing; `ServerCompatibility`: version, unreachable, recheck window, signed out, address change; card style check; probe reads `apiVersion`) and 130 API tests. *Verified on a Galaxy S25 against the local API*: Undo keeps the balance, a give that isn't undone arrives, New reward → editor → back in the sheet with it picked, and the server versions under Me with the API reporting version 0.
 
+**Adaptive layout & whole store pictures** *(2026-12-13; goes into 2.0.0 as rc8; app only)*
+- *Found preparing the Play listing*: on a 10" tablet in landscape the app was a stretched phone, and store pictures were cut off more the wider the card. The server never crops (it fits images inside 1024px); the shop card drew the picture full width × 96dp with `ContentScale.Crop`.
+- *Done — layout* (`WindowLayout`, measured beside the rail): a **navigation rail** replaces the bottom bar when the window is ≥ 840dp wide, ≥ 600dp and held sideways, or under 480dp tall (a phone on its side); upright tablets keep the bottom bar. Today, Shop, Kids, Inbox and Library lay their cards out in columns (`gridItems`, cards at least 320dp, shop items 168dp; up to 3 and 5 columns), capped at 1240dp; text, forms, editors, the kid page and the review page stay at 720dp, centred. On wide screens Today puts the streak (a tall variant) beside the balance. In short windows the floating Give/New button shrinks to its icon.
+- *Done — sign-in screens*: the connect, sign-in and sign-up screens put the logo beside the form in a short, wide window (decided from the window size, so opening the keyboard doesn't flip the layout and drop the focused field).
+- *Done — store pictures*: `WholePicture` shows the whole picture (fit) over a blurred copy of itself, in the shop (4:3), the buy sheet and the editor preview.
+- *Done — Play check*: `store/play-compliance.md` (Families policy, data safety answers, account-deletion link, app access for reviewers, pre-launch report steps).
+- *Tests*: 250 app unit tests (`WindowLayout`: columns, gutter, rail rule, short). *Verified on the 7" emulator resized with `wm size` to a phone, a 7" and a 10" tablet, upright and sideways*: every tab, a kid page, review, editor, Give sheet, sign-in.
+
 **M15 — Gentle nudges** *(API + app)*
 - *What*: an occasional push to a kid who isn't using what they've earned.
   - **Unused rewards**: rewards sitting in the wallet and nothing claimed in 7 days → "Your Ice cream run is waiting — claim it?"

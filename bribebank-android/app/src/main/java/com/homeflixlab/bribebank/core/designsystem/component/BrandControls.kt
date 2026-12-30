@@ -178,18 +178,26 @@ fun BrandFab(
     modifier: Modifier = Modifier,
 ) {
     val colors = BribeBankTheme.colors
+    // A phone on its side has little height: the button shrinks to its icon so it covers less.
+    val compact = LocalWindowLayout.current.isShort
     Surface(
         onClick = onClick,
-        modifier = modifier.height(56.dp),
+        modifier = modifier
+            .height(56.dp)
+            .then(if (compact) Modifier.semantics { contentDescription = text } else Modifier),
         shape = CircleShape,
         color = colors.highlight.container,
         contentColor = colors.highlight.content,
         shadowElevation = 6.dp,
     ) {
-        Row(Modifier.padding(start = 16.dp, end = 20.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(icon, contentDescription = null)
-            Spacer(Modifier.width(10.dp))
-            Text(text, style = MaterialTheme.typography.labelLarge)
+        if (compact) {
+            Box(Modifier.size(56.dp), contentAlignment = Alignment.Center) { Icon(icon, contentDescription = null) }
+        } else {
+            Row(Modifier.padding(start = 16.dp, end = 20.dp), verticalAlignment = Alignment.CenterVertically) {
+                Icon(icon, contentDescription = null)
+                Spacer(Modifier.width(10.dp))
+                Text(text, style = MaterialTheme.typography.labelLarge)
+            }
         }
     }
 }

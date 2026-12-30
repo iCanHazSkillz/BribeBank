@@ -1,5 +1,6 @@
 package com.homeflixlab.bribebank.feature.setup
 
+import com.homeflixlab.bribebank.core.designsystem.component.BrandFormLayout
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -86,25 +87,19 @@ fun ServerSetupScreen(
     val context = LocalContext.current
     val failure = uiState.status as? ConnectionStatus.Failed
 
-    BrandBackground {
-        Column(
-            modifier = Modifier
-                .safeDrawingPadding()
-                .imePadding()
-                .verticalScroll(rememberScrollState())
-                .padding(24.dp)
-                .align(Alignment.Center)
-                .widthIn(max = 480.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
+    BrandFormLayout(
+        stackedAlignment = Alignment.Center,
+        stackedPadding = 24.dp,
+        gap = 32.dp,
+        header = {
             if (showBack) {
                 Box(Modifier.fillMaxWidth()) {
                     TileIconButton(Icons.AutoMirrored.Filled.ArrowBack, "Back", onClick = onBack)
                 }
             }
             BrandMark(tagline = "family rewards")
-            Spacer(Modifier.height(32.dp))
-
+        },
+    ) {
             Card(
                 shape = MaterialTheme.shapes.extraLarge,
                 colors = CardDefaults.cardColors(containerColor = BribeBankTheme.colors.surface),
@@ -163,7 +158,6 @@ fun ServerSetupScreen(
                     }
                 }
             }
-        }
     }
 }
 

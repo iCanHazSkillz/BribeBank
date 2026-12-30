@@ -9,6 +9,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -35,15 +36,13 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import coil3.compose.AsyncImage
+import com.homeflixlab.bribebank.core.designsystem.component.WholePicture
 import com.homeflixlab.bribebank.core.designsystem.component.BrandButton
 import com.homeflixlab.bribebank.core.designsystem.component.BrandButtonStyle
 import com.homeflixlab.bribebank.core.designsystem.theme.BribeBankTheme
@@ -355,11 +354,11 @@ fun StoreItemEditorScreen(itemId: String?) {
         item {
             EditorSection("Picture") {
                 MediaUrls.model(form.imageUrl, thumb = true)?.let { model ->
-                    AsyncImage(
+                    WholePicture(
                         model = model,
+                        shape = RoundedCornerShape(16.dp),
                         contentDescription = "The item's picture",
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.size(120.dp).clip(RoundedCornerShape(16.dp)),
+                        modifier = Modifier.width(160.dp).aspectRatio(4f / 3f),
                     )
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

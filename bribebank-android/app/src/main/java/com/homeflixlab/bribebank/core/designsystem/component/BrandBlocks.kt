@@ -11,6 +11,7 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
@@ -190,8 +191,34 @@ fun StreakCard(
     total: Int,
     modifier: Modifier = Modifier,
     bonusHint: String? = null,
+    tall: Boolean = false,
 ) {
     val colors = BribeBankTheme.colors
+    if (tall) {
+        // Beside the balance on wide screens: as tall as the balance card, so stacked and centred.
+        BlockCard(modifier = modifier, shape = MaterialTheme.shapes.large, contentPadding = PaddingValues(20.dp)) {
+            Column(
+                Modifier.fillMaxSize(),
+                verticalArrangement = Arrangement.spacedBy(14.dp, Alignment.CenterVertically),
+            ) {
+                Box(
+                    Modifier
+                        .size(64.dp)
+                        .rotate(-6f)
+                        .background(colors.streak.container, RoundedCornerShape(20.dp)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(Icons.Rounded.LocalFireDepartment, contentDescription = null, tint = colors.streak.content, modifier = Modifier.size(34.dp))
+                }
+                Text(title, style = MaterialTheme.typography.titleLarge, maxLines = 3, overflow = TextOverflow.Ellipsis)
+                StreakStrip(filled = filled.coerceAtMost(total), total = total)
+                if (bonusHint != null) {
+                    Text(bonusHint.replace('\n', ' '), style = MaterialTheme.typography.labelLarge, color = colors.muted)
+                }
+            }
+        }
+        return
+    }
     BlockCard(modifier = modifier, shape = MaterialTheme.shapes.large, contentPadding = PaddingValues(16.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
             Box(

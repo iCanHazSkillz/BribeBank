@@ -1,5 +1,8 @@
 package com.homeflixlab.bribebank.feature.parent
 
+import com.homeflixlab.bribebank.core.designsystem.component.gridItems
+import com.homeflixlab.bribebank.core.designsystem.component.LocalWindowLayout
+import com.homeflixlab.bribebank.core.designsystem.component.ContentWidth
 import com.homeflixlab.bribebank.core.designsystem.component.cardPattern
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.foundation.background
@@ -116,11 +119,12 @@ fun KidsScreen() {
     val parent = LocalParent.current ?: return
     val data = home.data
     val colors = BribeBankTheme.colors
+    val columns = LocalWindowLayout.current.columns(minCell = 320.dp, maxColumns = 3)
     Box(Modifier.fillMaxSize()) {
     PullToRefreshBox(isRefreshing = home.ui.refreshing, onRefresh = home.actions.refresh, modifier = Modifier.fillMaxSize()) {
-        LazyColumn(Modifier.fillMaxSize(), contentPadding = homeContentPadding()) {
+        LazyColumn(Modifier.fillMaxSize(), contentPadding = homeContentPadding(maxWidth = ContentWidth.Wide)) {
             item { BrandTopBar(title = "kids") { ProfileButton() } }
-            items(data.kids, key = { it.id }) { kid ->
+            gridItems(data.kids, columns, key = { it.id }) { kid, cellModifier ->
                 val accent = MemberColors.accentFor(kid, data.members, colors)
                 val goal = kid.goalStoreItemId?.let { id -> data.storeItems.firstOrNull { it.id == id } }
                 KidCard(
@@ -139,6 +143,7 @@ fun KidsScreen() {
                     rate = data.ticketRate,
                     onOpen = { home.actions.navigate(ParentKidKey(kid.id)) },
                     onGive = { amount -> parent.give(Gift.Tickets(amount), listOf(kid)) },
+                    modifier = cellModifier,
                 )
             }
             item { ParentsAndAdd() }
@@ -151,7 +156,7 @@ fun KidsScreen() {
             onClick = { parent.openGive() },
             modifier = Modifier
                 .align(Alignment.BottomEnd)
-                .padding(homeContentPadding())
+                .padding(homeContentPadding(maxWidth = ContentWidth.Wide))
                 .padding(end = 16.dp),
         )
     }
@@ -314,10 +319,11 @@ fun LibraryScreen() {
         home.actions.undoable("$title archived", { archive.restore(kind, id) }, {})
     }
     val matches: (String) -> Boolean = { title -> query.isBlank() || title.contains(query.trim(), ignoreCase = true) }
+    val columns = LocalWindowLayout.current.columns(minCell = 320.dp, maxColumns = 3)
 
     Box(Modifier.fillMaxSize()) {
         PullToRefreshBox(isRefreshing = home.ui.refreshing, onRefresh = home.actions.refresh, modifier = Modifier.fillMaxSize()) {
-            LazyColumn(Modifier.fillMaxSize(), contentPadding = homeContentPadding()) {
+            LazyColumn(Modifier.fillMaxSize(), contentPadding = homeContentPadding(maxWidth = ContentWidth.Wide)) {
                 item {
                     BrandTopBar(title = "library") {
                         LibraryMenu(
@@ -362,13 +368,13 @@ fun LibraryScreen() {
                     0 -> {
                         val tasks = data.taskTemplates.filter { it.id !in hidden && matches(it.title) }
                         if (tasks.isEmpty()) item { LibraryEmpty(if (query.isBlank()) "No tasks yet. Make one with New task." else "No tasks match.") }
-                        items(tasks, key = { it.id }) { t ->
+                        gridItems(tasks, columns, key = { it.id }) { t, cellModifier ->
                             LibrarySwipeRow(
                                 title = t.title,
                                 onArchive = { archiveOne(TemplateKind.TASKS, t.id, t.title) },
                                 onEdit = { home.actions.navigate(TaskEditorKey(t.id)) },
                                 generation = restores[t.id] ?: 0,
-                                modifier = Modifier.animateItem().padding(horizontal = 16.dp, vertical = 6.dp),
+                                modifier = cellModifier,
                             ) {
                                 TaskTemplateCard(t, onClick = { parent.openGive(GiveRequest(GiftKind.TASK, templateIds = listOf(t.id), fromLibrary = true)) })
                             }
@@ -377,13 +383,13 @@ fun LibraryScreen() {
                     1 -> {
                         val rewards = data.rewardTemplates.filter { it.id !in hidden && matches(it.title) }
                         if (rewards.isEmpty()) item { LibraryEmpty(if (query.isBlank()) "No rewards yet. Make one with New reward." else "No rewards match.") }
-                        items(rewards, key = { it.id }) { r ->
+                        gridItems(rewards, columns, key = { it.id }) { r, cellModifier ->
                             LibrarySwipeRow(
                                 title = r.title,
                                 onArchive = { archiveOne(TemplateKind.REWARDS, r.id, r.title) },
                                 onEdit = { home.actions.navigate(RewardEditorKey(r.id)) },
                                 generation = restores[r.id] ?: 0,
-                                modifier = Modifier.animateItem().padding(horizontal = 16.dp, vertical = 6.dp),
+                                modifier = cellModifier,
                             ) {
                                 RewardTemplateCard(r, onClick = { parent.openGive(GiveRequest(GiftKind.REWARD, templateIds = listOf(r.id), fromLibrary = true)) })
                             }
@@ -392,7 +398,7 @@ fun LibraryScreen() {
                     2 -> {
                         val shop = data.storeItems.filter { matches(it.title) }
                         if (shop.isEmpty()) item { LibraryEmpty(if (query.isBlank()) "The shop is empty. Add something with New item." else "Nothing in the shop matches.") }
-                        items(shop, key = { it.id }) { item ->
+                        gridItems(shop, columns, key = { it.id }, rowPadding = 4.dp) { item, cellModifier ->
                             LibraryTile(
                                 title = item.title,
                                 subtitle = listOfNotNull(
@@ -402,6 +408,7 @@ fun LibraryScreen() {
                                 value = item.cost.toString(),
                                 tile = colors.recap,
                                 onClick = { home.actions.navigate(StoreItemEditorKey(item.id)) },
+                                modifier = cellModifier,
                             )
                         }
                     }
@@ -416,13 +423,14 @@ fun LibraryScreen() {
                             )
                         }
                         val total = wheel?.segments?.sumOf { it.probability }?.takeIf { it > 0 } ?: 1.0
-                        items(wheel?.segments.orEmpty().filter { matches(it.label) }, key = { it.id }) { w ->
+                        gridItems(wheel?.segments.orEmpty().filter { matches(it.label) }, columns, key = { it.id }, rowPadding = 4.dp) { w, cellModifier ->
                             LibraryTile(
                                 title = w.label,
                                 subtitle = "${(w.probability / total * 100).roundToInt()}% chance",
                                 value = "",
                                 tile = colors.win,
                                 onClick = { home.actions.navigate(WheelEditorKey) },
+                                modifier = cellModifier,
                             )
                         }
                     }
@@ -445,7 +453,7 @@ fun LibraryScreen() {
             },
             modifier = Modifier
                 .align(Alignment.BottomEnd)
-                .padding(homeContentPadding())
+                .padding(homeContentPadding(maxWidth = ContentWidth.Wide))
                 .padding(end = 16.dp),
         )
     }
@@ -458,11 +466,18 @@ private fun LibraryEmpty(text: String) {
 }
 
 @Composable
-private fun LibraryTile(title: String, subtitle: String, value: String, tile: Accent, onClick: () -> Unit) {
+private fun LibraryTile(
+    title: String,
+    subtitle: String,
+    value: String,
+    tile: Accent,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
     TaskRow(
         title = title,
         subtitle = subtitle,
-        modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+        modifier = modifier,
         onClick = onClick,
         leading = {
             Box(Modifier.size(48.dp).background(tile.container, RoundedCornerShape(16.dp)), contentAlignment = Alignment.Center) {
