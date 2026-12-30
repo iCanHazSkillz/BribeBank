@@ -1,0 +1,5 @@
+title: BribeBank
+description: Chores and rewards for families
+# Developer notes stay in the repo, not on the site.
+exclude:
+  - agent

@@ -1,6 +1,6 @@
 # BribeBank Privacy Policy
 
-_Last updated: December 8, 2026_
+_Last updated: December 30, 2026_
 
 BribeBank is a family app for chores, tasks and rewards. It is published on Google Play by homeflixlab ("we"). This policy explains what the BribeBank Android app collects, where that data goes, and the choices you have.
 
@@ -78,7 +78,7 @@ Deletion removes the data from your family's server immediately and can't be und
 
 Because your family's data is stored on your family's server and not with us, the person who runs that server can also delete it directly.
 
-To have your crash reports deleted, or if you can't use the app, open an issue at https://github.com/iCanHazSkillz/BribeBank/issues. Crash reports carry no names, so tell us roughly when the crashes happened and on which phone model.
+To have your crash reports deleted, or if you can't use the app, email support@homeflixlab.com. See also [how to delete your account](https://icanhazskillz.github.io/BribeBank/delete-account). Crash reports carry no names, so tell us roughly when the crashes happened and on which phone model.
 
 ## Changes
 
@@ -86,4 +86,4 @@ If this policy changes, we'll update it here and change the date at the top.
 
 ## Contact
 
-Questions or requests: open an issue at https://github.com/iCanHazSkillz/BribeBank/issues.
+Questions or requests: email support@homeflixlab.com.
