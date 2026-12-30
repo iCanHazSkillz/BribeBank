@@ -104,6 +104,7 @@ class SessionRepositoryTest {
         val signedIn = repo.state.value as SessionState.SignedIn
         assertEquals(Role.PARENT, signedIn.currentUser.user.role)
         assertEquals("fixparent", settings.state.value.lastUsername)
+        assertEquals("signing in isn't a new account", null, settings.state.value.welcomeUserId)
         assertEquals("<token>", store.currentToken())
         // Username normalized like the web app; profile requested with the new token.
         assertTrue(server.takeRequest().body!!.utf8().contains("\"username\":\"fixparent\""))
@@ -230,8 +231,10 @@ class SessionRepositoryTest {
         respond(Fixtures.read("auth_register_parent"))
         respond(Fixtures.read("auth_me_parent"))
 
-        val result = repo.registerParent(" The Smiths ", " Dad ", "Dad1", password, timezone = "America/Edmonton")
+        val result = repo.registerParent(" The Smiths ", " Dad ", "Dad1", password, timezone = "America/Edmonton", inviteCode = "K7MX2QAB")
 
+        val profileId = (repo.state.value as SessionState.SignedIn).currentUser.user.id
+        assertEquals("a new account gets the welcome", profileId, settings.state.value.welcomeUserId)
         assertTrue(result is ApiResult.Success)
         val body = server.takeRequest().body!!.utf8()
         assertTrue(body.contains("\"familyName\":\"The Smiths\""))

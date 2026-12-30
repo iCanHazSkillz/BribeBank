@@ -57,6 +57,7 @@ import com.homeflixlab.bribebank.core.network.model.HomeDto
 import com.homeflixlab.bribebank.core.network.model.InboxDto
 import com.homeflixlab.bribebank.core.network.model.MediaUploadDto
 import com.homeflixlab.bribebank.core.network.model.PreferencesDto
+import com.homeflixlab.bribebank.core.network.model.ServerInviteResponse
 import com.homeflixlab.bribebank.core.network.model.SetGoalRequest
 import com.homeflixlab.bribebank.core.network.model.WeekDto
 import kotlinx.serialization.json.JsonObject
@@ -98,6 +99,14 @@ interface AuthApi {
     /** Owner only: hands the family to another parent. */
     @POST("auth/family/owner")
     suspend fun transferOwnership(@Body body: TransferOwnershipRequest)
+
+    /** Server owner only. */
+    @GET("server/invite")
+    suspend fun serverInvite(): ServerInviteResponse
+
+    /** Server owner only: a new invite; the old one stops working. */
+    @POST("server/invite")
+    suspend fun renewServerInvite(): ServerInviteResponse
 
     @GET("auth/recovery-key/status")
     suspend fun recoveryKeyStatus(): RecoveryKeyStatusDto

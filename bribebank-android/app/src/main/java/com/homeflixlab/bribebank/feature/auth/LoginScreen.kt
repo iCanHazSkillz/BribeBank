@@ -54,6 +54,7 @@ import com.homeflixlab.bribebank.core.designsystem.theme.BribeBankTheme
 fun LoginRoute(
     onCreateFamily: () -> Unit,
     onJoinFamily: () -> Unit,
+    onHaveInvite: () -> Unit,
     onForgotPassword: () -> Unit,
     onOpenSettings: () -> Unit,
     viewModel: LoginViewModel = hiltViewModel(),
@@ -90,6 +91,7 @@ fun LoginRoute(
         onSubmit = viewModel::submit,
         onCreateFamily = onCreateFamily,
         onJoinFamily = onJoinFamily,
+        onHaveInvite = onHaveInvite,
         onForgotPassword = onForgotPassword,
         onOpenSettings = onOpenSettings,
         onLocalNetworkGranted = viewModel::checkServer,
@@ -108,6 +110,7 @@ fun LoginScreen(
     onOpenSettings: () -> Unit,
     onLocalNetworkGranted: () -> Unit = {},
     onQuickSignIn: () -> Unit = {},
+    onHaveInvite: () -> Unit = {},
 ) {
     val focusManager = LocalFocusManager.current
     AuthLayout(
@@ -172,6 +175,9 @@ fun LoginScreen(
         OutlinedButton(onClick = onJoinFamily, modifier = Modifier.fillMaxWidth()) {
             Icon(Icons.Filled.GroupAdd, contentDescription = null, modifier = Modifier.padding(end = 8.dp))
             Text("Join a family with a code")
+        }
+        TextButton(onClick = onHaveInvite, modifier = Modifier.align(Alignment.CenterHorizontally)) {
+            Text("I have an invite link")
         }
     }
 }

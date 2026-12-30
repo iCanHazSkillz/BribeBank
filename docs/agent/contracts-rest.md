@@ -36,15 +36,20 @@ One request per screen for the Android app. All need auth.
 - `POST /push/fcm/register` — body `{ token, deviceName? }`; a token moves to whoever registered it last. `POST /push/fcm/unregister` — body `{ token }`, `204`.
 
 ### Auth (`/auth`)
-- `POST /auth/register-parent` (public)
+- `POST /auth/register-parent` (public) — optional `inviteCode` from a server invite: a wrong or expired one is `400` `INVALID_INVITE`; missing on an invite-only server (`INVITE_ONLY=true`) is `403` `INVITE_REQUIRED`.
 - `POST /auth/login` (public) — wrong passwords are limited per 10 minutes: 8 for one username from one address, 30 from one address in all. Then `429` `TOO_MANY_ATTEMPTS` with `Retry-After` (seconds).
 - `POST /auth/join-family` (public)
 - `POST /auth/regenerate-code` (auth)
-- `GET /auth/me` (auth)
+- `GET /auth/me` (auth) — `serverOwner: true` for the parent who runs the server (`SERVER_OWNER_USERNAME`, else the oldest family's owner)
 - `GET /auth/recovery-key/status` (auth; parent-only)
 - `POST /auth/recovery-key/regenerate` (auth; parent-only)
 - `POST /auth/forgot-password/reset` (public; parent-targeted recovery) — 8 failed tries for one username from one address per 10 minutes, then the same `429`.
 - `DELETE /auth/family` (auth; parent-only; deletes the caller's family)
+
+### Server invites
+- `GET /server/invite` (auth; server owner only, else `403` `SERVER_OWNER_ONLY`) — `{ invite: { code, expiresAt, uses } | null }`
+- `POST /server/invite` (same) — makes a new invite (8 characters, 30 days, any number of families); the old one stops working
+- `GET /join/:code` and `GET /invite/:code` (public HTML) — the pages shared links open: join a family, or start one on this server
 
 ### Quick login (`/auth`)
 - `GET /auth/quick-login/status` (auth)

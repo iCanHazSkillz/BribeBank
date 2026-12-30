@@ -20,10 +20,12 @@ import com.homeflixlab.bribebank.feature.auth.JoinFamilyRoute
 import com.homeflixlab.bribebank.feature.auth.LoginRoute
 import com.homeflixlab.bribebank.feature.auth.RegisterRoute
 import com.homeflixlab.bribebank.feature.home.HomeRoute
+import com.homeflixlab.bribebank.feature.onboarding.InviteEntryRoute
 import com.homeflixlab.bribebank.feature.settings.SettingsRoute
 import com.homeflixlab.bribebank.feature.setup.ServerSetupRoute
 import com.homeflixlab.bribebank.navigation.ForgotPasswordKey
 import com.homeflixlab.bribebank.navigation.HomeKey
+import com.homeflixlab.bribebank.navigation.InviteEntryKey
 import com.homeflixlab.bribebank.navigation.JoinFamilyKey
 import com.homeflixlab.bribebank.navigation.LoginKey
 import com.homeflixlab.bribebank.navigation.RegisterKey
@@ -39,8 +41,8 @@ fun BribeBankApp(flow: AppFlow, invites: InviteRepository) {
     InviteGate(signedIn = flow is AppFlow.SignedIn)
     when (flow) {
         AppFlow.ServerSetup -> key("setup") {
-            // Saving the address changes the flow to SignedOut; nothing to navigate here.
-            FlowNavDisplay(ServerSetupKey(initialSetup = true)) { _ -> }
+            // An invite or a saved address changes the flow to SignedOut; nothing to navigate then.
+            FlowNavDisplay(InviteEntryKey(firstRun = true)) { _ -> }
         }
         AppFlow.SignedOut -> key("signed-out") {
             FlowNavDisplay(
@@ -51,12 +53,21 @@ fun BribeBankApp(flow: AppFlow, invites: InviteRepository) {
                     LaunchedEffect(prefill) {
                         if (prefill != null && backStack.lastOrNull() != JoinFamilyKey) backStack.add(JoinFamilyKey)
                     }
+                    // An accepted server invite opens "Create your family".
+                    val createFamily by invites.createFamily.collectAsStateWithLifecycle()
+                    LaunchedEffect(createFamily) {
+                        if (createFamily) {
+                            if (backStack.lastOrNull() != RegisterKey) backStack.add(RegisterKey)
+                            invites.takeCreateFamily()
+                        }
+                    }
                 },
             ) { backStack ->
                 entry<LoginKey> {
                     LoginRoute(
                         onCreateFamily = { backStack.add(RegisterKey) },
                         onJoinFamily = { backStack.add(JoinFamilyKey) },
+                        onHaveInvite = { backStack.add(InviteEntryKey(firstRun = false)) },
                         onForgotPassword = { backStack.add(ForgotPasswordKey) },
                         onOpenSettings = { backStack.add(SettingsKey) },
                     )
@@ -97,6 +108,12 @@ private fun FlowNavDisplay(start: NavKey, effects: @Composable (NavBackStack<Nav
                 SettingsRoute(
                     onBack = { backStack.removeLastOrNull() },
                     onChangeServer = { backStack.add(ServerSetupKey(initialSetup = false)) },
+                )
+            }
+            entry<InviteEntryKey> { key ->
+                InviteEntryRoute(
+                    onOwnServer = if (key.firstRun) ({ backStack.add(ServerSetupKey(initialSetup = false)) }) else null,
+                    onBack = if (key.firstRun) null else ({ backStack.removeLastOrNull() }),
                 )
             }
             entry<ServerSetupKey> { key ->

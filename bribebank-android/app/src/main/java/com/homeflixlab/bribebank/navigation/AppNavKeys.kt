@@ -11,6 +11,10 @@ import kotlinx.serialization.Serializable
 @Serializable
 sealed interface AppNavKey : NavKey
 
+/** Paste an invite: the app's first screen ([firstRun]), and from sign-in. */
+@Serializable
+data class InviteEntryKey(val firstRun: Boolean) : AppNavKey
+
 /** Enter / change the API server address. [initialSetup] is true on first launch. */
 @Serializable
 data class ServerSetupKey(val initialSetup: Boolean) : AppNavKey
@@ -79,6 +83,10 @@ data class ParentReviewKey(val assignmentId: String) : AppNavKey
 /** Add a kid or (owner only) a parent: share a code or set the account up here. From the Kids tab. */
 @Serializable
 data object ParentAddMemberKey : AppNavKey
+
+/** Server owner only: the link that lets other families start on this server. */
+@Serializable
+data object ServerInviteKey : AppNavKey, ClosesOnTabSwitch
 
 /** One person's account (yourself, a kid, or for the owner another parent). Both shells. */
 @Serializable

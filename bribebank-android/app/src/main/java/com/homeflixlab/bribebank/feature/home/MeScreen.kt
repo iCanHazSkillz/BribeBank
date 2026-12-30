@@ -57,6 +57,9 @@ import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.material.icons.rounded.Explore
+import androidx.compose.material.icons.rounded.GroupAdd
+import com.homeflixlab.bribebank.navigation.ServerInviteKey
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -191,6 +194,20 @@ fun MeScreen() {
                 }
             }
         }
+        val runsServer = home.ui.currentUser?.serverOwner
+        if (runsServer == true) {
+            item { SectionHeader("your server") }
+            item {
+                Column(Modifier.padding(horizontal = 16.dp)) {
+                    SettingRow(
+                        Icons.Rounded.GroupAdd,
+                        "Invite a family",
+                        subtitle = "Let another family use your server",
+                        onClick = { home.actions.navigate(ServerInviteKey) },
+                    )
+                }
+            }
+        }
         item { SectionHeader("settings") }
         item {
             Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -220,9 +237,10 @@ fun MeScreen() {
                     },
                 )
                 com.homeflixlab.bribebank.feature.account.SignInOptionsRows(onMessage = home.actions.message)
-                // The family's owner (who runs the server) sees its version next to the latest one,
-                // with a green dot when they match and a red one when the server is behind.
-                val owner = com.homeflixlab.bribebank.feature.account.FamilyPermissions.isOwner(me, home.ui.currentUser?.family)
+                // Whoever runs the server sees its version next to the latest one, with a green dot
+                // when they match and a red one when it's behind. A server too old to say who runs
+                // it is exactly the one to warn about, so there the family's owner sees it.
+                val owner = runsServer ?: com.homeflixlab.bribebank.feature.account.FamilyPermissions.isOwner(me, home.ui.currentUser?.family)
                 val versions = if (owner) ServerVersionCopy.versions(home.ui.serverVersion) else null
                 SettingRow(
                     Icons.Rounded.Dns,
@@ -233,6 +251,7 @@ fun MeScreen() {
                         { VersionDot(behind = home.ui.serverOutdated) }
                     } else null,
                 )
+                SettingRow(Icons.Rounded.Explore, "Show me around", subtitle = "The quick tour of the app", onClick = home.actions.startTour)
                 SettingRow(Icons.AutoMirrored.Rounded.Logout, "Sign out", onClick = { confirmLogout = true })
                 if (teen != null) {
                     SettingRow(

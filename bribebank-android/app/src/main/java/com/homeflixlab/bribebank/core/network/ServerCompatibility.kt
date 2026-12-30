@@ -75,8 +75,9 @@ class ServerCompatibility(
         /**
          * The server feature level this app needs (`bribebank-api/src/lib/apiVersion.ts`).
          * 1 = M14: kid card styles and the Deep Sea / Lemonade themes.
+         * 2 = server invites.
          */
-        const val MIN_API_VERSION = 1
+        const val MIN_API_VERSION = 2
 
         /** The newest server version this app knows about (shown to parents as "latest"). */
         const val LATEST_API_VERSION = MIN_API_VERSION

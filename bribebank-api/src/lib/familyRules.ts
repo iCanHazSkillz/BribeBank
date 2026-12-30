@@ -14,10 +14,10 @@ export const JOIN_CODE_TTL_MS = 24 * 60 * 60 * 1000;
 // No 0/O, 1/I/L: codes are read out loud and typed off another phone.
 const JOIN_CODE_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
 
-/** Six random letters and digits, from a CSPRNG (a code lets someone into the family). */
-export function generateJoinCode(): string {
+/** Random letters and digits, from a CSPRNG (a code lets someone into the family). */
+export function generateJoinCode(length = 6): string {
   let code = "";
-  for (let i = 0; i < 6; i++) code += JOIN_CODE_ALPHABET[randomInt(JOIN_CODE_ALPHABET.length)];
+  for (let i = 0; i < length; i++) code += JOIN_CODE_ALPHABET[randomInt(JOIN_CODE_ALPHABET.length)];
   return code;
 }
 

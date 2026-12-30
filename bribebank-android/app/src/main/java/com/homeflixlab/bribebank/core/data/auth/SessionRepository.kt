@@ -147,12 +147,13 @@ class SessionRepository @Inject constructor(
         username: String,
         password: String,
         timezone: String? = ZoneId.systemDefault().id,
+        inviteCode: String? = null,
     ): ApiResult<CurrentUser> {
         val normalized = username.trim().lowercase()
-        val token = authRemote.registerParent(familyName.trim(), displayName.trim(), normalized, password, timezone)
+        val token = authRemote.registerParent(familyName.trim(), displayName.trim(), normalized, password, timezone, inviteCode)
         return when (token) {
             is ApiResult.Failure -> token
-            is ApiResult.Success -> completeSignIn(token.data, normalized)
+            is ApiResult.Success -> completeSignIn(token.data, normalized, newAccount = true)
         }
     }
 
@@ -169,7 +170,7 @@ class SessionRepository @Inject constructor(
         val token = authRemote.joinFamily(joinCode.trim().uppercase(), normalized, password, displayName.trim())
         return when (token) {
             is ApiResult.Failure -> token
-            is ApiResult.Success -> completeSignIn(token.data, normalized)
+            is ApiResult.Success -> completeSignIn(token.data, normalized, newAccount = true)
         }
     }
 
@@ -205,9 +206,10 @@ class SessionRepository @Inject constructor(
     /**
      * Runs in the application scope: publishing SignedIn swaps the UI to the home flow, which
      * cancels the sign-in screen's coroutine, so nothing here may depend on the caller's scope.
-     * Everything is persisted before the state is published.
+     * Everything is persisted before the state is published. A [newAccount] gets the first-time
+     * setup and tour.
      */
-    private suspend fun completeSignIn(token: SessionToken, username: String): ApiResult<CurrentUser> =
+    private suspend fun completeSignIn(token: SessionToken, username: String, newAccount: Boolean = false): ApiResult<CurrentUser> =
         scope.async {
             val serverUrl = settingsRepository.settings.first().serverUrl
                 ?: return@async ApiResult.Failure(ApiError.NoServer)
@@ -220,6 +222,7 @@ class SessionRepository @Inject constructor(
                 is ApiResult.Success -> {
                     val stored = StoredSession(token.value, serverUrl, profile.data)
                     settingsRepository.setLastUsername(username)
+                    if (newAccount) settingsRepository.setWelcomeUserId(profile.data.id)
                     signedOutOnPurpose = false
                     mutex.withLock {
                         sessionStore.save(stored)

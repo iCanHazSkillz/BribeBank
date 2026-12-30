@@ -24,6 +24,7 @@ import {
   generateJoinCode,
   isOwner,
 } from "../lib/familyRules.js";
+import { serverOwnerId, useInvite } from "../services/serverInvites.js";
 import { broadcastToFamily } from "../realtime/eventBus.js";
 
 const AVATAR_COLORS = [
@@ -134,16 +135,15 @@ const DEMO_WHEEL_SEGMENTS_BALANCED = [
 // PARENT REGISTRATION
 // -----------------------------------------------------
 export const registerParent = async (req: Request, res: Response) => {
-  console.log("⚡ registerParent hit");
-  console.log("req.body =", req.body);
-
   try {
-    const { username, password, displayName, familyName, timezone } = req.body as {
+    const { username, password, displayName, familyName, timezone, inviteCode } = req.body as {
       username?: string;
       password?: string;
       displayName?: string;
       familyName?: string;
       timezone?: string;
+      /** From a server invite; needed only when the server is invite-only. */
+      inviteCode?: string;
     };
 
     if (!username || !password || !displayName || !familyName) {
@@ -153,14 +153,12 @@ export const registerParent = async (req: Request, res: Response) => {
     assertPasswordLength(password);
     const normalizedUsername = username.trim().toLowerCase();
 
-    console.log("Hashing password...");
     const hashed = await bcrypt.hash(password, 10);
 
-    console.log("Generating join code...");
     const joinCode = generateJoinCode();
 
     const { family, user } = await prisma.$transaction(async (tx) => {
-      console.log("Creating family...");
+      await useInvite(tx, inviteCode);
       const family = await tx.family.create({
         data: {
           name: familyName,
@@ -173,7 +171,6 @@ export const registerParent = async (req: Request, res: Response) => {
         },
       });
 
-      console.log("Creating user...");
       const user = await tx.user.create({
         data: {
           familyId: family.id,
@@ -225,8 +222,6 @@ export const registerParent = async (req: Request, res: Response) => {
 
       return { family, user };
     });
-
-    console.log("✔ Success");
 
     return res.json({
       message: "Parent account created",
@@ -466,8 +461,11 @@ export const getMe = async (req: Request, res: Response) => {
         // Join codes are for parents; the parent code only for the owner (it makes parents).
         const { parentJoinCode, parentJoinCodeExpiry, joinCode, joinCodeExpiry, ...family } = user.family;
         const owner = isOwner(user, family.ownerId);
+        const runsServer = user.role === Role.PARENT && (await serverOwnerId()) === user.id;
         return res.json({
             ...user,
+            // Runs this server: may invite other families to it.
+            serverOwner: runsServer,
             family: {
                 ...family,
                 ...(user.role === Role.PARENT ? { joinCode, joinCodeExpiry } : {}),

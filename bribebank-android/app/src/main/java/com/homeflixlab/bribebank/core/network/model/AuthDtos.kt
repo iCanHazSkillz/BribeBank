@@ -19,6 +19,8 @@ data class RegisterParentRequest(
     val password: String,
     /** IANA zone (e.g. `America/Edmonton`) used for recurring-task scheduling. */
     val timezone: String?,
+    /** From a server invite. */
+    val inviteCode: String? = null,
 )
 
 @Serializable
@@ -84,7 +86,16 @@ data class MeResponse(
     val goalStoreItemId: String? = null,
     val cardStyle: String? = null,
     val family: FamilySummaryDto? = null,
+    /** Runs the server. Null from servers older than version 2. */
+    val serverOwner: Boolean? = null,
 )
+
+/** `/server/invite`: null when there's no invite that works. */
+@Serializable
+data class ServerInviteResponse(val invite: ServerInviteDto? = null)
+
+@Serializable
+data class ServerInviteDto(val code: String, val expiresAt: Instant, val uses: Int = 0)
 
 @Serializable
 data class JoinCodeResponse(val joinCode: String, val expires: Instant? = null, val role: String? = null)

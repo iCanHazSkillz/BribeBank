@@ -19,4 +19,15 @@ describe("join link page", () => {
     expect(html.match(/<script(?![^>]*nonce="n0nce")/g)).toBeNull();
     expect(html.match(/<style(?![^>]*nonce="n0nce")/g)).toBeNull();
   });
+
+  it("opens the app's new-family invite from an /invite link", () => {
+    const html = renderJoinPage("k7mx2qab", "n0nce", "invite");
+    expect(html).toContain("intent://invite?code=K7MX2QAB#Intent;scheme=bribebank;package=com.homeflixlab.bribebank;end");
+    expect(html).toContain('"intent://invite?code="');
+    expect(html).toContain('replace(/\\/invite\\/[^/]*\\/?$/, "")');
+    expect(html).toContain("https://play.google.com/store/apps/details?id=com.homeflixlab.bribebank");
+    expect(html).not.toContain("intent://join");
+    // The code alone is no use here, so it isn't shown to type.
+    expect(html).not.toContain(">K7MX2QAB<");
+  });
 });

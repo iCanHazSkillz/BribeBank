@@ -19,6 +19,8 @@ fun ApiError.toAuthMessage(): String = when (this) {
         "PASSWORD_TOO_SHORT" -> "The password must be at least $MIN_PASSWORD_LENGTH characters."
         "FAMILY_FULL_KIDS" -> "This family already has ${FamilyLimits.MAX_KIDS} kids, the most it can have. Ask a parent."
         "FAMILY_FULL_PARENTS" -> "This family already has ${FamilyLimits.MAX_PARENTS} parents, the most it can have."
+        "INVALID_INVITE" -> "This invite has expired or was replaced. Ask for a new link."
+        "INVITE_REQUIRED" -> "This server only takes new families with an invite. Ask whoever runs it for a link."
         "MISSING_FIELDS" -> "Please fill in all fields."
         else -> if (status >= 500) "The server had a problem. Please try again." else "Something went wrong (${errorCode ?: status})."
     }

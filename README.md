@@ -73,6 +73,13 @@ BribeBank 2.0 replaces the web app (and its TWA wrapper) with a native Android a
 
 The web address stops serving the app at 2.0. Web push subscriptions and web passkeys don't carry over: the app uses its own push and fingerprint sign-in.
 
+## Inviting other families to your server
+
+The server's owner can let other families use the same server without giving them its address to type in. In the app, go to Me → **Invite a family** and share the link. It works for 30 days, for any number of families, and making a new one ends the old one. Whoever gets it installs the app, opens the link (or pastes it on the app's first screen), and creates their own family. Families can't see each other.
+
+- The server's owner is the owner of the oldest family. To pick someone else, set `SERVER_OWNER_USERNAME` in `.env`.
+- Anyone who knows your server's address can create a family. To allow only invited families, set `INVITE_ONLY=true`.
+
 ## Android App
 
 - **Open:** in Android Studio, open the `bribebank-android/` folder (not the repo root).

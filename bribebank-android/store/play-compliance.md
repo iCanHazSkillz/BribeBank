@@ -7,10 +7,10 @@ What was checked in the code, what passed, and what still needs doing in Play Co
 ## Blocking or high risk
 
 ### 1. App access: reviewers and the pre-launch robot can't get past "Connect to your server" — **Action**
-BribeBank opens on a server-address screen, and nothing works without a BribeBank server. Google's reviewers, and the pre-launch report's Robo crawler, will stop there. A review that can't reach the app's features is a common rejection ("we couldn't access your app").
+BribeBank opens on an invite screen ("I have a server address" leads to the address field), and nothing works without a BribeBank server. Google's reviewers, and the pre-launch report's Robo crawler, will stop there. A review that can't reach the app's features is a common rejection ("we couldn't access your app").
 - Run a **demo server** reachable over HTTPS (it can be a small instance of `bribebank-api` with a demo family seeded; `dev/` has the pieces).
 - In **Play Console → App content → App access**, choose "All or some functionality is restricted" and add instructions: the server address, a parent login and a kid login, and one line on what each sees.
-- In **Testing → Pre-launch report → Settings**, add the same credentials, and a **Robo script** that types the server address and taps Connect (the credential fields alone don't cover the server screen). Without it, the pre-launch report only tests the first screen.
+- In **Testing → Pre-launch report → Settings**, add the same credentials, and a **Robo script** that taps "I have a server address", types the address and taps Connect (the credential fields alone don't cover the server screen). Without it, the pre-launch report only tests the first screen.
 
 ### 2. Families policy (children use the app) — **Action in Console; code passes**
 Kids have their own accounts, so the honest **Target audience** answer includes children under 13. That puts the app under the Families policy. What the policy requires, and where the app stands:
