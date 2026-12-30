@@ -175,10 +175,8 @@ fun AddMemberScreen(viewModel: AddMemberViewModel = hiltViewModel()) {
     val home = LocalHome.current
     val colors = BribeBankTheme.colors
     val form by viewModel.form.collectAsStateWithLifecycle()
-    val focus = LocalFocusManager.current
     val room = FamilyRoom.of(home.data.members, home.ui.currentUser?.family, home.data.me)
     val role = form.role.takeIf { it in room.roles } ?: Role.CHILD
-    val who = if (role == Role.PARENT) "parent" else "kid"
     val full = room.full(role)
 
     // imePadding: the list ends above the keyboard, so the focused field scrolls into view.
@@ -219,52 +217,62 @@ fun AddMemberScreen(viewModel: AddMemberViewModel = hiltViewModel()) {
         }
         item { JoinCodeCard(role) }
         item {
-            Column(
-                Modifier
-                    .padding(16.dp)
-                    .fillMaxWidth()
-                    .border(2.dp, colors.line, MaterialTheme.shapes.large)
-                    .padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                Text("Or set up their account here", style = MaterialTheme.typography.titleMedium, color = colors.ink)
-                Text(
-                    "Then tell them their username and password. They can change the password later.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = colors.muted,
-                )
-                form.created?.let {
-                    Text("$it is in. Add someone else, or go back.", style = MaterialTheme.typography.bodyMedium, color = colors.success)
-                }
-                AuthErrorBanner(form.error)
-                AuthTextField(
-                    form.displayName, { v -> viewModel.update { it.copy(displayName = v) } }, "Their name", Icons.Filled.Badge,
-                    enabled = !form.submitting, capitalization = KeyboardCapitalization.Words,
-                )
-                AuthTextField(
-                    form.username, { v -> viewModel.update { it.copy(username = v) } }, "Their username", Icons.Filled.Person,
-                    enabled = !form.submitting, autofill = ContentType.NewUsername,
-                )
-                PasswordField(
-                    form.password, { v -> viewModel.update { it.copy(password = v) } }, "Password",
-                    placeholder = "At least $MIN_PASSWORD_LENGTH characters", enabled = !form.submitting,
-                    isNewPassword = true, imeAction = ImeAction.Next,
-                )
-                PasswordField(
-                    form.confirmPassword, { v -> viewModel.update { it.copy(confirmPassword = v) } }, "Confirm password",
-                    enabled = !form.submitting, isNewPassword = true, imeAction = ImeAction.Go,
-                    onImeAction = { focus.clearFocus(); viewModel.update { it.copy(role = role) }; viewModel.submit() },
-                )
-                BrandButton(
-                    "Add this $who",
-                    icon = Icons.Rounded.PersonAdd,
-                    loading = form.submitting,
-                    modifier = Modifier.fillMaxWidth(),
-                    onClick = { focus.clearFocus(); viewModel.update { it.copy(role = role) }; viewModel.submit() },
-                )
-            }
+            AddMemberFormCard(role, viewModel)
         }
         item { Spacer(Modifier.height(24.dp)) }
+    }
+}
+
+/** Makes the account on this phone: name, username and password for a new [role]. */
+@Composable
+fun AddMemberFormCard(role: Role, viewModel: AddMemberViewModel = hiltViewModel(key = "add-${role.name}")) {
+    val colors = BribeBankTheme.colors
+    val form by viewModel.form.collectAsStateWithLifecycle()
+    val focus = LocalFocusManager.current
+    val who = if (role == Role.PARENT) "parent" else "kid"
+    Column(
+        Modifier
+            .padding(16.dp)
+            .fillMaxWidth()
+            .border(2.dp, colors.line, MaterialTheme.shapes.large)
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Text("Or set up their account here", style = MaterialTheme.typography.titleMedium, color = colors.ink)
+        Text(
+            "Then tell them their username and password. They can change the password later.",
+            style = MaterialTheme.typography.bodySmall,
+            color = colors.muted,
+        )
+        form.created?.let {
+            Text("$it is in. You can add someone else.", style = MaterialTheme.typography.bodyMedium, color = colors.success)
+        }
+        AuthErrorBanner(form.error)
+        AuthTextField(
+            form.displayName, { v -> viewModel.update { it.copy(displayName = v) } }, "Their name", Icons.Filled.Badge,
+            enabled = !form.submitting, capitalization = KeyboardCapitalization.Words,
+        )
+        AuthTextField(
+            form.username, { v -> viewModel.update { it.copy(username = v) } }, "Their username", Icons.Filled.Person,
+            enabled = !form.submitting, autofill = ContentType.NewUsername,
+        )
+        PasswordField(
+            form.password, { v -> viewModel.update { it.copy(password = v) } }, "Password",
+            placeholder = "At least $MIN_PASSWORD_LENGTH characters", enabled = !form.submitting,
+            isNewPassword = true, imeAction = ImeAction.Next,
+        )
+        PasswordField(
+            form.confirmPassword, { v -> viewModel.update { it.copy(confirmPassword = v) } }, "Confirm password",
+            enabled = !form.submitting, isNewPassword = true, imeAction = ImeAction.Go,
+            onImeAction = { focus.clearFocus(); viewModel.update { it.copy(role = role) }; viewModel.submit() },
+        )
+        BrandButton(
+            "Add this $who",
+            icon = Icons.Rounded.PersonAdd,
+            loading = form.submitting,
+            modifier = Modifier.fillMaxWidth(),
+            onClick = { focus.clearFocus(); viewModel.update { it.copy(role = role) }; viewModel.submit() },
+        )
     }
 }
 
@@ -304,9 +312,9 @@ fun JoinCodeCard(role: Role, modifier: Modifier = Modifier) {
         Text("Share a $who code", style = MaterialTheme.typography.titleMedium, color = colors.ink)
         Text(
             if (role == Role.PARENT) {
-                "On their phone, they pick \"Join a family\" and enter this code. It makes them a parent, so only share it with another parent."
+                "Tap Share to send a link that sets up their phone. If their phone is already connected, they can type the code instead. It makes them a parent, so only share it with another parent."
             } else {
-                "On their phone, they pick \"Join a family\" and enter this code."
+                "Tap Share to send a link that sets up their phone. If their phone is already connected, they can type the code instead."
             },
             style = MaterialTheme.typography.bodySmall,
             color = colors.muted,

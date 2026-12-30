@@ -34,6 +34,9 @@ services:
       PORT: 3001
       TZ: America/Edmonton
       MEDIA_DIR: /app/media
+      # Who can invite other families (a parent's username); empty = the oldest family's owner.
+      SERVER_OWNER_USERNAME: ${BRIBEBANK_DEV_SERVER_OWNER:-}
+      INVITE_ONLY: ${BRIBEBANK_DEV_INVITE_ONLY:-false}
       # To test push: put a Firebase service account JSON in bribebank-android/dev/secrets/
       # (git-ignored) and set BRIBEBANK_DEV_FCM_FILE=/run/bribebank/<file>.json
       FCM_SERVICE_ACCOUNT_FILE: ${BRIBEBANK_DEV_FCM_FILE:-}

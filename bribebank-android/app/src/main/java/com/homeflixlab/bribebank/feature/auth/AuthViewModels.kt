@@ -26,6 +26,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import com.homeflixlab.bribebank.core.data.invite.InviteRepository
+import com.homeflixlab.bribebank.core.data.invite.JoinInvite
 import javax.inject.Inject
 
 // ---- Sign in -------------------------------------------------------------------------------
@@ -203,7 +204,12 @@ data class RegisterUiState(
 @HiltViewModel
 class RegisterViewModel @Inject constructor(
     private val sessionRepository: SessionRepository,
+    private val settingsRepository: AppSettingsRepository,
+    private val invites: InviteRepository,
 ) : ViewModel() {
+
+    /** The invite this family starts with, if there is one. */
+    val invite: StateFlow<JoinInvite?> = invites.serverInvite
 
     private val _uiState = MutableStateFlow(RegisterUiState())
     val uiState: StateFlow<RegisterUiState> = _uiState.asStateFlow()
@@ -226,7 +232,11 @@ class RegisterViewModel @Inject constructor(
         }
         _uiState.update { it.copy(submitting = true, error = null) }
         viewModelScope.launch {
-            val result = sessionRepository.registerParent(s.familyName, s.displayName, s.username, s.password)
+            // An invite only counts on the server it's for.
+            val server = settingsRepository.settings.first().serverUrl
+            val inviteCode = invites.serverInvite.value?.takeIf { it.server == server }?.code
+            val result = sessionRepository.registerParent(s.familyName, s.displayName, s.username, s.password, inviteCode = inviteCode)
+            if (result is ApiResult.Success) invites.clearServerInvite()
             _uiState.update {
                 when (result) {
                     is ApiResult.Success -> it.copy(submitting = false)
@@ -269,7 +279,9 @@ class JoinFamilyViewModel @Inject constructor(
 
     /** Join codes are 6 letters/digits; normalize as the user types. */
     fun onJoinCodeChange(value: String) = update { state ->
-        state.copy(joinCode = value.uppercase().filter { it.isLetterOrDigit() }.take(JOIN_CODE_LENGTH))
+        // Someone pasted the whole invite link: take the code out of it.
+        val typed = JoinInvite.fromText(value)?.code ?: value
+        state.copy(joinCode = typed.uppercase().filter { it.isLetterOrDigit() }.take(JOIN_CODE_LENGTH))
     }
 
     fun submit() {

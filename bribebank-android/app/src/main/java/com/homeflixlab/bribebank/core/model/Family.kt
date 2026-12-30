@@ -58,7 +58,15 @@ object FamilyLimits {
 
 /** The signed-in user plus their family, from `GET /auth/me`. */
 @Serializable
-data class CurrentUser(val user: User, val family: Family?)
+data class CurrentUser(
+    val user: User,
+    val family: Family?,
+    /** Runs the server, so they can invite other families. Null when the server is too old to say. */
+    val serverOwner: Boolean? = null,
+)
+
+/** The link a server's owner shares so new families can start there. */
+data class ServerInvite(val code: String, val expiresAt: Instant, val uses: Int)
 
 /** Fields of a partial user update; null means "leave unchanged". */
 @Serializable

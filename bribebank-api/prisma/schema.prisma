@@ -48,6 +48,16 @@ model Family {
   mediaFiles             MediaFile[]
 }
 
+// The invite a server's owner shares so new families can start on this server (one at a time).
+model ServerInvite {
+  id        String   @id @default(cuid())
+  code      String   @unique
+  createdAt DateTime @default(now())
+  expiresAt DateTime
+  // How many families signed up with it.
+  uses      Int      @default(0)
+}
+
 // -----------------------------------------------------
 // USER (Parent or Child)
 // -----------------------------------------------------

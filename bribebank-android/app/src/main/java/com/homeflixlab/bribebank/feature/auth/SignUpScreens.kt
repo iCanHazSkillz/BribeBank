@@ -56,8 +56,10 @@ fun RegisterRoute(onBack: () -> Unit, viewModel: RegisterViewModel = hiltViewMod
     val s by viewModel.uiState.collectAsStateWithLifecycle()
     val focusManager = LocalFocusManager.current
     AuthLayout(title = "Create your family", onBack = onBack) {
+        val invite by viewModel.invite.collectAsStateWithLifecycle()
         Text(
-            "You'll be the family's first parent. You can add kids and other parents afterwards.",
+            if (invite != null) "Your invite is ready. You'll be the family's first parent, and you'll add everyone else next."
+            else "You'll be the family's first parent. You'll add everyone else next.",
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )

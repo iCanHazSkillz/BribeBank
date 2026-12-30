@@ -202,6 +202,11 @@ class HomeViewModel @Inject constructor(
             LocalAddresses.resolvesToLocalNetwork(url.host, ioDispatcher)
     }
 
+    /** The new account's first-time setup is over (or skipped): don't show it again. */
+    fun finishWelcome() {
+        viewModelScope.launch { settingsRepository.setWelcomeUserId(null) }
+    }
+
     fun logout() {
         viewModelScope.launch { sessionRepository.logout() }
     }

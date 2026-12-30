@@ -79,6 +79,8 @@ import com.homeflixlab.bribebank.core.network.model.RecoveryKeyDto
 import com.homeflixlab.bribebank.core.network.model.RecoveryKeyStatusDto
 import com.homeflixlab.bribebank.core.network.model.RewardDto
 import com.homeflixlab.bribebank.core.network.model.RewardRequest
+import com.homeflixlab.bribebank.core.network.model.ServerInviteDto
+import com.homeflixlab.bribebank.core.model.ServerInvite
 import com.homeflixlab.bribebank.core.network.model.SpinResultDto
 import com.homeflixlab.bribebank.core.network.model.StoreItemDto
 import com.homeflixlab.bribebank.core.network.model.StoreItemRequest
@@ -154,7 +156,10 @@ fun MeResponse.toDomain() = CurrentUser(
         cardStyle = cardStyle?.takeIf { it.isNotBlank() },
     ),
     family = family?.toDomain(),
+    serverOwner = serverOwner,
 )
+
+fun ServerInviteDto.toDomain() = ServerInvite(code = code, expiresAt = expiresAt, uses = uses)
 
 fun Role.toApi(): String = name
 

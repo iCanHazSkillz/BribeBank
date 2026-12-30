@@ -513,6 +513,13 @@ Plan:
 - *Done — Play check*: `store/play-compliance.md` (Families policy, data safety answers, account-deletion link, app access for reviewers, pre-launch report steps).
 - *Tests*: 250 app unit tests (`WindowLayout`: columns, gutter, rail rule, short). *Verified on the 7" emulator resized with `wm size` to a phone, a 7" and a 10" tablet, upright and sideways*: every tab, a kid page, review, editor, Give sheet, sign-in.
 
+**Invites & onboarding** *(done 2026-12-30, for 2.0.0; API + app, `apiVersion` 2)*
+- *Why*: testers use the owner's server, and nobody should have to know what a server is to try the app.
+- *Server invite*: Me → "Invite a family", only for whoever runs the server (`SERVER_OWNER_USERNAME`, else the oldest family's owner). One link at a time, 30 days, any number of families. `INVITE_ONLY=true` closes sign-up to everyone else. The link carries the server's address, because there's no central service that could look a short code up.
+- *First screen*: paste an invite (a link or the whole message; family join links work too), or enter a server address.
+- *First-time setup*: create the family → other parents → kids → tour. Each step can be skipped. People who join a family go straight to the tour.
+- *Tour*: four stops on the real tabs, with a card docked above them. Me → "Show me around" replays it.
+
 **M15 — Gentle nudges** *(API + app)*
 - *What*: an occasional push to a kid who isn't using what they've earned.
   - **Unused rewards**: rewards sitting in the wallet and nothing claimed in 7 days → "Your Ice cream run is waiting — claim it?"

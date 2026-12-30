@@ -17,6 +17,7 @@ import com.homeflixlab.bribebank.core.model.RecoveryKeyStatus
 import com.homeflixlab.bribebank.core.model.RewardTemplate
 import com.homeflixlab.bribebank.core.model.RewardTemplateDraft
 import com.homeflixlab.bribebank.core.model.Role
+import com.homeflixlab.bribebank.core.model.ServerInvite
 import com.homeflixlab.bribebank.core.model.SpinResult
 import com.homeflixlab.bribebank.core.model.StoreItem
 import com.homeflixlab.bribebank.core.model.StoreItemDraft
@@ -102,9 +103,15 @@ class AuthRemoteDataSource @Inject constructor(
         username: String,
         password: String,
         timezone: String?,
+        inviteCode: String? = null,
     ): ApiResult<SessionToken> = call {
-        SessionToken(api.registerParent(RegisterParentRequest(familyName, displayName, username, password, timezone)).token)
+        SessionToken(api.registerParent(RegisterParentRequest(familyName, displayName, username, password, timezone, inviteCode)).token)
     }
+
+    /** The invite that works now, or null. Server owner only. */
+    suspend fun serverInvite(): ApiResult<ServerInvite?> = call { api.serverInvite().invite?.toDomain() }
+
+    suspend fun renewServerInvite(): ApiResult<ServerInvite?> = call { api.renewServerInvite().invite?.toDomain() }
 
     suspend fun login(username: String, password: String): ApiResult<SessionToken> =
         call { SessionToken(api.login(LoginRequest(username, password)).token) }

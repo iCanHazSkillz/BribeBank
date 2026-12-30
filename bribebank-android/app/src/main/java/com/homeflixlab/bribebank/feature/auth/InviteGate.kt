@@ -15,6 +15,7 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
+import com.homeflixlab.bribebank.core.data.invite.InviteKind
 import com.homeflixlab.bribebank.core.data.invite.InviteRepository
 import com.homeflixlab.bribebank.core.data.invite.JoinInvite
 import com.homeflixlab.bribebank.core.data.settings.AppSettingsRepository
@@ -41,8 +42,8 @@ data class InviteUi(
 )
 
 /**
- * Answers a join link: when it names a different server, check that server is BribeBank and
- * switch to it; then hand the code to "Join your family".
+ * Answers an invite: when it names a different server, check that server is BribeBank and switch
+ * to it; then open "Join your family" or "Create your family" with the code.
  */
 @HiltViewModel
 class InviteViewModel @Inject constructor(
@@ -65,7 +66,7 @@ class InviteViewModel @Inject constructor(
             val target = invite.server
             if (target == null || target == current) {
                 if (current == null) return@launch fail("This link didn't say which server to use. Set up the server first, then enter the code ${invite.code}.")
-                return@launch done(invite)
+                return@launch done(invite, current)
             }
             val url = (ServerUrl.parse(target) as? ServerUrl.ParseResult.Valid)?.url ?: return@launch fail("This link's server address isn't valid.")
             if (!localNetwork.isGranted() && LocalAddresses.resolvesToLocalNetwork(url.host, io)) {
@@ -74,8 +75,9 @@ class InviteViewModel @Inject constructor(
             }
             when (probe.probe(url)) {
                 is ServerProbe.Result.Online -> {
+                    // Accepted first: saving the address swaps in the sign-in flow, which looks for it.
+                    done(invite, target)
                     settings.setServerUrl(target)
-                    done(invite)
                 }
                 is ServerProbe.Result.NotBribeBank -> fail("${url.host} isn't a BribeBank server.")
                 else -> fail("Couldn't reach ${url.host}. If it's your home server, join the home Wi-Fi and try again.")
@@ -92,9 +94,9 @@ class InviteViewModel @Inject constructor(
         invites.dismiss()
     }
 
-    private fun done(invite: JoinInvite) {
+    private fun done(invite: JoinInvite, server: String) {
         _ui.value = InviteUi()
-        invites.accepted(invite)
+        invites.accepted(invite, server)
     }
 
     private fun fail(message: String) = _ui.update { InviteUi(error = message) }
@@ -116,7 +118,12 @@ fun InviteGate(signedIn: Boolean, viewModel: InviteViewModel = hiltViewModel()) 
         AlertDialog(
             onDismissRequest = viewModel::dismiss,
             title = { Text("You're already signed in") },
-            text = { Text("To join a family with code ${current.code}, sign out first (Me → Sign out), then open the link again.") },
+            text = {
+                Text(
+                    if (current.kind == InviteKind.SERVER) "This invite is for starting a new family. To use it, sign out first (Me → Sign out), then open the link again."
+                    else "To join a family with code ${current.code}, sign out first (Me → Sign out), then open the link again.",
+                )
+            },
             confirmButton = { TextButton(onClick = viewModel::dismiss) { Text("OK") } },
         )
         return
@@ -124,17 +131,20 @@ fun InviteGate(signedIn: Boolean, viewModel: InviteViewModel = hiltViewModel()) 
     val host = current.server?.let { (ServerUrl.parse(it) as? ServerUrl.ParseResult.Valid)?.url?.host }
     AlertDialog(
         onDismissRequest = { if (!ui.connecting) viewModel.dismiss() },
-        title = { Text("Join a family?") },
+        title = { Text(if (current.kind == InviteKind.SERVER) "Start your family?" else "Join a family?") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("You were invited with the code ${current.code}. Next you'll pick your name, username and password.")
-                if (host != null) Text("Family server: $host", style = MaterialTheme.typography.bodySmall)
+                Text(
+                    if (current.kind == InviteKind.SERVER) "You're invited to BribeBank. Next you'll name your family and pick a username and password."
+                    else "You were invited with the code ${current.code}. Next you'll pick your name, username and password.",
+                )
+                if (host != null) Text("Server: $host", style = MaterialTheme.typography.bodySmall)
                 ui.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
                 if (ui.connecting) CircularProgressIndicator()
             }
         },
         confirmButton = {
-            TextButton(onClick = { viewModel.accept(current) }, enabled = !ui.connecting) { Text(if (ui.error != null) "Try again" else "Join") }
+            TextButton(onClick = { viewModel.accept(current) }, enabled = !ui.connecting) { Text(if (ui.error != null) "Try again" else if (current.kind == InviteKind.SERVER) "Continue" else "Join") }
         },
         dismissButton = { TextButton(onClick = viewModel::dismiss, enabled = !ui.connecting) { Text("Not now") } },
     )

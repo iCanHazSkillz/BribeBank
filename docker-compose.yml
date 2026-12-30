@@ -35,6 +35,11 @@ services:
       # Android push: path inside the container to the Firebase service account JSON
       # (put the file in BRIBEBANK_SECRETS_PATH). Leave empty to run without push.
       FCM_SERVICE_ACCOUNT_FILE: ${FCM_SERVICE_ACCOUNT_FILE:-}
+      # Who can invite other families to this server (a parent's username). Empty: the owner of
+      # the oldest family.
+      SERVER_OWNER_USERNAME: ${SERVER_OWNER_USERNAME:-}
+      # "true": new families can only sign up with an invite.
+      INVITE_ONLY: ${INVITE_ONLY:-false}
     depends_on:
       bribebank-db:
         condition: service_healthy

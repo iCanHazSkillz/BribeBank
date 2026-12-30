@@ -21,6 +21,8 @@ data class AppSettings(
     val celebrations: Boolean = true,
     /** Last username that signed in on this device, to prefill the sign-in form. */
     val lastUsername: String? = null,
+    /** The account just made on this phone, until its first-time setup and tour have started. */
+    val welcomeUserId: String? = null,
 )
 
 interface AppSettingsRepository {
@@ -29,6 +31,7 @@ interface AppSettingsRepository {
     suspend fun setTheme(theme: AppTheme?)
     suspend fun setCelebrations(enabled: Boolean)
     suspend fun setLastUsername(username: String?)
+    suspend fun setWelcomeUserId(userId: String?)
 }
 
 @Singleton
@@ -41,6 +44,7 @@ class DataStoreAppSettingsRepository @Inject constructor(
         val THEME = stringPreferencesKey("app_theme")
         val CELEBRATIONS = booleanPreferencesKey("celebrations")
         val LAST_USERNAME = stringPreferencesKey("last_username")
+        val WELCOME_USER_ID = stringPreferencesKey("welcome_user_id")
     }
 
     override val settings: Flow<AppSettings> = dataStore.data.map { prefs ->
@@ -49,6 +53,7 @@ class DataStoreAppSettingsRepository @Inject constructor(
             theme = AppTheme.fromName(prefs[Keys.THEME]),
             celebrations = prefs[Keys.CELEBRATIONS] ?: true,
             lastUsername = prefs[Keys.LAST_USERNAME],
+            welcomeUserId = prefs[Keys.WELCOME_USER_ID],
         )
     }
 
@@ -71,6 +76,12 @@ class DataStoreAppSettingsRepository @Inject constructor(
     override suspend fun setLastUsername(username: String?) {
         dataStore.edit { prefs ->
             if (username == null) prefs.remove(Keys.LAST_USERNAME) else prefs[Keys.LAST_USERNAME] = username
+        }
+    }
+
+    override suspend fun setWelcomeUserId(userId: String?) {
+        dataStore.edit { prefs ->
+            if (userId == null) prefs.remove(Keys.WELCOME_USER_ID) else prefs[Keys.WELCOME_USER_ID] = userId
         }
     }
 }

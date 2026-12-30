@@ -36,7 +36,8 @@
 
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
-            <!-- Join links: the server's /join/<code> page opens bribebank://join?code=…&server=… -->
+            <!-- Invites: the server's /join/<code> and /invite/<code> pages open
+                 bribebank://join?code=…&server=… and bribebank://invite?… -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
 
@@ -44,6 +45,7 @@
                 <category android:name="android.intent.category.BROWSABLE" />
 
                 <data android:scheme="bribebank" android:host="join" />
+                <data android:scheme="bribebank" android:host="invite" />
             </intent-filter>
         </activity>
 

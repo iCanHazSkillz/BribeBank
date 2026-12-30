@@ -15,6 +15,7 @@ class FakeSettingsRepository(initial: AppSettings = AppSettings()) : AppSettings
     override suspend fun setTheme(theme: AppTheme?) = state.update { it.copy(theme = theme) }
     override suspend fun setCelebrations(enabled: Boolean) = state.update { it.copy(celebrations = enabled) }
     override suspend fun setLastUsername(username: String?) = state.update { it.copy(lastUsername = username) }
+    override suspend fun setWelcomeUserId(userId: String?) = state.update { it.copy(welcomeUserId = userId) }
 }
 
 /** Reversible stand-in for the Keystore cipher (the Keystore is unavailable on the JVM). */

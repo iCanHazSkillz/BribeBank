@@ -65,6 +65,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
@@ -113,6 +114,11 @@ import com.homeflixlab.bribebank.feature.library.RewardEditorScreen
 import com.homeflixlab.bribebank.feature.library.StoreItemEditorScreen
 import com.homeflixlab.bribebank.feature.library.WheelEditorScreen
 import com.homeflixlab.bribebank.feature.account.MemberScreen
+import com.homeflixlab.bribebank.feature.account.ServerInviteScreen
+import com.homeflixlab.bribebank.feature.onboarding.AppTour
+import com.homeflixlab.bribebank.feature.onboarding.FamilySetup
+import com.homeflixlab.bribebank.feature.onboarding.TourCard
+import com.homeflixlab.bribebank.navigation.ServerInviteKey
 import com.homeflixlab.bribebank.feature.parent.AddMemberScreen
 import com.homeflixlab.bribebank.navigation.TabKey
 import com.homeflixlab.bribebank.core.push.PushDestination
@@ -144,6 +150,8 @@ class HomeActions(
      * otherwise [onDone] runs once it goes away (timed out, replaced, or the screen closed).
      */
     val undoable: (text: String, onUndo: () -> Unit, onDone: () -> Unit) -> Unit = { text, _, onDone -> message(text); onDone() },
+    /** The quick look around the tabs (see AppTour). */
+    val startTour: () -> Unit = {},
 )
 
 class HomeState(val ui: HomeUiState, val data: HomeData, val actions: HomeActions)
@@ -197,6 +205,8 @@ fun HomeRoute(onOpenSettings: () -> Unit, viewModel: HomeViewModel = hiltViewMod
         return
     }
     val navigation = rememberTabNavigation(tabs.map { it.key }, start)
+    // Which stop of the tour is showing; -1 = no tour.
+    var tourStop by rememberSaveable { mutableIntStateOf(-1) }
     val actions = remember(navigation) {
         HomeActions(
             refresh = viewModel::refresh,
@@ -223,19 +233,50 @@ fun HomeRoute(onOpenSettings: () -> Unit, viewModel: HomeViewModel = hiltViewMod
                 val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text)
                 context.startActivity(Intent.createChooser(send, null))
             },
+            startTour = { tourStop = 0 },
         )
     }
     CompositionLocalProvider(LocalHome provides HomeState(ui, data, actions)) {
-        val shell = @Composable {
+        val shell = @Composable shell@{
             val parent = LocalParent.current
             LaunchedEffect(destination, navigation) {
                 val target = destination ?: return@LaunchedEffect
                 viewModel.takeDestination()
                 openDestination(target, navigation, isParent, openGive = { parent?.openGive() })
             }
-            // Once, after a password sign-in: offer fingerprint sign-in.
-            com.homeflixlab.bribebank.feature.account.QuickLoginOffer(onMessage = actions.message)
+            val me = ui.currentUser?.user
+            val isOwner = ui.currentUser?.family?.isOwner(me?.id) == true
+            val newAccount = me != null && ui.settings.welcomeUserId == me.id
+            if (newAccount) {
+                // Just made this account. Whoever created the family adds the others first;
+                // everyone gets the tour.
+                val begin = { tourStop = 0; viewModel.finishWelcome() }
+                if (isOwner) {
+                    FamilySetup(snackbar, onDone = begin)
+                    return@shell
+                }
+                val keyboard = LocalSoftwareKeyboardController.current
+                LaunchedEffect(Unit) {
+                    keyboard?.hide() // still up from the sign-up form
+                    begin()
+                }
+            }
+            // Once, after a password sign-in: offer fingerprint sign-in (the tour goes first).
+            if (tourStop < 0 && !newAccount) com.homeflixlab.bribebank.feature.account.QuickLoginOffer(onMessage = actions.message)
+            val stops = AppTour.stops(isParent, isOwner)
+            LaunchedEffect(tourStop, navigation) {
+                stops.getOrNull(tourStop)?.let { navigation.open(it.tab, it.then) }
+            }
             HomeShell(
+                tour = if (tourStop in stops.indices) {
+                    { wide, maxHeight ->
+                        TourCard(
+                            stops, tourStop.coerceIn(stops.indices), wide, maxHeight,
+                            onStep = { tourStop = it },
+                            onEnd = { tourStop = -1; navigation.open(navigation.homeTab) },
+                        )
+                    }
+                } else null,
                 tabs = tabs,
                 navigation = navigation,
                 ui = ui,
@@ -255,6 +296,8 @@ private fun HomeShell(
     ui: HomeUiState,
     snackbar: SnackbarHostState,
     onRetry: () -> Unit,
+    /** The tour's card, when it's on: given whether to lay out sideways and how tall it may be. */
+    tour: (@Composable (wide: Boolean, maxHeight: Dp) -> Unit)? = null,
 ) {
     val colors = BribeBankTheme.colors
     val provider = entryProvider<NavKey> {
@@ -269,6 +312,7 @@ private fun HomeShell(
         entry<ParentKidKey> { key -> KidScreen(key.userId) }
         entry<ParentReviewKey> { key -> ReviewScreen(key.assignmentId) }
         entry<ParentAddMemberKey> { AddMemberScreen() }
+        entry<ServerInviteKey> { ServerInviteScreen() }
         entry<MemberKey> { key -> MemberScreen(key.userId) }
         entry<TaskEditorKey> { key -> TaskEditorScreen(key.templateId, key.giveAfter) }
         entry<RewardEditorKey> { key -> RewardEditorScreen(key.templateId, key.giveAfter) }
@@ -280,6 +324,7 @@ private fun HomeShell(
     val selectTab = { index: Int -> navigation.navigate(tabs[index].key) }
     BoxWithConstraints(Modifier.fillMaxSize().background(colors.background)) {
         val railed = WindowLayout.usesRail(maxWidth, maxHeight)
+        val windowHeight = maxHeight
         Row(Modifier.fillMaxSize()) {
             if (railed) NavRail(tabItems, selectedTab, selectTab)
             Column(
@@ -324,6 +369,13 @@ private fun HomeShell(
                             contentColor = colors.background,
                         ) { Text(data.visuals.message) }
                     }
+                }
+                tour?.let { card ->
+                    Box(
+                        Modifier
+                            .align(Alignment.CenterHorizontally)
+                            .then(if (railed) Modifier.windowInsetsPadding(WindowInsets.navigationBars.only(WindowInsetsSides.Bottom)) else Modifier),
+                    ) { card(windowHeight < 480.dp, windowHeight * 0.45f) }
                 }
                 // Docked, not floating: nothing scrolls behind it. While typing it steps aside so the
                 // keyboard pushes forms up from the real bottom of the screen.
